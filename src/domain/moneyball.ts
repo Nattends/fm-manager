@@ -1,4 +1,5 @@
 import { ageAt, SAVE_POSITIONS, type GameDate } from './fmSave'
+import { clubLeagueLevel, leagueLabel, leagueLevels } from './leagues'
 import { clearEleven, computeLineup } from './lineup'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
@@ -12,7 +13,8 @@ import type { Player, RoleDefinition, TacticSlot } from './types'
  * - gain : hausse de la note du titulaire (et, en partie, du remplaçant) au meilleur poste de la tactique ;
  * - surplus : note du joueur moins la note habituelle d'un joueur du même coût, de la même ligne et du même âge ;
  * - rendement : production sur le terrain (xG, xA, tirs, dribbles, tacles, passes, duels aériens, centres, arrêts, note…) au-dessus ou
- *   en dessous de celle attendue d'après ses attributs et le niveau de son club, convertie en points de note ;
+ *   en dessous de celle attendue d'après ses attributs, le niveau de son club et celui de son championnat, convertie en
+ *   points de note, puis pondérée selon l'écart entre son championnat et le nôtre (`leagueFactor`) ;
  * - contrat : surplus gagné grâce à une indemnité réduite (libre, fin de contrat proche).
  * Tous les coefficients sont dans `MoneyballParams` (réglables dans Settings) ; les valeurs par défaut sont ci-dessous.
  */
@@ -227,6 +229,10 @@ export interface MoneyballParams {
   reachLevelMargin: number
   reachFeeTop: number
   reachWageFactor: number
+  /** Pondération inter-ligues du rendement : voir `leagueFactor`. */
+  leagueFactorPerPoint: number
+  leagueFactorMin: number
+  leagueFactorMax: number
 }
 
 export const DEFAULT_MONEYBALL_PARAMS: MoneyballParams = {
@@ -247,6 +253,9 @@ export const DEFAULT_MONEYBALL_PARAMS: MoneyballParams = {
   reachLevelMargin: 12,
   reachFeeTop: 11,
   reachWageFactor: 1.2,
+  leagueFactorPerPoint: 0.04,
+  leagueFactorMin: 0.3,
+  leagueFactorMax: 1.5,
 }
 
 /** Réglages enregistrés remis d'aplomb : valeur manquante ou invalide = valeur par défaut, bornes appliquées. */
@@ -302,6 +311,9 @@ export function normalizeMoneyballParams(raw: unknown): MoneyballParams {
     reachLevelMargin: num(r.reachLevelMargin, d.reachLevelMargin, -50, 100),
     reachFeeTop: int(r.reachFeeTop, d.reachFeeTop, 1, 60),
     reachWageFactor: num(r.reachWageFactor, d.reachWageFactor, 0, 20),
+    leagueFactorPerPoint: num(r.leagueFactorPerPoint, d.leagueFactorPerPoint, 0, 1),
+    leagueFactorMin: num(r.leagueFactorMin, d.leagueFactorMin, 0.05, 1),
+    leagueFactorMax: num(r.leagueFactorMax, d.leagueFactorMax, 1, 10),
   }
 }
 
@@ -323,13 +335,16 @@ export interface MarketModel {
 
 /**
  * Rendement : un indice de production par ligne (moyenne pondérée des écarts réduits de ses stats), comparé à celui
- * attendu d'après la note du joueur et le niveau de son club (la ligue n'est pas connue : un club fort joue en général
- * dans une ligue forte, contre de meilleurs adversaires).
+ * attendu d'après la note du joueur, le niveau de son club (un club qui domine produit plus) et celui de son
+ * championnat (des adversaires plus forts font produire moins).
  */
 export interface OutputModel {
   /** Moyenne et écart-type de chaque stat, par ligne (joueurs ayant assez joué). */
   norms: Map<OutputGroup, Map<OutputStat, { mean: number; sd: number }>>
-  /** Indice attendu = a + b × note + c × niveau du club ; sd = écart-type des écarts à l'attendu, level = niveau moyen. */
+  /**
+   * Indice attendu = a + b × note + c × niveau du club + d × niveau du championnat ; sd = écart-type des écarts à l'attendu,
+   * level / league = niveaux moyens (remplacent un niveau inconnu).
+   */
   fits: Map<OutputGroup, OutputFit>
   /** Poids des stats utilisés pour apprendre le modèle. */
   weights: OutputWeights
@@ -339,8 +354,11 @@ export interface OutputFit {
   a: number
   b: number
   c: number
+  /** 0 quand les championnats ne sont pas connus (base lue avant la v0.27). */
+  d: number
   sd: number
   level: number
+  league: number
 }
 
 export interface MoneyballModel {
@@ -350,6 +368,17 @@ export interface MoneyballModel {
   scores: Float32Array
   /** Niveau de chaque club (par index de club), NaN si trop peu de joueurs : voir `clubLevels`. */
   clubLevels: Float32Array
+  /** Niveau de chaque championnat (par index de championnat), NaN si inconnu : voir `leagueLevels`. */
+  leagueLevels: Float32Array
+  /** Championnat de chaque club (par index de club, -1 = inconnu) et nom affiché de chaque championnat. */
+  clubLeagues: Int32Array
+  leagueLabels: string[]
+}
+
+/** Championnat d'un club dans le modèle (-1 si inconnu) et son niveau (NaN si inconnu). */
+export function leagueOfClub(model: Pick<MoneyballModel, 'clubLeagues' | 'leagueLevels'>, club: number): { league: number; level: number } {
+  const league = club >= 0 ? model.clubLeagues[club] ?? -1 : -1
+  return { league, level: league >= 0 ? model.leagueLevels[league] ?? NaN : NaN }
 }
 
 /**
@@ -421,12 +450,15 @@ export function buildModel(db: ScoutDb, roles: RoleDefinition[], today: GameDate
   const groups = new Map<string, { x: number; y: number }[]>()
   const lines = new Map<Line, { x: number; y: number }[]>()
   const levels = clubLevels(db, scores, params.clubTop, params.clubMinPlayers)
+  const leagues = leagueLevels(db, levels)
   const played: OutputSample[] = []
   for (const p of db.players) {
     const score = scores[p.index]
     const pos = primaryPosition(p)
     if (score <= 0 || !pos) continue
-    if ((p.stats?.minutes ?? 0) >= params.outputMinMinutes) played.push({ p, group: OUTPUT_GROUP_OF[pos], score, level: p.club >= 0 ? levels[p.club] : NaN })
+    if ((p.stats?.minutes ?? 0) >= params.outputMinMinutes) {
+      played.push({ p, group: OUTPUT_GROUP_OF[pos], score, level: p.club >= 0 ? levels[p.club] : NaN, league: clubLeagueLevel(db, leagues, p.club) })
+    }
     // marché : joueurs d'un club connu avec une valeur connue
     const value = knownValue(p)
     if (p.club < 0 || value === null) continue
@@ -445,7 +477,11 @@ export function buildModel(db: ScoutDb, roles: RoleDefinition[], today: GameDate
   const byLine = new Map<Line, Curve>()
   for (const [line, pts] of lines) byLine.set(line, fit(pts))
 
-  return { market: { byGroup, byLine, ageBands: params.ageBands }, output: buildOutput(played, params.outputWeights), scores, clubLevels: levels }
+  return {
+    market: { byGroup, byLine, ageBands: params.ageBands }, output: buildOutput(played, params.outputWeights), scores,
+    clubLevels: levels, leagueLevels: leagues,
+    clubLeagues: Int32Array.from(db.clubs, (c) => c.league), leagueLabels: db.leagues.map(leagueLabel),
+  }
 }
 
 // --- rendement ------------------------------------------------------------------------------------------
@@ -488,6 +524,16 @@ interface OutputSample {
   score: number
   /** Niveau du club (NaN si inconnu). */
   level: number
+  /** Niveau de son championnat (NaN si inconnu). */
+  league: number
+}
+
+/** Joueurs d'un groupe dont le championnat est connu, minimum pour apprendre son effet sur la production. */
+const OUTPUT_MIN_LEAGUE_SAMPLES = 100
+
+/** Niveau de championnat pris pour un joueur : le sien, sinon celui de son club (un club moyen de son championnat), sinon la moyenne. */
+function leagueOrProxy(league: number, level: number, fit: Pick<OutputFit, 'league'>): number {
+  return !Number.isNaN(league) ? league : !Number.isNaN(level) ? level : fit.league
 }
 
 /** Indice de production d'un joueur : moyenne pondérée des écarts réduits de ses stats ; null sans stat connue. */
@@ -509,7 +555,10 @@ export function outputIndex(
   return weight ? sum / weight : null
 }
 
-/** Moyennes et écarts-types des stats par groupe, puis régression de l'indice sur la note et le niveau du club. */
+/**
+ * Moyennes et écarts-types des stats par groupe, puis régression de l'indice sur la note, le niveau du club et celui
+ * du championnat (sur la note et le club seuls quand trop peu de championnats sont connus).
+ */
 export function buildOutput(samples: OutputSample[], weights: OutputWeights = OUTPUT_WEIGHTS): OutputModel {
   const norms = new Map<OutputGroup, Map<OutputStat, { mean: number; sd: number }>>()
   const fits = new Map<OutputGroup, OutputFit>()
@@ -524,56 +573,98 @@ export function buildOutput(samples: OutputSample[], weights: OutputWeights = OU
       stats.set(stat, { mean, sd })
     }
     norms.set(group, stats)
-    const known = list.filter((s) => !Number.isNaN(s.level))
-    const level = known.length ? known.reduce((a, s) => a + s.level, 0) / known.length : 0
-    const points = list
-      .map((s) => ({ x1: s.score, x2: Number.isNaN(s.level) ? level : s.level, y: outputIndex(stats, s.p, group, weights) }))
-      .filter((q): q is { x1: number; x2: number; y: number } => q.y !== null)
+    const mean = (vs: number[]) => (vs.length ? vs.reduce((a, v) => a + v, 0) / vs.length : 0)
+    const level = mean(list.map((s) => s.level).filter((v) => !Number.isNaN(v)))
+    const knownLeagues = list.map((s) => s.league).filter((v) => !Number.isNaN(v))
+    const league = knownLeagues.length ? mean(knownLeagues) : level
+    const points = list.flatMap((s) => {
+      const y = outputIndex(stats, s.p, group, weights)
+      return y === null ? [] : [{ x: [s.score, Number.isNaN(s.level) ? level : s.level, leagueOrProxy(s.league, s.level, { league })], y }]
+    })
     if (points.length < 100) continue
-    const fit = regress2(points)
-    if (!fit) continue
-    const sd = Math.sqrt(points.reduce((s, q) => s + (q.y - fit.a - fit.b * q.x1 - fit.c * q.x2) ** 2, 0) / points.length)
-    if (sd > 0) fits.set(group, { ...fit, sd, level })
+    const withLeague = knownLeagues.length >= OUTPUT_MIN_LEAGUE_SAMPLES ? regress(points) : null
+    const coef = withLeague ?? regress(points.map((q) => ({ x: q.x.slice(0, 2), y: q.y })))
+    if (!coef) continue
+    const [a, b, c, d = 0] = coef
+    const sd = Math.sqrt(points.reduce((s, q) => s + (q.y - a - b * q.x[0] - c * q.x[1] - d * q.x[2]) ** 2, 0) / points.length)
+    if (sd > 0) fits.set(group, { a, b, c, d, sd, level, league })
   }
   return { norms, fits, weights }
 }
 
-/** Moindres carrés y = a + b × x1 + c × x2 ; null si les variables sont colinéaires. */
-export function regress2(points: { x1: number; x2: number; y: number }[]): { a: number; b: number; c: number } | null {
+/**
+ * Moindres carrés y = c0 + c1 × x[0] + c2 × x[1] + … (équations normales sur les écarts à la moyenne, pivot de Gauss) ;
+ * renvoie [c0, c1, …], null si les variables sont colinéaires.
+ */
+export function regress(points: { x: number[]; y: number }[]): number[] | null {
   const n = points.length
-  const m1 = points.reduce((s, q) => s + q.x1, 0) / n
-  const m2 = points.reduce((s, q) => s + q.x2, 0) / n
+  const k = points[0]?.x.length ?? 0
+  if (n <= k) return null
+  const mx = Array.from({ length: k }, (_, j) => points.reduce((s, q) => s + q.x[j], 0) / n)
   const my = points.reduce((s, q) => s + q.y, 0) / n
-  let s11 = 0, s22 = 0, s12 = 0, s1y = 0, s2y = 0
+  // matrice augmentée [Sxx | Sxy]
+  const m = Array.from({ length: k }, () => new Array<number>(k + 1).fill(0))
   for (const q of points) {
-    const d1 = q.x1 - m1, d2 = q.x2 - m2, dy = q.y - my
-    s11 += d1 * d1; s22 += d2 * d2; s12 += d1 * d2; s1y += d1 * dy; s2y += d2 * dy
+    const dx = q.x.map((v, j) => v - mx[j])
+    const dy = q.y - my
+    for (let i = 0; i < k; i++) {
+      for (let j = 0; j < k; j++) m[i][j] += dx[i] * dx[j]
+      m[i][k] += dx[i] * dy
+    }
   }
-  const det = s11 * s22 - s12 * s12
-  if (Math.abs(det) < 1e-9) return null
-  const b = (s1y * s22 - s2y * s12) / det
-  const c = (s2y * s11 - s1y * s12) / det
-  return { a: my - b * m1 - c * m2, b, c }
+  const scale = m.map((row, j) => row[j])
+  for (let col = 0; col < k; col++) {
+    let pivot = col
+    for (let r = col + 1; r < k; r++) if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r
+    // colinéarité : pivot négligeable devant la variance de la variable
+    if (Math.abs(m[pivot][col]) <= 1e-9 * scale[col]) return null
+    ;[m[col], m[pivot]] = [m[pivot], m[col]]
+    for (let r = 0; r < k; r++) {
+      if (r === col) continue
+      const f = m[r][col] / m[col][col]
+      for (let c = col; c <= k; c++) m[r][c] -= f * m[col][c]
+    }
+  }
+  const coef = m.map((row, i) => row[k] / row[i])
+  return [my - coef.reduce((s, c, j) => s + c * mx[j], 0), ...coef]
 }
 
 /**
- * Écart de rendement en points de note : indice de production au-dessus (ou en dessous) de celui attendu pour sa note
- * et le niveau de son club, en écarts-types (× outputPointsPerSd), réduit s'il a peu joué.
+ * Écart de rendement en points de note : indice de production au-dessus (ou en dessous) de celui attendu pour sa note,
+ * le niveau de son club et celui de son championnat, en écarts-types (× outputPointsPerSd), réduit s'il a peu joué.
  * La production suit peu les attributs : diviser par la pente donnerait des écarts démesurés.
  * null si pas assez de minutes ou de stats.
  */
 export function outputPoints(
   model: OutputModel, p: Pick<ScoutPlayer, 'stats' | 'avgRating'>, group: OutputGroup, score: number, level: number,
-  params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS,
+  params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS, league = NaN,
 ): number | null {
   const minutes = p.stats?.minutes ?? 0
   const fit = model.fits.get(group)
   if (minutes < params.outputMinMinutes || !fit) return null
   const index = outputIndex(model.norms.get(group), p, group, model.weights)
   if (index === null) return null
-  const expected = fit.a + fit.b * score + fit.c * (Number.isNaN(level) ? fit.level : level)
+  const expected = fit.a + fit.b * score + fit.c * (Number.isNaN(level) ? fit.level : level) + fit.d * leagueOrProxy(league, level, fit)
   const gap = ((index - expected) / fit.sd) * params.outputPointsPerSd * (minutes / (minutes + params.outputPriorMinutes))
   return Math.max(-params.outputCap, Math.min(params.outputCap, gap))
+}
+
+/**
+ * Pondération inter-ligues du rendement : facteur 1 + `leagueFactorPerPoint` × (niveau de son championnat − niveau du
+ * nôtre), borné à [`leagueFactorMin`, `leagueFactorMax`] ; 1 si l'un des deux est inconnu.
+ */
+export function leagueFactor(league: number, ownLeague: number, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS): number {
+  if (Number.isNaN(league) || Number.isNaN(ownLeague)) return 1
+  const f = 1 + params.leagueFactorPerPoint * (league - ownLeague)
+  return Math.max(params.leagueFactorMin, Math.min(params.leagueFactorMax, f))
+}
+
+/**
+ * Rendement pondéré : un bon rendement dans un championnat plus faible que le nôtre compte moins (× facteur), un mauvais
+ * compte plus (÷ facteur) ; l'inverse dans un championnat plus fort (prouvé à plus haut niveau).
+ */
+export function crossLeague(perf: number, factor: number): number {
+  return perf >= 0 ? perf * factor : perf / factor
 }
 
 /** Note habituelle d'un joueur de cette ligne et de cet âge pour ce coût ; null sans courbe. */
@@ -640,6 +731,7 @@ export function squadClubIndex(db: ScoutDb, squad: Player[]): number {
 export type MoneyballSort =
   | 'score' | 'gain' | 'surplus' | 'perf' | 'contract' | 'slotRating' | 'fee' | 'wage' | 'age' | 'name'
   | 'rating' | 'value' | 'contractEnd' | 'avgRating' | 'ca' | 'pa' | 'minutes' | 'goals' | 'assists' | 'xg' | 'xa' | 'clubLevel'
+  | 'league' | 'leagueLevel'
 
 /** Filtres qui décident quels joueurs sont évalués (le tri et les poids sont appliqués ensuite, sans tout recalculer). */
 export interface MoneyballFilters {
@@ -684,11 +776,21 @@ export interface MoneyballRow {
   rating: number
   /** Niveau de son club, null s'il n'est pas connu. */
   clubLevel: number | null
+  /** Son championnat (index dans `db.leagues`, -1 si inconnu) et le niveau de celui-ci (null si inconnu). */
+  league: number
+  leagueLabel: string
+  leagueLevel: number | null
   gain: number
   /** Null si sa valeur est inconnue. */
   surplus: number | null
-  /** Écart de rendement (stats de la saison) ; null s'il a trop peu joué ou si ses stats ne sont pas suivies. */
+  /**
+   * Écart de rendement (stats de la saison), après la pondération inter-ligues (`leagueFactor`) ; null s'il a trop
+   * peu joué ou si ses stats ne sont pas suivies.
+   */
   perf: number | null
+  /** Écart de rendement avant pondération, et facteur appliqué (1 si un championnat est inconnu). */
+  perfRaw: number | null
+  perfFactor: number
   contract: number
   /** Indemnité estimée (valeur × réduction de contrat), null si la valeur est inconnue. */
   fee: number | null
@@ -708,10 +810,13 @@ export function weightedScore(r: Pick<MoneyballRow, 'gain' | 'surplus' | 'perf' 
   return round1(w.gain * r.gain + w.surplus * (r.surplus ?? 0) + w.perf * (r.perf ?? 0) + w.contract * r.contract)
 }
 
-/** Note un joueur pour l'équipe et le marché (score calculé avec `params.weights`). */
+/**
+ * Note un joueur pour l'équipe et le marché (score calculé avec `params.weights`) ; `ownLeague` = niveau de notre
+ * championnat (NaN si inconnu), pour la pondération inter-ligues du rendement.
+ */
 export function evaluate(
   p: ScoutPlayer, age: number, model: MoneyballModel, slots: TeamSlot[], scorers: Map<string, (p: ScoutPlayer) => number>,
-  today: GameDate, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS,
+  today: GameDate, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS, ownLeague = NaN,
 ): MoneyballRow {
   const rate = (r: RoleDefinition, pos: Position) => scorers.get(`${r.id}@${pos}`)!(p)
   let best: { slot: TeamSlot | null; rating: number; gain: number } = { slot: null, rating: 0, gain: -1 }
@@ -722,15 +827,17 @@ export function evaluate(
   }
   const score = model.scores[p.index]
   const club = p.club >= 0 ? model.clubLevels[p.club] : NaN
+  const league = leagueOfClub(model, p.club)
   const pos = primaryPosition(p)
   const value = knownValue(p)
   const fee = value === null ? null : value * feeFactor(p, today, params.fee)
   let surplus: number | null = null
   let contract = 0
-  let perf: number | null = null
+  let perfRaw: number | null = null
+  const perfFactor = leagueFactor(league.level, ownLeague, params)
   if (pos && score > 0) {
     const line = LINE_OF[pos]
-    perf = outputPoints(model.output, p, OUTPUT_GROUP_OF[pos], score, club, params)
+    perfRaw = outputPoints(model.output, p, OUTPUT_GROUP_OF[pos], score, club, params, league.level)
     const full = value === null ? null : expectedScore(model.market, line, age, value)
     if (full !== null) {
       surplus = score - full
@@ -738,10 +845,13 @@ export function evaluate(
       contract = Math.max(0, full - expectedScore(model.market, line, age, fee!)!)
     }
   }
+  const cap = (v: number) => Math.max(-params.outputCap, Math.min(params.outputCap, v))
+  const perf = perfRaw === null ? null : cap(crossLeague(perfRaw, perfFactor))
   const row = {
     player: p, age, slot: best.slot, slotRating: round1(best.rating), rating: score, clubLevel: Number.isNaN(club) ? null : round1(club),
+    league: league.league, leagueLabel: model.leagueLabels[league.league] ?? '', leagueLevel: Number.isNaN(league.level) ? null : round1(league.level),
     gain: round1(Math.max(0, best.gain)), surplus: surplus === null ? null : round1(surplus), perf: perf === null ? null : round1(perf),
-    contract: round1(contract), fee, score: 0,
+    perfRaw: perfRaw === null ? null : round1(perfRaw), perfFactor, contract: round1(contract), fee, score: 0,
   }
   row.score = weightedScore(row, params.weights)
   return row
@@ -770,6 +880,7 @@ export function evaluateMoneyball(
   if (!slots.length) return []
   const scorers = slotScorers(slots)
   const q = normalizeText(f.search)
+  const ownLeague = leagueOfClub(model, f.ownClub).level
   const found: MoneyballRow[] = []
   for (const p of db.players) {
     if (f.hideLoaned && p.owner >= 0) continue
@@ -783,7 +894,7 @@ export function evaluateMoneyball(
     if (f.maxCa != null && (p.ca === null || p.ca > f.maxCa)) continue
     if (f.maxPa != null && (p.pa === null || p.pa > f.maxPa)) continue
     if (q && !normalizeText(p.name).includes(q)) continue
-    const row = evaluate(p, age, model, slots, scorers, today, params)
+    const row = evaluate(p, age, model, slots, scorers, today, params, ownLeague)
     if (f.maxFee !== null && (row.fee === null || row.fee > f.maxFee)) continue
     if (f.onlyGain && row.gain < params.minGain) continue
     if (f.reach && !withinReach(f.reach, row, model)) continue
@@ -818,6 +929,8 @@ const SORT_KEY: Record<MoneyballSort, (r: MoneyballRow) => number | string | nul
   xg: (r) => statValue(r.player, 'xg'),
   xa: (r) => statValue(r.player, 'xa'),
   clubLevel: (r) => r.clubLevel,
+  league: (r) => r.leagueLabel || null,
+  leagueLevel: (r) => r.leagueLevel,
 }
 
 /**

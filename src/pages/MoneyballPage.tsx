@@ -26,11 +26,12 @@ import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballMode
 import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
 import {
-  buildModel, DEFAULT_WEIGHTS, evaluateMoneyball, knownValue, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition, rankMoneyball, reachOf,
+  buildModel, DEFAULT_WEIGHTS, evaluateMoneyball, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition,
+  rankMoneyball, reachOf,
   statValue, squadClubIndex, teamSlots,
   type MoneyballModel, type MoneyballParams, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type OutputStat, type TeamSlot,
 } from '@/domain/moneyball'
-import { clubName, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { clubName, parseValueFilter, parseWageFilter, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
 import type { Messages } from '@/i18n/en'
 import { setMoneyballSettings, useMoneyballSettings } from '@/lib/scoringParams'
@@ -48,11 +49,13 @@ const CRITERIA = ['gain', 'surplus', 'perf', 'contract'] as const
 const COLUMNS_KEY = 'moneyball.columns.v2'
 const WIDTHS_KEY = 'moneyball.columnWidths'
 const MONEYBALL_COLUMNS = [
-  'name', 'age', 'position', 'club', 'clubLevel', 'slot', 'slotRating', 'rating', 'ca', 'pa', 'gain', 'surplus', 'perf', 'contract',
+  'name', 'age', 'position', 'club', 'clubLevel', 'league', 'leagueLevel', 'slot', 'slotRating', 'rating', 'ca', 'pa', 'gain', 'surplus', 'perf', 'contract',
   'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'fee', 'contractEnd', 'wage', 'score',
 ] as const
 type MoneyballColumn = (typeof MONEYBALL_COLUMNS)[number]
-const HIDDEN_COLUMNS: MoneyballColumn[] = ['position', 'clubLevel', 'rating', 'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'contractEnd']
+const HIDDEN_COLUMNS: MoneyballColumn[] = [
+  'position', 'clubLevel', 'leagueLevel', 'rating', 'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'contractEnd',
+]
 
 const pct = (v: number) => `${Math.round(v * 100)} %`
 
@@ -78,13 +81,15 @@ function Signed({ value, className }: { value: number | null; className?: string
 }
 
 /** Détail du score d'un joueur : chaque critère, son poids et sa part du score. */
-function Breakdown({ row, model, params, slotText, clubLine, onClose }: {
+function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose }: {
   row: MoneyballRow
   model: MoneyballModel
   params: MoneyballParams
   slotText: (s: TeamSlot) => string
   /** Niveau du club du joueur comparé à celui de l'effectif. */
   clubLine: string
+  /** Championnat du joueur et son niveau comparés aux nôtres ('' si inconnu). */
+  leagueLine: string
   /** Ferme le panneau (plus aucun joueur sélectionné). */
   onClose: () => void
 }) {
@@ -117,6 +122,7 @@ function Breakdown({ row, model, params, slotText, clubLine, onClose }: {
             {row.slot.starterName ? t.moneyball.starterNow(row.slot.starterName, row.slot.starter) : t.moneyball.noStarter}
             <br />
             {clubLine}
+            {leagueLine && <><br />{leagueLine}</>}
           </span>
         </p>
       )}
@@ -132,6 +138,14 @@ function Breakdown({ row, model, params, slotText, clubLine, onClose }: {
           ))}
         </tbody>
       </table>
+      {row.perfRaw !== null && row.perfFactor !== 1 && (
+        <p className="text-[11px] text-muted-foreground">
+          {t.moneyball.leagueWeighting(
+            `${row.perfRaw > 0 ? '+' : row.perfRaw < 0 ? '−' : ''}${Math.abs(row.perfRaw).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`,
+            row.perfFactor.toLocaleString(lang, { maximumFractionDigits: 2 }),
+          )}
+        </p>
+      )}
       {p.stats && (
         <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
           <thead>
@@ -252,7 +266,7 @@ export function MoneyballPage() {
     return {
       search, slotId: slotId === ALL_SLOTS ? null : slotId, minAge: num(minAge), maxAge: num(maxAge),
       maxCa: num(maxCa), maxPa: num(maxPa),
-      maxFee: num(maxFee, 1e6), maxWage: num(maxWage, 1e3), hideLoaned, onlyGain, ownClub, reach: realistic ? reach : null,
+      maxFee: parseValueFilter(maxFee), maxWage: parseWageFilter(maxWage), hideLoaned, onlyGain, ownClub, reach: realistic ? reach : null,
       only: onlyShortlist ? shortlist.keys : null,
     }
   }, [search, slotId, minAge, maxAge, maxCa, maxPa, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
@@ -300,6 +314,10 @@ export function MoneyballPage() {
   const wageText = (v: number | null) => (v === null ? '–' : t.scouting.perWeek(Math.round(v).toLocaleString(lang)))
   const per90 = (v: number | null) => (v === null ? '–' : v.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
   const levelOf = (club: number) => (model && club >= 0 ? model.clubLevels[club] : NaN)
+  const ownLeague = model ? leagueOfClub(model, ownClub) : null
+  const leagueLine = (r: MoneyballRow) => (r.league < 0 ? '' : t.moneyball.leagueLevel(
+    r.leagueLabel, level(r.leagueLevel), ownLeague && ownLeague.league >= 0 ? model!.leagueLabels[ownLeague.league] : '–', level(ownLeague?.level ?? NaN),
+  ))
 
   const columnDefs: { id: MoneyballColumn; label: string; title?: string; sort?: MoneyballSort; right?: boolean; cell: (r: MoneyballRow) => ReactNode }[] = [
     {
@@ -337,6 +355,18 @@ export function MoneyballPage() {
     {
       id: 'clubLevel', label: t.moneyball.col.clubLevel, title: t.moneyball.help.clubLevel, sort: 'clubLevel', right: true,
       cell: (r) => <span className="tabular-nums text-slate-300">{level(r.clubLevel)}</span>,
+    },
+    {
+      id: 'league', label: t.moneyball.col.league, title: t.moneyball.help.league, sort: 'league',
+      cell: (r) => (
+        <span className="block max-w-40 truncate text-slate-300" title={leagueLine(r)}>
+          {r.league >= 0 && db.leagues[r.league]?.nation && <Flag code={db.leagues[r.league].nation} />} {r.leagueLabel || '–'}
+        </span>
+      ),
+    },
+    {
+      id: 'leagueLevel', label: t.moneyball.col.leagueLevel, title: t.moneyball.help.leagueLevel, sort: 'leagueLevel', right: true,
+      cell: (r) => <span className="tabular-nums text-slate-300">{level(r.leagueLevel)}</span>,
     },
     {
       id: 'slot', label: t.moneyball.col.slot,
@@ -469,8 +499,8 @@ export function MoneyballPage() {
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.maxAge} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} />
         <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
         <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
-        <Input className="h-8 w-28" inputMode="decimal" placeholder={t.moneyball.maxFee} title={t.moneyball.maxFeeTitle} value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
-        <Input className="h-8 w-28" inputMode="decimal" placeholder={t.moneyball.maxWage} title={t.moneyball.maxWageTitle} value={maxWage} onChange={(e) => setMaxWage(e.target.value)} />
+        <Input className="h-8 w-32" inputMode="decimal" placeholder={t.moneyball.maxFee} title={t.moneyball.maxFeeTitle} value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
+        <Input className="h-8 w-36" inputMode="decimal" placeholder={t.moneyball.maxWage} title={t.moneyball.maxWageTitle} value={maxWage} onChange={(e) => setMaxWage(e.target.value)} />
         <label className="flex items-center gap-2 text-xs text-slate-300"
           title={reach ? t.moneyball.realisticTitle(level(reach.clubLevel), level(reach.level), valueText(reach.fee), wageText(reach.wage),
             params.clubTop, params.reachFeeTop, String(params.reachWageFactor)) : undefined}>
@@ -550,7 +580,7 @@ export function MoneyballPage() {
         {current && selectedPlayer && model && (
           <DetailPane open onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane} closeButton={false}>
             <Breakdown row={current} model={model} params={params} slotText={slotText} onClose={() => setSelected(null)}
-              clubLine={t.moneyball.clubLevel(level(levelOf(current.player.club)), level(levelOf(ownClub)))} />
+              clubLine={t.moneyball.clubLevel(level(levelOf(current.player.club)), level(levelOf(ownClub)))} leagueLine={leagueLine(current)} />
             <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, current.player.owner)} onCompare={setComparing} />
           </DetailPane>
         )}

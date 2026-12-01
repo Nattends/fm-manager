@@ -26,9 +26,10 @@ import { moveColumn } from '@/domain/columnLayout'
 import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
 import { POSITIONS, type Position } from '@/domain/positions'
 import {
-  clubName, defaultDescending, SCOUT_PLAYS_AT, scoutAsPlayer, scoutFoot, scoutKey, scoutToday, searchScouts,
+  clubName, defaultDescending, parseValueFilter, parseWageFilter, SCOUT_PLAYS_AT, scoutAsPlayer, scoutFoot, scoutKey, scoutToday, searchScouts,
   type ScoutDb, type ScoutPlayer, type ScoutRow, type ScoutSort,
 } from '@/domain/scouting'
+import { clubLeague, leagueLabel } from '@/domain/leagues'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { loadColumnLayout, saveColumnLayout } from '@/lib/columnPrefs'
 import { useShortlist } from '@/lib/shortlist'
@@ -41,9 +42,9 @@ import { CompareDialog } from './CompareDialog'
 const LIMIT = 200
 
 /** Colonnes du tableau ; chacune (sauf les postes) sert aussi de critère de tri. */
-type BaseColumn = 'name' | 'age' | 'club' | 'positions' | 'foot' | 'contract' | 'wage' | 'value' | 'ca' | 'pa' | 'avgRating' | 'rating'
+type BaseColumn = 'name' | 'age' | 'club' | 'league' | 'positions' | 'foot' | 'contract' | 'wage' | 'value' | 'ca' | 'pa' | 'avgRating' | 'rating'
 type ScoutColumn = BaseColumn | SeasonStat
-const BASE_COLUMNS: BaseColumn[] = ['name', 'age', 'club', 'positions', 'foot', 'contract', 'wage', 'value', 'ca', 'pa', 'avgRating', 'rating']
+const BASE_COLUMNS: BaseColumn[] = ['name', 'age', 'club', 'league', 'positions', 'foot', 'contract', 'wage', 'value', 'ca', 'pa', 'avgRating', 'rating']
 const SCOUT_COLUMNS: ScoutColumn[] = [...BASE_COLUMNS, ...SEASON_STATS]
 /** Stats affichées par défaut ; les autres s'ajoutent depuis le menu « Columns ». */
 const DEFAULT_STATS: SeasonStat[] = ['minutes', 'goals', 'assists']
@@ -187,7 +188,7 @@ export function ScoutingPage() {
     }
     return {
       search, positions, role, roles: bestRoles, minAge: num(minAge), maxAge: num(maxAge),
-      minWage: num(minWage, 1e3), maxWage: num(maxWage, 1e3), minValue: num(minValue, 1e6), maxValue: num(maxValue, 1e6),
+      minWage: parseWageFilter(minWage), maxWage: parseWageFilter(maxWage), minValue: parseValueFilter(minValue), maxValue: parseValueFilter(maxValue),
       nationality: nationality || null, club, clubNation: clubNation || null, hideLoaned, minMinutes: num(minMinutes),
       minCa: num(minCa), maxCa: num(maxCa), minPa: num(minPa), maxPa: num(maxPa),
       only: onlyShortlist ? shortlist.keys : null, sort, desc, limit: LIMIT,
@@ -255,6 +256,18 @@ export function ScoutingPage() {
           <span className="block truncate text-slate-300" title={owner ? t.scouting.loanFrom(owner) : undefined}>
             {clubName(db, p.club) || <span className="text-muted-foreground">{t.scouting.free}</span>}
             {owner && <span className="text-muted-foreground"> · {t.scouting.loanFrom(owner)}</span>}
+          </span>
+        )
+      },
+    },
+    league: {
+      label: t.moneyball.col.league, title: t.moneyball.help.league, cellClass: 'max-w-44',
+      cell: ({ player: p }) => {
+        const l = clubLeague(db, p.club)
+        return l < 0 ? <span className="text-slate-600">–</span> : (
+          <span className="inline-flex max-w-full items-center gap-1.5 text-slate-300">
+            {db.leagues[l].nation && <Flag code={db.leagues[l].nation} />}
+            <span className="truncate">{leagueLabel(db.leagues[l])}</span>
           </span>
         )
       },

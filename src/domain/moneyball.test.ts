@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AGE_BANDS, buildOutput, contractDays, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, outputPoints, primaryPosition, reachOf,
-  normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress2, slotGain, squadClubIndex, statValue, withinReach, type MoneyballModel, type TeamSlot,
+  AGE_BANDS, buildOutput, contractDays, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, outputPoints,
+  primaryPosition, reachOf, normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress, slotGain, squadClubIndex, statValue, withinReach,
+  type MoneyballModel, type TeamSlot,
 } from './moneyball'
 import type { ScoutDb, ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition } from './types'
@@ -19,6 +20,12 @@ function scout(over: Partial<ScoutPlayer> & { pos?: number }): ScoutPlayer {
     ...over,
   }
 }
+
+const stats = (over: Partial<NonNullable<ScoutPlayer['stats']>> = {}): ScoutPlayer['stats'] => ({
+  minutes: 1800, starts: 20, subs: 0, goals: 8, assists: 2, pom: 1, passes: 400, passesDone: 300, tackles: 20, tacklesWon: 10,
+  dribbles: 20, shots: 40, shotsOnTarget: 15, xg: 8, xa: 2, extended: true,
+  fouls: 0, fouled: 0, aerials: 0, aerialsWon: 0, offsides: 0, crosses: 0, crossesDone: 0, saves: 0, conceded: 0, ...over,
+})
 
 describe('courbes', () => {
   it('suit les points et ne descend jamais', () => {
@@ -62,12 +69,6 @@ describe('gain d\'équipe', () => {
 })
 
 describe('rendement', () => {
-  const stats = (over: Partial<NonNullable<ScoutPlayer['stats']>> = {}): ScoutPlayer['stats'] => ({
-    minutes: 1800, starts: 20, subs: 0, goals: 8, assists: 2, pom: 1, passes: 400, passesDone: 300, tackles: 20, tacklesWon: 10,
-    dribbles: 20, shots: 40, shotsOnTarget: 15, xg: 8, xa: 2, extended: true,
-    fouls: 0, fouled: 0, aerials: 0, aerialsWon: 0, offsides: 0, crosses: 0, crossesDone: 0, saves: 0, conceded: 0, ...over,
-  })
-
   it('ramène les stats à 90 minutes', () => {
     const p = scout({ stats: stats(), avgRating: 6.9 })
     expect(statValue(p, 'xg')).toBeCloseTo(0.4)
@@ -95,13 +96,16 @@ describe('rendement', () => {
     expect(outputIndex(norms, gk(30), 'gk', weights)).toBeCloseTo(-1)
   })
 
-  it('régression à deux variables', () => {
-    const points = [[1, 2], [2, 1], [3, 5], [4, 3], [5, 4]].map(([x1, x2]) => ({ x1, x2, y: 1 + 2 * x1 - 0.5 * x2 }))
-    const fit = regress2(points)!
-    expect(fit.a).toBeCloseTo(1)
-    expect(fit.b).toBeCloseTo(2)
-    expect(fit.c).toBeCloseTo(-0.5)
-    expect(regress2(points.map((q) => ({ ...q, x2: q.x1 })))).toBeNull()
+  it('régression à deux et trois variables', () => {
+    const points = [[1, 2], [2, 1], [3, 5], [4, 3], [5, 4]].map(([x1, x2]) => ({ x: [x1, x2], y: 1 + 2 * x1 - 0.5 * x2 }))
+    const [a, b, c] = regress(points)!
+    expect(a).toBeCloseTo(1)
+    expect(b).toBeCloseTo(2)
+    expect(c).toBeCloseTo(-0.5)
+    expect(regress(points.map((q) => ({ ...q, x: [q.x[0], q.x[0]] })))).toBeNull()
+    const three = [[1, 2, 7], [2, 1, 3], [3, 5, 1], [4, 3, 8], [5, 4, 2], [6, 6, 5]].map((x) => ({ x, y: 3 - x[0] + 0.5 * x[1] + 2 * x[2] }))
+    regress(three)!.forEach((v, i) => expect(v).toBeCloseTo([3, -1, 0.5, 2][i]))
+    expect(regress(three.slice(0, 3))).toBeNull() // pas plus de points que de variables
   })
 
   it('compare la production à celle attendue pour la note et le niveau du club', () => {
@@ -114,10 +118,12 @@ describe('rendement', () => {
       const p = scout({
         index: i, avgRating: 6 + per90, stats: stats({ goals: n(per90), xg: n(per90), xa: n(per90 / 2), shotsOnTarget: n(per90 * 2), dribbles: n(per90 * 3) }),
       })
-      return { p, group: 'att' as const, score, level: 60 + (i % 7) }
+      return { p, group: 'att' as const, score, level: 60 + (i % 7), league: NaN }
     })
     const model = buildOutput(samples)
     expect(model.fits.get('att')!.b).toBeGreaterThan(0)
+    // championnats inconnus : régression sur la note et le club seuls
+    expect(model.fits.get('att')!.d).toBe(0)
     expect(model.fits.has('gk')).toBe(false)
     const at = (score: number, per90: number, minutes = 1800) => outputPoints(model, scout({
       avgRating: 6 + per90, stats: stats({ minutes, goals: (per90 * minutes) / 90, xg: (per90 * minutes) / 90, xa: (per90 * minutes) / 180, shotsOnTarget: (per90 * minutes) / 45, dribbles: (per90 * minutes) / 30 }),
@@ -129,6 +135,45 @@ describe('rendement', () => {
     // peu de minutes : écart réduit ; trop peu : inconnu
     expect(Math.abs(at(60, 0.5, 600)!)).toBeLessThan(Math.abs(at(60, 0.5)!))
     expect(at(60, 0.5, 300)).toBeNull()
+  })
+
+  it('attend moins de production face à des adversaires plus forts (niveau du championnat)', () => {
+    // xG par 90 = 0,01 × note + 0,02 × (niveau du club − 60) − 0,015 × (niveau du championnat − 60) + bruit
+    const samples = Array.from({ length: 600 }, (_, i) => {
+      const score = 40 + (i % 40)
+      const level = 55 + (i % 11)
+      const league = 50 + ((i * 7) % 23)
+      const per90 = Math.max(0.01, 0.01 * score - 0.2 + 0.02 * (level - 60) - 0.015 * (league - 60) + (i % 2 ? 0.03 : -0.03))
+      const n = (v: number) => (v * 1800) / 90
+      const p = scout({ index: i, stats: stats({ goals: n(per90), xg: n(per90), xa: n(per90 / 2), shotsOnTarget: n(per90 * 2), dribbles: n(per90 * 3) }) })
+      return { p, group: 'att' as const, score, level, league }
+    })
+    const weights = { ...OUTPUT_WEIGHTS, att: { xg: 1 } }
+    const model = buildOutput(samples, weights)
+    const fit = model.fits.get('att')!
+    expect(fit.c).toBeGreaterThan(0)
+    expect(fit.d).toBeLessThan(0)
+    // même production, même club : au-dessus de l'attendu dans un championnat fort, en dessous dans un faible
+    const p = scout({ stats: stats({ goals: 10, xg: 10, minutes: 1800 }) })
+    const strong = outputPoints(model, p, 'att', 60, 60, DEFAULT_MONEYBALL_PARAMS, 72)!
+    const weak = outputPoints(model, p, 'att', 60, 60, DEFAULT_MONEYBALL_PARAMS, 50)!
+    expect(strong).toBeGreaterThan(weak)
+    // championnat inconnu : celui du club sert de repère
+    expect(outputPoints(model, p, 'att', 60, 60)).toBeCloseTo(outputPoints(model, p, 'att', 60, 60, DEFAULT_MONEYBALL_PARAMS, 60)!)
+  })
+
+  it('pondère le rendement selon l\'écart entre championnats', () => {
+    expect(leagueFactor(60, 70)).toBeCloseTo(0.6)
+    expect(leagueFactor(80, 70)).toBeCloseTo(1.4)
+    expect(leagueFactor(30, 70)).toBe(DEFAULT_MONEYBALL_PARAMS.leagueFactorMin)
+    expect(leagueFactor(100, 70)).toBe(DEFAULT_MONEYBALL_PARAMS.leagueFactorMax)
+    expect(leagueFactor(NaN, 70)).toBe(1)
+    expect(leagueFactor(60, NaN)).toBe(1)
+    expect(leagueFactor(60, 70, { ...DEFAULT_MONEYBALL_PARAMS, leagueFactorPerPoint: 0 })).toBe(1)
+    // bon rendement en championnat faible : réduit ; mauvais : accentué
+    expect(crossLeague(5, 0.5)).toBe(2.5)
+    expect(crossLeague(-5, 0.5)).toBe(-10)
+    expect(crossLeague(-5, 1.25)).toBe(-4)
   })
 })
 describe('évaluation', () => {
@@ -142,6 +187,9 @@ describe('évaluation', () => {
     market: { byGroup: new Map(), byLine: new Map([['att', [[6, 40], [8, 80]]]]), ageBands: AGE_BANDS },
     output: { norms: new Map(), fits: new Map(), weights: OUTPUT_WEIGHTS },
     clubLevels: new Float32Array([70, 80]),
+    leagueLevels: new Float32Array([68, NaN]),
+    clubLeagues: Int32Array.from([0, -1]),
+    leagueLabels: ['First', 'Second'],
   }
   const scorers = new Map([['st@ST', () => 60]])
 
@@ -156,6 +204,27 @@ describe('évaluation', () => {
     expect(r.fee).toBe(1_000_000)
     expect(r.score).toBeCloseTo(r.gain + 20)
     expect(r.perf).toBeNull() // pas de stats
+    expect(r).toMatchObject({ league: 0, leagueLabel: 'First', leagueLevel: 68 })
+    expect(evaluate(scout({ club: 1 }), 26, model, [slot], scorers, TODAY, ONES)).toMatchObject({ league: -1, leagueLabel: '', leagueLevel: null })
+  })
+
+  it('applique la pondération inter-ligues au rendement', () => {
+    // rendement brut de +5 : modèle où l'indice attendu est 0 et l'écart-type 1 (une stat, xG par 90 réduit)
+    const output = {
+      norms: new Map([['att' as const, new Map([['xg' as const, { mean: 0, sd: 1 }]])]]),
+      fits: new Map([['att' as const, { a: 0, b: 0, c: 0, d: 0, sd: 1, level: 70, league: 68 }]]),
+      weights: { ...OUTPUT_WEIGHTS, att: { xg: 1 } },
+    }
+    const withOutput = { ...model, output }
+    const params = { ...ONES, outputPointsPerSd: 5, outputPriorMinutes: 0 }
+    const p = scout({ stats: stats({ minutes: 900, xg: 10 }) })
+    const same = evaluate(p, 26, withOutput, [slot], scorers, TODAY, params, 68)
+    expect(same).toMatchObject({ perfRaw: 5, perf: 5, perfFactor: 1 })
+    // notre championnat est plus fort de 10 points : × 0,6
+    const weaker = evaluate(p, 26, withOutput, [slot], scorers, TODAY, params, 78)
+    expect(weaker.perfFactor).toBeCloseTo(0.6)
+    expect(weaker.perf).toBe(3)
+    expect(weaker.score).toBeCloseTo(same.score - 2)
   })
 
   it('donne un bonus de contrat quand l\'indemnité baisse', () => {

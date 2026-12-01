@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES, todayGameDate } from './fmSave'
-import { decodeScouting, defaultDescending, rateScout, scoutAsPlayer, scoutKey, searchScouts, type ScoutFilters } from './scouting'
+import { decodeScouting, defaultDescending, parseValueFilter, parseWageFilter, rateScout, scoutAsPlayer, scoutKey, searchScouts, type ScoutFilters } from './scouting'
 import type { RoleDefinition } from './types'
 
 interface Fake {
@@ -26,10 +26,14 @@ interface Fake {
 }
 
 /**
- * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS6` = sans CA ni PA, `FMS5` = sans les stats étendues,
- * `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
+ * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS7` = sans championnats, `FMS6` = sans CA ni PA,
+ * `FMS5` = sans les stats étendues, `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
+ * Clubs : nom, nation, championnat (index dans `leagues`, absent = inconnu).
  */
-function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' = 'FMS7'): Uint8Array {
+function encode(
+  clubs: [string, number, number?][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' | 'FMS8' = 'FMS8',
+  leagues: [string, number][] = LEAGUES,
+): Uint8Array {
   const out: number[] = []
   const u16 = (v: number) => out.push(v & 255, (v >> 8) & 255)
   const u32 = (v: number) => out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255)
@@ -38,8 +42,16 @@ function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS
   for (let i = 0; i < 8; i++) out.push(0)
   text16('C:/save.fm')
   u16(228); u16(2026)
+  if (magic >= 'FMS8') {
+    u16(leagues.length)
+    for (const [rule, nation] of leagues) { u16(nation); text16(rule) }
+  }
   u32(clubs.length)
-  for (const [name, nation] of clubs) { u16(nation); text16(name) }
+  for (const [name, nation, league] of clubs) {
+    u16(nation)
+    if (magic >= 'FMS8') u16(league ?? 0xffff)
+    text16(name)
+  }
   u32(players.length)
   for (const p of players) {
     out.push(...p.positions)
@@ -66,7 +78,8 @@ function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS
 
 const ST = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20, 1, 1]
 const DC = [1, 1, 1, 20, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-const CLUBS: [string, number][] = [['Real Sociedad', 170], ['Feyenoord', 158]]
+const LEAGUES: [string, number][] = [['esp_first', 170], ['ned_prm_euro_teams', 158]]
+const CLUBS: [string, number, number?][] = [['Real Sociedad', 170, 0], ['Feyenoord', 158, 1]]
 const FAKES: Fake[] = [
   { name: 'Mikel Oyarzábal', birthYear: 1997, nation: 170, club: 0, positions: ST, finishing: 85, wage: 37043, value: 64_427_392, ratings: [610, 9],
     stats: [720, 8, 1, 5, 2, 1, 210, 180, 6, 4, 9, 25, 12, 431, 160, 7, 11, 20, 9, 3, 15, 4, 0, 0], ability: [158, 160] },
@@ -90,7 +103,8 @@ describe('base de scouting', () => {
   it('décode clubs et joueurs', () => {
     expect(db.gameDate).toEqual({ day: 228, year: 2026 })
     expect(db.savePath).toBe('C:/save.fm')
-    expect(db.clubs).toEqual([{ name: 'Real Sociedad', nation: 'es' }, { name: 'Feyenoord', nation: 'nl' }])
+    expect(db.leagues).toEqual([{ rule: 'esp_first', nation: 'es', group: 0 }, { rule: 'ned_prm_euro_teams', nation: 'nl', group: 0 }])
+    expect(db.clubs).toEqual([{ name: 'Real Sociedad', nation: 'es', league: 0 }, { name: 'Feyenoord', nation: 'nl', league: 1 }])
     expect(db.players).toHaveLength(5)
     const javi = db.players[3]
     expect(javi).toMatchObject({ name: 'Javi López', nationality: 'es', club: 1, owner: 0, contractEnd: { day: 181, year: 2029 } })
@@ -168,7 +182,10 @@ describe('base de scouting', () => {
     // club : alphabétique, le joueur sans club en dernier dans les deux sens
     expect(names({ sort: 'club' })).toEqual(['Javi López', 'Igor Zubeldia', 'Mikel Oyarzábal', 'Orri Óskarsson', 'Agent Libre'])
     expect(names({ sort: 'club', desc: true })).toEqual(['Igor Zubeldia', 'Mikel Oyarzábal', 'Orri Óskarsson', 'Javi López', 'Agent Libre'])
+    // championnat : libellé alphabétique (« First » avant « Premier »), sans club en dernier
+    expect(names({ sort: 'league' })).toEqual(['Igor Zubeldia', 'Mikel Oyarzábal', 'Orri Óskarsson', 'Javi López', 'Agent Libre'])
     expect(defaultDescending('age')).toBe(false)
+    expect(defaultDescending('league')).toBe(false)
     expect(defaultDescending('value')).toBe(true)
   })
 
@@ -214,6 +231,19 @@ describe('base de scouting', () => {
     expect(old.players[1].name).toBe('Orri Óskarsson')
   })
 
+  it('lit les championnats et numérote les groupes', () => {
+    const leagues: [string, number][] = [['esp_first', 170], ['esp_second_b_group', 170], ['esp_second_b_group', 170]]
+    const multi = decodeScouting(encode([['Real Sociedad', 170, 0], ['Gernika', 170, 2], ['Inconnu', 170]], FAKES, 'FMS8', leagues))!
+    expect(multi.leagues.map((l) => l.group)).toEqual([0, 1, 2])
+    expect(multi.clubs.map((c) => c.league)).toEqual([0, 2, -1])
+    expect(multi.players[3].name).toBe('Javi López')
+    // base de la v0.26 (FMS7) : sans championnats
+    const old = decodeScouting(encode(CLUBS, FAKES, 'FMS7'))!
+    expect(old.leagues).toEqual([])
+    expect(old.clubs[0]).toEqual({ name: 'Real Sociedad', nation: 'es', league: -1 })
+    expect(old.players[0]).toMatchObject({ ca: 158, name: 'Mikel Oyarzábal' })
+  })
+
   it('lit encore les bases au format précédent (sans valeur)', () => {
     const old = decodeScouting(encode(CLUBS, FAKES, 'FMS2'))!
     expect(old.players).toHaveLength(5)
@@ -242,5 +272,20 @@ describe('date du jour', () => {
   it('donne le jour de l’année', () => {
     expect(todayGameDate(new Date(2026, 0, 1))).toEqual({ day: 1, year: 2026 })
     expect(todayGameDate(new Date(2026, 9, 30))).toEqual({ day: 303, year: 2026 })
+  })
+})
+
+describe('filtres de salaire et de valeur', () => {
+  it('accepte les milliers, suffixes k/m et montants bruts en euros', () => {
+    expect(parseWageFilter('')).toBeNull()
+    expect(parseWageFilter('50')).toBe(50_000)
+    expect(parseWageFilter('2,5')).toBe(2_500)
+    expect(parseWageFilter('50k')).toBe(50_000)
+    expect(parseWageFilter('50 000')).toBe(50_000)
+    expect(parseWageFilter('50000€')).toBe(50_000)
+    expect(parseValueFilter('20')).toBe(20_000_000)
+    expect(parseValueFilter('500k')).toBe(500_000)
+    expect(parseValueFilter('1.5m')).toBe(1_500_000)
+    expect(parseValueFilter('20000000')).toBe(20_000_000)
   })
 })

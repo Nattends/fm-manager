@@ -61,7 +61,7 @@ describe('stats de la saison', () => {
 
   it('percentile inversé quand moins = mieux', () => {
     const keepers = Array.from({ length: PERCENTILE_MIN_SAMPLE + 10 }, (_, i) => scout(stats({ passes: 100, saves: 20, conceded: i + 1 })))
-    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, clubs: [], players: keepers }
+    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, leagues: [], clubs: [], players: keepers }
     expect(statPercentile(db, keepers[0], 'conceded90')).toBe(99)
     expect(statPercentile(db, keepers[0], 'savePct')).toBe(99)
   })
@@ -69,7 +69,7 @@ describe('stats de la saison', () => {
   it('percentile parmi les joueurs du même groupe de postes', () => {
     const strikers = Array.from({ length: PERCENTILE_MIN_SAMPLE + 10 }, (_, i) => scout(stats({ goals: i, shots: 50, passes: 100 })))
     const defender = scout(stats({ goals: 100, shots: 50, passes: 100 }), DC)
-    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, clubs: [], players: [...strikers, defender] }
+    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, leagues: [], clubs: [], players: [...strikers, defender] }
     expect(statPercentile(db, strikers[0], 'goals90')).toBe(1)
     expect(statPercentile(db, strikers.at(-1)!, 'goals90')).toBe(99)
     // le défenseur n'a pas d'échantillon assez grand dans son groupe
@@ -80,7 +80,7 @@ describe('stats de la saison', () => {
     const a = scout(stats({ minutes: 2000, goals: 10 }))
     const b = scout(stats({ minutes: 500, goals: 8 }))
     const c = scout(null)
-    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, clubs: [], players: [a, b, c] }
+    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, leagues: [], clubs: [], players: [a, b, c] }
     const base: ScoutFilters = {
       search: '', positions: [], role: null, roles: [], minAge: null, maxAge: null, minWage: null, maxWage: null,
       minValue: null, maxValue: null, nationality: null, club: '', clubNation: null, hideLoaned: false, sort: 'goals90', limit: 10,

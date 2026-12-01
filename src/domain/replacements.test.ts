@@ -24,8 +24,8 @@ function scout(index: number, name: string, finishing: number, opts: { positions
 }
 
 const db: ScoutDb = {
-  refreshedAt: new Date(0), savePath: '', gameDate: today,
-  clubs: [{ name: 'Mon Club', nation: 'fr' }, { name: 'Autre', nation: 'es' }],
+  refreshedAt: new Date(0), savePath: '', gameDate: today, leagues: [],
+  clubs: [{ name: 'Mon Club', nation: 'fr', league: -1 }, { name: 'Autre', nation: 'es', league: -1 }],
   players: [
     scout(0, 'Titulaire', 80),
     scout(1, 'Coéquipier fort', 90),

@@ -25,8 +25,8 @@ function scout(club: number, level: number, positions: number[], opts: { owner?:
 }
 
 const db: ScoutDb = {
-  refreshedAt: new Date(0), savePath: '', gameDate: today,
-  clubs: [{ name: 'Real Sociedad', nation: 'es' }, { name: 'Athletic Club', nation: 'es' }, { name: 'Real Madrid', nation: 'es' }],
+  refreshedAt: new Date(0), savePath: '', gameDate: today, leagues: [],
+  clubs: [{ name: 'Real Sociedad', nation: 'es', league: -1 }, { name: 'Athletic Club', nation: 'es', league: -1 }, { name: 'Real Madrid', nation: 'es', league: -1 }],
   players: [
     scout(0, 80, ST, { value: 10_000_000, wage: 50_000 }), scout(0, 60, ST), scout(0, 70, DC, { value: 5_000_000 }),
     scout(1, 90, ST, { owner: 2 }), scout(1, 50, DC, { wage: 20_000 }),

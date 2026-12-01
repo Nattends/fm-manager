@@ -3,6 +3,7 @@ import {
   ageAt, displayValue, FM_NATIONS, footFrom, roundRating, SAVE_POSITIONS, SAVE_VALUES, saveFields, todayGameDate, valueEuros, wageEuros,
   type GameDate,
 } from './fmSave'
+import { clubLeague, leagueLabel } from './leagues'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
 import { familiarityFactor, ratingParamsVersion, ratingWeights, rateWith, scoreFromAverage, type RoleRating } from './rating'
@@ -17,6 +18,16 @@ import type { Foot, Player, RoleDefinition } from './types'
 export interface ScoutClub {
   name: string
   nation: string
+  /** Championnat (index dans `leagues`), -1 = inconnu (championnat non chargé, ou base lue avant la v0.27). */
+  league: number
+}
+
+/** Championnat d'une sauvegarde : nom du fichier de règles du jeu (« eng_prem », « esp_second_b_group »…). */
+export interface ScoutLeague {
+  rule: string
+  nation: string
+  /** Numéro du groupe (1, 2…) quand la même règle sert à plusieurs groupes d'une division, 0 sinon. */
+  group: number
 }
 
 export interface ScoutPlayer {
@@ -86,6 +97,7 @@ export interface ScoutDb {
   refreshedAt: Date
   savePath: string
   gameDate: GameDate | null
+  leagues: ScoutLeague[]
   clubs: ScoutClub[]
   players: ScoutPlayer[]
 }
@@ -94,10 +106,11 @@ export interface ScoutDb {
  * FMS3 ajoute la valeur de transfert après le salaire, FMS4 la note moyenne de la saison (somme des notes×10 u16, matchs u8)
  * après la valeur, FMS5 les stats de la saison après la note (minutes u16, 5 × u8, 9 × u16 : voir SeasonStats),
  * FMS6 les stats étendues après xA (7 × u16 : fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis ;
- * 2 × u8 : arrêts, buts encaissés), FMS7 le CA et le PA (2 × u8, 0 = inconnu) avant le nom ;
+ * 2 × u8 : arrêts, buts encaissés), FMS7 le CA et le PA (2 × u8, 0 = inconnu) avant le nom, FMS8 les championnats
+ * (table [u16 n] × (nation u16, règle [u16 + texte]) avant les clubs, puis championnat u16 de chaque club, FFFF = inconnu) ;
  * FMS2 (bases plus anciennes) n'a rien de tout ça.
  */
-const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7']
+const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8']
 const NONE = 0xffffffff
 
 /** Décode la base enregistrée ; null si elle est vide ou d'un autre format. */
@@ -109,6 +122,7 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
   const withStats = magic >= 'FMS5'
   const extended = magic >= 'FMS6'
   const withAbility = magic >= 'FMS7'
+  const withLeagues = magic >= 'FMS8'
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const utf8 = new TextDecoder()
   let p = 4
@@ -121,10 +135,27 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
   p += 8
   const savePath = text(u16())
   const gameDate = date()
+  const leagues: ScoutLeague[] = []
+  if (withLeagues) {
+    for (let n = u16(), i = 0; i < n; i++) {
+      const nation = FM_NATIONS[u16()] ?? ''
+      leagues.push({ rule: text(u16()), nation, group: 0 })
+    }
+    // groupes d'une même division : numérotés dans l'ordre de la sauvegarde
+    const count = new Map<string, number>()
+    for (const l of leagues) count.set(l.rule, (count.get(l.rule) ?? 0) + 1)
+    const seen = new Map<string, number>()
+    for (const l of leagues) {
+      if (count.get(l.rule)! < 2) continue
+      l.group = (seen.get(l.rule) ?? 0) + 1
+      seen.set(l.rule, l.group)
+    }
+  }
   const clubs: ScoutClub[] = []
   for (let n = u32(), i = 0; i < n; i++) {
     const nation = FM_NATIONS[u16()] ?? ''
-    clubs.push({ name: text(u16()), nation })
+    const league = withLeagues ? u16() : 0xffff
+    clubs.push({ name: text(u16()), nation, league: league < leagues.length ? league : -1 })
   }
   const players: ScoutPlayer[] = []
   for (let n = u32(), i = 0; i < n; i++) {
@@ -169,7 +200,7 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
       ratedMatches, stats, ca: ca || null, pa: pa || null,
     })
   }
-  return { refreshedAt, savePath, gameDate, clubs, players }
+  return { refreshedAt, savePath, gameDate, leagues, clubs, players }
 }
 
 const VALUE_INDEX = Object.fromEntries(SAVE_VALUES.map((k, i) => [k, i]).filter(([k]) => k)) as Record<AttributeKey, number>
@@ -238,11 +269,11 @@ export function scoutToday(db: ScoutDb): GameDate {
   return db.gameDate ?? todayGameDate()
 }
 
-export type ScoutSort = 'rating' | 'avgRating' | 'ca' | 'pa' | 'age' | 'name' | 'club' | 'foot' | 'contract' | 'wage' | 'value' | SeasonStat
+export type ScoutSort = 'rating' | 'avgRating' | 'ca' | 'pa' | 'age' | 'name' | 'club' | 'league' | 'foot' | 'contract' | 'wage' | 'value' | SeasonStat
 
 /** Sens d'un premier clic sur une colonne : meilleures valeurs d'abord ; alphabétique, plus jeunes et contrats les plus courts d'abord. */
 export function defaultDescending(sort: ScoutSort): boolean {
-  return !(sort === 'age' || sort === 'name' || sort === 'club' || sort === 'foot' || sort === 'contract')
+  return !(sort === 'age' || sort === 'name' || sort === 'club' || sort === 'league' || sort === 'foot' || sort === 'contract')
 }
 
 export interface ScoutFilters {
@@ -437,6 +468,8 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
   }
   type Found = (typeof found)[number]
   const byName = (a: Found, b: Found) => a.player.name.localeCompare(b.player.name)
+  // libellé puis pays : deux « Premier » de pays différents ne se mélangent pas
+  const leagueLabels = f.sort === 'league' ? db.leagues.map((l) => `${leagueLabel(l)} ${l.nation}`) : []
   // valeur de tri de chaque colonne ; null = inconnue (toujours classée en dernier, quel que soit le sens)
   const sortKey: Record<Exclude<ScoutSort, SeasonStat>, (r: Found) => number | string | null> = {
     rating: (r) => r.score,
@@ -446,6 +479,7 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     age: (r) => r.age,
     name: (r) => r.player.name,
     club: (r) => (r.player.club >= 0 ? clubName(db, r.player.club) : null),
+    league: (r) => leagueLabels[clubLeague(db, r.player.club)] || null,
     foot: (r) => scoutFoot(r.player),
     contract: (r) => (r.player.contractEnd ? r.player.contractEnd.year * 400 + r.player.contractEnd.day : null),
     wage: (r) => r.player.wage,
@@ -471,4 +505,42 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     player, age, ratedRole: role, rating: role ? rateScout(player, role) : null,
   }))
   return { rows, total: found.length }
+}
+
+/**
+ * Interprète un filtre de salaire hebdomadaire : accepte les milliers (`50`, `50k`, `2.5`) comme les montants bruts en euros (`50000`, `50 000`).
+ */
+export function parseWageFilter(raw: string): number | null {
+  const s = raw.trim().replace(/[\s€]/g, '').replace(',', '.').toLowerCase()
+  if (!s) return null
+  if (s.endsWith('m')) {
+    const n = Number(s.slice(0, -1))
+    return Number.isFinite(n) ? n * 1e6 : null
+  }
+  if (s.endsWith('k')) {
+    const n = Number(s.slice(0, -1))
+    return Number.isFinite(n) ? n * 1e3 : null
+  }
+  const n = Number(s)
+  if (!Number.isFinite(n)) return null
+  return n >= 2000 ? n : n * 1e3
+}
+
+/**
+ * Interprète un filtre de valeur / indemnité : accepte les millions (`20`, `20m`, `1.5`), les milliers (`500k`) et les montants bruts en euros (`20000000`).
+ */
+export function parseValueFilter(raw: string): number | null {
+  const s = raw.trim().replace(/[\s€]/g, '').replace(',', '.').toLowerCase()
+  if (!s) return null
+  if (s.endsWith('m')) {
+    const n = Number(s.slice(0, -1))
+    return Number.isFinite(n) ? n * 1e6 : null
+  }
+  if (s.endsWith('k')) {
+    const n = Number(s.slice(0, -1))
+    return Number.isFinite(n) ? n * 1e3 : null
+  }
+  const n = Number(s)
+  if (!Number.isFinite(n)) return null
+  return n >= 10_000 ? n : n * 1e6
 }

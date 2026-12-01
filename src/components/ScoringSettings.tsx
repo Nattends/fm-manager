@@ -186,7 +186,8 @@ export function MoneyballParamsPanel() {
   const set = (patch: Partial<MoneyballParams>) => setMoneyballSettings({ ...p, ...patch })
   /** Champ d'un réglage numérique de premier niveau. */
   const num = (key: 'minGain' | 'depthShare' | 'outputMinMinutes' | 'outputPriorMinutes' | 'outputPointsPerSd' | 'outputCap'
-    | 'marketMinGroup' | 'clubTop' | 'clubMinPlayers' | 'reachClubMargin' | 'reachLevelMargin' | 'reachFeeTop' | 'reachWageFactor',
+    | 'marketMinGroup' | 'clubTop' | 'clubMinPlayers' | 'reachClubMargin' | 'reachLevelMargin' | 'reachFeeTop' | 'reachWageFactor'
+    | 'leagueFactorPerPoint' | 'leagueFactorMin' | 'leagueFactorMax',
   label: string, help?: string) => (
     <ParamRow label={label} help={help} def={fmt(d[key])}>
       <NumberField value={p[key]} def={d[key]} onChange={(v) => v !== undefined && set({ [key]: v })} />
@@ -266,6 +267,12 @@ export function MoneyballParamsPanel() {
             </table>
           </div>
         </div>
+      </Section>
+
+      <Section title={s.league} method={s.leagueMethod}>
+        {num('leagueFactorPerPoint', s.leagueFactorPerPoint, s.leagueFactorPerPointHelp)}
+        {num('leagueFactorMin', s.leagueFactorMin, s.leagueFactorMinHelp)}
+        {num('leagueFactorMax', s.leagueFactorMax, s.leagueFactorMaxHelp)}
       </Section>
 
       <Section title={s.contract} method={s.contractMethod}>
