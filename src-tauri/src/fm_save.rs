@@ -220,12 +220,14 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 /// Tables de noms : suites `[id u32][longueur u32][texte]` à id consécutifs depuis 0.
 /// Dans l'ordre du fichier : prénoms, noms, noms d'usage.
 fn name_tables(d: &[u8]) -> Vec<Vec<String>> {
-  let entry = |p: usize| -> Option<(u32, usize, usize)> {
+  // Une entrée vide est admise en cours de table : la partie en place une après le nom du manager, avant les noms
+  // créés en cours de partie (joueurs générés) ; s'arrêter là les laisserait sans nom.
+  let entry = |p: usize, empty_ok: bool| -> Option<(u32, usize, usize)> {
     if p + 8 > d.len() {
       return None;
     }
     let len = u32_at(d, p + 4) as usize;
-    if len == 0 || len > 120 || p + 8 + len > d.len() {
+    if (len == 0 && !empty_ok) || len > 120 || p + 8 + len > d.len() {
       return None;
     }
     Some((u32_at(d, p), p + 8, len))
@@ -237,13 +239,13 @@ fn name_tables(d: &[u8]) -> Vec<Vec<String>> {
       p += 1;
       continue;
     }
-    let Some((_, start, len)) = entry(p) else {
+    let Some((_, start, len)) = entry(p, false) else {
       p += 1;
       continue;
     };
     let mut names = vec![String::from_utf8_lossy(&d[start..start + len]).into_owned()];
     let mut q = start + len;
-    while let Some((id, s, l)) = entry(q) {
+    while let Some((id, s, l)) = entry(q, true) {
       if id as usize != names.len() {
         break;
       }
@@ -982,7 +984,8 @@ mod tests {
     let mut d = vec![9u8; 5];
     for t in 0..3 {
       for id in 0..1200u32 {
-        let s = format!("n{t}-{id}");
+        // entrée vide après le nom du manager, puis les noms créés en cours de partie
+        let s = if id == 1000 { String::new() } else { format!("n{t}-{id}") };
         d.extend_from_slice(&id.to_le_bytes());
         d.extend_from_slice(&(s.len() as u32).to_le_bytes());
         d.extend_from_slice(s.as_bytes());
@@ -993,6 +996,7 @@ mod tests {
     assert_eq!(tables.len(), 3);
     assert_eq!(tables[1][42], "n1-42");
     assert_eq!(tables[2].len(), 1200);
+    assert_eq!(tables[0][1150], "n0-1150");
   }
 
   /// Sur une vraie sauvegarde : `FM_SAVE=chemin.fm cargo test --release -- --ignored --nocapture`
