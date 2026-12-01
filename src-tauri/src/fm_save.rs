@@ -699,25 +699,23 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
     let start = clubs[k].0 + 43;
     // la liste suit la fiche de 1 à 36 Ko (Manchester United) ; la fiche club suivante borne la recherche
     let end = clubs.get(k + 1).map_or(start + TEAM_LIST_MAX, |c| c.0).min(start + TEAM_LIST_MAX).min(d.len() - 8);
-    // `00 FF 00 n` pour un club masculin ; à défaut `00 FF 01 n` : section féminine (~2 600 fiches, toutes
-    // sans liste `00`, joueuses uniquement)
-    for kind in [0u8, 1] {
-      let list = (start..end).find_map(|q| {
-        if d[q] != 0 || d[q + 1] != 255 || d[q + 2] != kind {
-          return None;
-        }
-        let n = d[q + 3] as usize;
-        if !(1..=12).contains(&n) || q + 4 + n * 4 > d.len() {
-          return None;
-        }
-        let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
-        teams.iter().all(|&t| t < 1_000_000).then_some(teams)
-      });
-      if let Some(teams) = list {
-        clubs[k].1.teams = teams;
-        clubs[k].1.women = kind == 1;
-        break;
+    // `00 FF 00 n` pour un club masculin, `00 FF 01 n` pour une section féminine (~2 700 fiches, joueuses
+    // uniquement). La première liste trouvée est la bonne : une soixantaine de sections féminines (Angel City,
+    // Borussia Dortmund…) sont suivies d'une liste `00` d'équipes masculines sans rapport.
+    let list = (start..end).find_map(|q| {
+      if d[q] != 0 || d[q + 1] != 255 || d[q + 2] > 1 {
+        return None;
       }
+      let n = d[q + 3] as usize;
+      if !(1..=12).contains(&n) || q + 4 + n * 4 > d.len() {
+        return None;
+      }
+      let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
+      teams.iter().all(|&t| t < 1_000_000).then_some((teams, d[q + 2] == 1))
+    });
+    if let Some((teams, women)) = list {
+      clubs[k].1.teams = teams;
+      clubs[k].1.women = women;
     }
   }
   clubs.into_iter().map(|(_, c)| c).collect()
@@ -1315,6 +1313,12 @@ mod tests {
     club_record(&mut d, 427, 0x12, "Manchester United", 36_000, 0, &[559, 39309, 39310]);
     // section féminine : même nom, liste `00 FF 01 n`
     club_record(&mut d, 28472, 0x10, "Chelsea", 1_500, 1, &[29455, 74671]);
+    // section féminine suivie d'une liste `00` étrangère (Angel City) : la première liste l'emporte
+    club_record(&mut d, 29873, 0x10, "Angel City FC", 150, 1, &[31201, 76395]);
+    d.truncate(d.len() - 16);
+    d.extend(std::iter::repeat_n(7u8, 250));
+    d.extend_from_slice(&[0, 0xff, 0, 1]);
+    d.extend_from_slice(&31202u32.to_le_bytes());
     d.extend_from_slice(&[0; 64]);
     let clubs = parse_clubs(&d);
     let got: Vec<(u32, &str, &[u32], bool)> = clubs.iter().map(|c| (c.id, c.name.as_str(), c.teams.as_slice(), c.women)).collect();
@@ -1324,6 +1328,7 @@ mod tests {
         (378, "Chelsea", &[510, 39224][..], false),
         (427, "Manchester United", &[559, 39309, 39310][..], false),
         (28472, "Chelsea", &[29455, 74671][..], true),
+        (29873, "Angel City FC", &[31201, 76395][..], true),
       ]
     );
   }

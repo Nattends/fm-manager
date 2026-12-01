@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "fm27-manager"
-version = "0.25.5"
+version = "0.25.6"
 dependencies = [
  "base64 0.22.1",
  "log",
