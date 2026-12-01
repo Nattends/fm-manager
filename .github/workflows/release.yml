@@ -37,9 +37,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # cache préparé sur main par cache.yml (celui d'un tag ne servirait à aucun autre tag : pas de sauvegarde)
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: 'src-tauri -> target'
+          shared-key: tauri
+          save-if: false
 
       - run: npm ci
 

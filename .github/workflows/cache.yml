@@ -1,0 +1,41 @@
+# Prépare le cache de compilation pour les releases.
+# Un cache créé pendant le build d'un tag n'est visible que par ce tag : chaque release repartait de zéro
+# (~8 min de compilation Rust). Les caches de la branche par défaut, eux, sont visibles par tous les tags :
+# ce workflow compile sur main (mêmes options que tauri-action, sans installateurs) et sauvegarde le cache.
+name: Cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/**'
+      - 'package-lock.json'
+      - '.github/workflows/cache.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: cache
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          shared-key: tauri
+
+      - run: npm ci
+
+      - name: Compilation (sans installateurs)
+        run: npx tauri build --no-bundle
