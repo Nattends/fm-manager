@@ -16,7 +16,7 @@ import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
 import { EmptyState, SectionTitle } from '@/components/layout'
-import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars, StatBar } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
 import { POSITIONS } from '@/domain/positions'
@@ -61,108 +61,121 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        {/* En-tête : identité du joueur */}
-        <div className="flex items-start gap-5 border-b border-border p-5">
-          <div className="relative shrink-0">
-            <PlayerAvatar player={player} size={88} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="icon-xs" className="absolute -right-1 -bottom-1 rounded-full ring-2 ring-popover"
-                  aria-label={t.photo.actions}>
-                  <EllipsisIcon />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem onSelect={() => void resetPhoto(player.id, 'search')}>
-                  <RefreshCwIcon />{t.photo.retry}
-                </DropdownMenuItem>
-                {player.photo && (
-                  <DropdownMenuItem onSelect={() => void resetPhoto(player.id, 'wrong')} title={t.photo.wrongTitle}>
-                    <UserXIcon />{t.photo.wrong}
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+        {/* En-tête : identité du joueur ; en < xl les stats passent dans une bande dédiée sous l'identité. */}
+        <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-start xl:gap-5 xl:p-5">
+          <div className="flex min-w-0 flex-1 items-start gap-4 xl:gap-5">
+            <div className="relative shrink-0">
+              <PlayerAvatar player={player} size={76} />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="icon-xs" className="absolute -right-1 -bottom-1 rounded-full ring-2 ring-popover"
+                    aria-label={t.photo.actions}>
+                    <EllipsisIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => void resetPhoto(player.id, 'search')}>
+                    <RefreshCwIcon />{t.photo.retry}
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  {player.photo && (
+                    <DropdownMenuItem onSelect={() => void resetPhoto(player.id, 'wrong')} title={t.photo.wrongTitle}>
+                      <UserXIcon />{t.photo.wrong}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
 
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex items-center gap-2.5">
-              <DialogTitle className="truncate text-xl font-semibold text-slate-50">{player.name}</DialogTitle>
-              <StatusBadge status={player.status} />
-              {player.onLoan && <LoanBadge club={player.club} />}
-            </div>
-            <DialogDescription className="text-sm text-muted-foreground">
-              <span className="inline-flex flex-wrap items-center gap-x-1.5">
-                {t.player.ageValue(player.age)}
-                {player.nationality.trim() && <> · <Nationality value={player.nationality} /></>}
-                {' · '}{t.player.footValue(t.foot[player.foot])}
-              </span>
-            </DialogDescription>
-            <PlayerClub player={player} size={22} className="text-sm font-medium text-slate-200" />
-            <div className="flex flex-wrap gap-1.5">
-              {POSITIONS.filter((p) => player.positions[p] !== undefined).map((p) => (
-                <PositionChip key={p} position={p} familiarity={player.positions[p]} />
-              ))}
-            </div>
-          </div>
-
-          {/* CA / PA lus dans la sauvegarde, à défaut les étoiles (information seulement, n'entrent pas dans les notes) */}
-          <div className="flex shrink-0 flex-col gap-1.5 self-center border-r border-border pr-5" title={t.player.starsHint}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.ca}</span>
-              {player.ca != null ? <Ability value={player.ca} kind="ca" className="text-base" /> : <Stars value={player.caStars} className="text-base" />}
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.pa}</span>
-              {player.pa != null ? <Ability value={player.pa} kind="pa" className="text-base" /> : <Stars value={player.paStars} className="text-base" />}
+            <div className="min-w-0 flex-1 space-y-1.5 pr-6 xl:space-y-2 xl:pr-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="truncate text-xl font-semibold text-slate-50">{player.name}</DialogTitle>
+                <StatusBadge status={player.status} />
+                {player.onLoan && <LoanBadge club={player.club} />}
+              </div>
+              <DialogDescription className="text-sm text-muted-foreground">
+                <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                  {t.player.ageValue(player.age)}
+                  {player.nationality.trim() && <> · <Nationality value={player.nationality} /></>}
+                  {' · '}{t.player.footValue(t.foot[player.foot])}
+                </span>
+              </DialogDescription>
+              <PlayerClub player={player} size={22} className="text-sm font-medium text-slate-200" />
+              <div className="flex flex-wrap gap-1.5">
+                {POSITIONS.filter((p) => player.positions[p] !== undefined).map((p) => (
+                  <PositionChip key={p} position={p} familiarity={player.positions[p]} />
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Note moyenne en match de la saison (lue dans la sauvegarde FM) */}
-          <div className="flex shrink-0 flex-col items-center gap-1.5 self-center border-r border-border pr-5">
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.rating.avg}</span>
-            <AvgRating value={player.avgRating} matches={player.ratedMatches} className="px-2 py-0.5 text-base" />
-            {player.ratedMatches ? <span className="text-[11px] text-muted-foreground">{t.rating.matches(player.ratedMatches)}</span> : null}
-          </div>
-
-          {best && (
-            <div className="mr-6 flex shrink-0 flex-col items-end gap-1 text-right">
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.bestRole}</span>
-              <RatingBadge rating={best.rating} size="lg" />
-              {best.rating.rated && <span className="max-w-48 truncate text-xs text-slate-300">{roleName(best.role)}</span>}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-secondary/25 px-3.5 py-2.5 xl:mr-6 xl:flex-nowrap xl:border-0 xl:bg-transparent xl:p-0">
+            {/* CA / PA lus dans la sauvegarde, à défaut les étoiles (information seulement, n'entrent pas dans les notes) */}
+            <div className="flex shrink-0 flex-col gap-1.5 xl:border-r xl:border-border xl:pr-5" title={t.player.starsHint}>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.ca}</span>
+                {player.ca != null ? <Ability value={player.ca} kind="ca" className="text-base" /> : <Stars value={player.caStars} className="text-base" />}
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.pa}</span>
+                {player.pa != null ? <Ability value={player.pa} kind="pa" className="text-base" /> : <Stars value={player.paStars} className="text-base" />}
+              </div>
             </div>
-          )}
+
+            {/* Note moyenne en match de la saison (lue dans la sauvegarde FM) */}
+            <div className="flex shrink-0 flex-col items-center gap-1 xl:border-r xl:border-border xl:pr-5">
+              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.rating.avg}</span>
+              <AvgRating value={player.avgRating} matches={player.ratedMatches} className="px-2 py-0.5 text-base" />
+              {player.ratedMatches ? <span className="text-[11px] text-muted-foreground">{t.rating.matches(player.ratedMatches)}</span> : null}
+            </div>
+
+            {best && (
+              <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.bestRole}</span>
+                <RatingBadge rating={best.rating} size="lg" />
+                {best.rating.rated && <span className="max-w-44 truncate text-xs text-slate-300">{roleName(best.role)}</span>}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Corps : onglets, et le mini-terrain des postes sur le côté */}
-        <div className="flex min-h-[26rem] flex-1">
+        {/* Corps : onglets, et le mini-terrain des postes sur le côté en ≥ xl (intégré sous les attributs en < xl) */}
+        <div className="flex min-h-[24rem] min-w-0 flex-1 overflow-hidden">
         <Tabs defaultValue="attributes" className="min-h-0 min-w-0 flex-1 gap-0">
-          <TabsList variant="line" className="w-full justify-start border-b border-border px-5">
+          <TabsList variant="line" className="w-full justify-start border-b border-border px-4 xl:px-5">
             <TabsTrigger value="attributes" className="flex-none px-3">{t.player.tabAttributes}</TabsTrigger>
             <TabsTrigger value="roles" className="flex-none px-3">{t.player.tabRoles}</TabsTrigger>
             <TabsTrigger value="replacements" className="flex-none px-3">{t.player.tabReplacements}</TabsTrigger>
             <TabsTrigger value="contract" className="flex-none px-3">{t.player.tabContract}</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-5">
+          <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-4 xl:p-5">
             {hasAttrs ? (
-              <div className={cn('grid gap-6', groups.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
-                {groups.map((g) => (
-                  <div key={g}>
-                    <SectionTitle>{t.attributeGroups[g]}</SectionTitle>
-                    <div className="space-y-0.5">
-                      {attributesOf(g).map((a) => (
-                        <div key={a} className={cn('flex items-center justify-between gap-2 rounded px-1.5 py-0.5 text-[13px] odd:bg-secondary/30',
-                          // trait au-dessus des coups de pied arrêtés (sans élément en plus, pour garder l'alternance des lignes)
-                          a === FIRST_SET_PIECE && 'relative mt-3 before:absolute before:inset-x-1.5 before:-top-[7px] before:border-t before:border-border')}>
-                          <span className="truncate text-slate-300">{t.attributes[a]}</span>
-                          <span className={cn('font-semibold tabular-nums', attrColor(player.attributes[a]))}>{player.attributes[a] ?? '–'}</span>
-                        </div>
-                      ))}
+              <div className="space-y-5">
+                <div className={cn('grid gap-5', groups.length === 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')}>
+                  {groups.map((g) => (
+                    <div key={g}>
+                      <SectionTitle>{t.attributeGroups[g]}</SectionTitle>
+                      <div className="space-y-0.5">
+                        {attributesOf(g).map((a) => (
+                          <div key={a} className={cn('grid grid-cols-[minmax(0,1fr)_3.5rem_1.5rem] items-center gap-2 rounded px-1.5 py-0.5 text-[13px] odd:bg-secondary/30',
+                            // trait au-dessus des coups de pied arrêtés (sans élément en plus, pour garder l'alternance des lignes)
+                            a === FIRST_SET_PIECE && 'relative mt-3 before:absolute before:inset-x-1.5 before:-top-[7px] before:border-t before:border-border')}>
+                            <span className="truncate text-slate-300">{t.attributes[a]}</span>
+                            <StatBar value={player.attributes[a]} max={20} kind="attr" className="h-1" />
+                            <span className={cn('text-right font-semibold tabular-nums', attrColor(player.attributes[a]))}>{player.attributes[a] ?? '–'}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
+                  ))}
+                </div>
+                <div className="border-t border-border pt-4 xl:hidden">
+                  <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
+                  <div className="max-w-52">
+                    <PositionPitch positions={player.positions} />
                   </div>
-                ))}
+                </div>
               </div>
             ) : (
               <EmptyState message={t.player.noAttributes}
@@ -171,10 +184,10 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
           </TabsContent>
 
           <TabsContent value="roles" className="flex min-h-0 flex-col">
-            <div className="flex items-center gap-4 border-b border-border px-5 py-2.5">
+            <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5 xl:px-5">
               <div className="relative">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input className="h-8 w-64 pl-8" placeholder={t.player.searchRole} value={roleSearch}
+                <Input className="h-8 w-52 pl-8 sm:w-64" placeholder={t.player.searchRole} value={roleSearch}
                   onChange={(e) => setRoleSearch(e.target.value)} />
               </div>
               <div className="flex items-center gap-2">
@@ -183,8 +196,8 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
               </div>
               <span className="ml-auto text-xs text-muted-foreground">{t.player.roleCount(ratings.length)}</span>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 xl:px-5">
+              <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
                 {ratings.map(({ role, rating, playsPosition }) => (
                   <div key={role.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-secondary/40">
                     <span className="min-w-0">
@@ -234,7 +247,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             </div>
           </TabsContent>
         </Tabs>
-          <aside className="flex w-64 shrink-0 flex-col border-l border-border p-4">
+          <aside className="hidden w-64 shrink-0 flex-col border-l border-border p-4 xl:flex">
             <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
             <PositionPitch positions={player.positions} fill className="min-h-0 flex-1" />
           </aside>

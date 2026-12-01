@@ -10,11 +10,13 @@ import { ClubLogo } from '@/components/ClubLogo'
 import { Flag } from '@/components/Nationality'
 import { EmptyState, PageHeader, SectionTitle } from '@/components/layout'
 import { scoreColor } from '@/components/styles'
-import { loadScouting } from '@/data/fmSave'
+import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubReport, searchClubs, type ClubReport } from '@/domain/clubCompare'
 import type { LineupSlot, RatedPlayer } from '@/domain/lineup'
 import { clubLevels, squadClubIndex } from '@/domain/moneyball'
+import { ratingParamsVersion } from '@/domain/rating'
 import { bestScores, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { getCachedClubScores, setCachedClubScores } from '@/lib/moneyballCache'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -28,30 +30,36 @@ export function ClubComparePage() {
   const { t, lang, roleName } = useI18n()
   const { players, roles, tactics } = useStore()
   const valueText = useValueFormat()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(undefined)
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
   const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
   const [clubA, setClubA] = useState<number | null>(null)
   const [clubB, setClubB] = useState<number | null>(null)
 
   useEffect(() => {
+    if (db !== undefined) return
     let cancelled = false
     loadScouting()
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [])
+  }, [db])
 
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
-  // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting)
+  // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
-  const scores = useMemo(() => (db ? bestScores(db, bestRoles).scores : null), [db, bestRoles])
-  const levels = useMemo(() => (db && scores ? clubLevels(db, scores) : null), [db, scores])
-  // clubs du plus fort au plus faible (niveau inconnu à la fin)
-  const order = useMemo(() => {
-    if (!db || !levels) return []
-    const lv = (i: number) => (Number.isNaN(levels[i]) ? -1 : levels[i])
-    return db.clubs.map((_, i) => i).sort((a, b) => lv(b) - lv(a))
-  }, [db, levels])
+  const { scores, levels, order } = useMemo(() => {
+    if (!db) return { scores: null, levels: null, order: [] as number[] }
+    const key = `${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}`
+    const hit = getCachedClubScores(db, key)
+    if (hit) return hit
+    const computedScores = bestScores(db, bestRoles).scores
+    const computedLevels = clubLevels(db, computedScores)
+    const lv = (i: number) => (Number.isNaN(computedLevels[i]) ? -1 : computedLevels[i])
+    const computedOrder = db.clubs.map((_, i) => i).sort((a, b) => lv(b) - lv(a))
+    const value = { scores: computedScores, levels: computedLevels, order: computedOrder }
+    setCachedClubScores(db, key, value)
+    return value
+  }, [db, bestRoles])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const a = clubA ?? (ownClub >= 0 ? ownClub : null)
 
@@ -84,7 +92,7 @@ export function ClubComparePage() {
         <span className="text-xs font-semibold text-muted-foreground uppercase">{t.compare.vs}</span>
         <ClubPicker db={db} order={order} levels={levels} value={clubB} onChange={setClubB} placeholder={t.clubCompare.pickOther} />
         <Select value={String(tactic.id)} onValueChange={(v) => setTacticId(Number(v))}>
-          <SelectTrigger size="sm" className="ml-2 h-8 w-44" title={t.moneyball.tactic}><SelectValue /></SelectTrigger>
+          <SelectTrigger size="sm" className="h-8 w-44" title={t.moneyball.tactic}><SelectValue /></SelectTrigger>
           <SelectContent>
             {tactics.map((tc) => <SelectItem key={tc.id} value={String(tc.id)}>{tc.name}</SelectItem>)}
           </SelectContent>

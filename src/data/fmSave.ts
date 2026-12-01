@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { clearMoneyballCache } from '../lib/moneyballCache'
 import type { SavePlayer, SaveSummary, YouthPlayer } from '../domain/fmSave'
 import { decodeScouting, type ScoutDb } from '../domain/scouting'
 
@@ -18,17 +19,33 @@ export function saveYouth(path: string, clubId: number): Promise<YouthPlayer[]> 
 }
 
 let scouting: Promise<ScoutDb | null> | null = null
+let scoutingResolved: ScoutDb | null | undefined = undefined
 
 /** Enregistre tous les joueurs de la sauvegarde comme base de scouting ; renvoie leur nombre. */
 export async function refreshScouting(path: string): Promise<number> {
   const n = await invoke<number>('fm_scout_refresh', { path })
   scouting = null
+  scoutingResolved = undefined
+  clearMoneyballCache()
   return n
+}
+
+/** Renvoie la base de scouting si elle est déjà chargée en mémoire (évite un écran d'attente au retour sur la page). */
+export function peekScouting(): ScoutDb | null | undefined {
+  return scoutingResolved
 }
 
 /** Base de scouting enregistrée (null si elle n'a jamais été créée), gardée en mémoire entre les pages. */
 export function loadScouting(): Promise<ScoutDb | null> {
-  scouting ??= invoke<ArrayBuffer>('fm_scout_data').then((buf) => decodeScouting(new Uint8Array(buf)))
-  scouting.catch(() => { scouting = null })
+  scouting ??= invoke<ArrayBuffer>('fm_scout_data')
+    .then((buf) => decodeScouting(new Uint8Array(buf)))
+    .then((db) => {
+      scoutingResolved = db
+      return db
+    })
+  scouting.catch(() => {
+    scouting = null
+    scoutingResolved = undefined
+  })
   return scouting
 }

@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { askConfirm } from '@/lib/confirm'
 import { cn } from '@/lib/utils'
-import { useIsPortrait, useMediaQuery } from '@/lib/windowMode'
+import { useIsCompactWidth, useIsPortrait, useVerticalSplit } from '@/lib/windowMode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -21,10 +21,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FamiliarityTag, PositionChip } from '@/components/chips'
-import { PageHeader, StatTile } from '@/components/layout'
+import { PageHeader, ResizeHandle, StatTile } from '@/components/layout'
 import { Nationality } from '@/components/Nationality'
 import { RolePicker } from '@/components/RolePicker'
-import { AvgRating, RatingBadge } from '@/components/ui'
+import { AvgRating, RatingBadge, StatBar } from '@/components/ui'
 import { LINE_COLORS, attrColor, lineColorOf, scoreColor, scoreText } from '@/components/styles'
 import { CUSTOM_FORMATION_ID, FORMATIONS, getFormation, type Formation } from '@/domain/formations'
 import {
@@ -130,12 +130,15 @@ export function TacticPage() {
   const combined = phaseView === 'combined'
   /** Phase des réglages de la barre (formation) et du panneau : avec ballon quand les deux sont affichées. */
   const phase: Phase = both || combined ? 'ip' : phaseView
-  // Fenêtre en portrait (écran vertical) : panneau sous le terrain.
+  // Fenêtre en portrait (écran vertical) : panneau sous le terrain, redimensionnable.
   const portrait = useIsPortrait()
+  const compact = useIsCompactWidth()
   const stacked = portrait && !big
-  // Fenêtre étroite en paysage (moitié d'écran…) : le panneau passe par-dessus le terrain, comme en grande vue.
-  const narrow = useMediaQuery('(max-width: 1199px)')
-  const overlay = big || (narrow && !portrait)
+  // Fenêtre compacte en paysage (demi-écran vertical 1080×940…) : le panneau passe par-dessus le terrain, comme en grande vue.
+  const overlay = big || (compact && !portrait)
+  // En mode « Les deux », les terrains s'empilent uniquement en portrait (1080×1920) et restent côte à côte sans scroll en demi-écran (1080×940) et en 1440p.
+  const stackPitches = both && portrait
+  const { ratio: panelRatio, startResize: startPanelResize } = useVerticalSplit('tactic.panelHeight', 0.32, 0.18, 0.56)
   const setBig = (value: boolean) => {
     setBigState(value)
     try { localStorage.setItem(BIG_VIEW_KEY, value ? '1' : '0') } catch { /* ignoré */ }
@@ -331,16 +334,16 @@ export function TacticPage() {
             </>
           }>
           <Select value={draft.id !== undefined ? String(draft.id) : NEW_TACTIC} onValueChange={select}>
-            <SelectTrigger size="sm" className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-36 sm:w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               {tactics.map((tc) => <SelectItem key={tc.id} value={String(tc.id)}>{tc.name}</SelectItem>)}
               {draft.id === undefined && <SelectItem value={NEW_TACTIC}>{draft.name || t.tactic.defaultName}</SelectItem>}
               {draft.id !== undefined && <SelectItem value={NEW_TACTIC}>{t.tactic.newTactic}</SelectItem>}
             </SelectContent>
           </Select>
-          <Input className="h-8 w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
+          <Input className="h-8 w-32 sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
           <Select value={layout.presetId} onValueChange={(v) => updateView(phase, remapSlots(view, getFormation(v), roles))}>
-            <SelectTrigger size="sm" className="w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="w-32 sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
             <SelectContent>
               {layout.presetId === CUSTOM_FORMATION_ID && (
                 <SelectItem value={CUSTOM_FORMATION_ID} disabled>{t.customFormation(layout.shape)}</SelectItem>
@@ -350,76 +353,100 @@ export function TacticPage() {
           </Select>
           <ToggleGroup type="single" variant="outline" size="sm" value={phaseView} title={t.tactic.phaseTitle}
             onValueChange={(v) => v && setPhaseView(v as PhaseView)}>
-            <ToggleGroupItem value="ip" className="px-3">{t.tactic.phase.ip}</ToggleGroupItem>
-            <ToggleGroupItem value="oop" className="px-3">{t.tactic.phase.oop}</ToggleGroupItem>
-            <ToggleGroupItem value="both" className="px-3" title={t.tactic.bothPhasesTitle}><ColumnsIcon />{t.tactic.bothPhases}</ToggleGroupItem>
-            <ToggleGroupItem value="combined" className="px-3" title={t.tactic.combinedTitle}><LayersIcon />{t.tactic.combined}</ToggleGroupItem>
+            <ToggleGroupItem value="ip" className="px-2.5 sm:px-3">{t.tactic.phase.ip}</ToggleGroupItem>
+            <ToggleGroupItem value="oop" className="px-2.5 sm:px-3">{t.tactic.phase.oop}</ToggleGroupItem>
+            <ToggleGroupItem value="both" className="px-2.5 sm:px-3" title={t.tactic.bothPhasesTitle}><ColumnsIcon />{t.tactic.bothPhases}</ToggleGroupItem>
+            <ToggleGroupItem value="combined" className="px-2.5 sm:px-3" title={t.tactic.combinedTitle}><LayersIcon />{t.tactic.combined}</ToggleGroupItem>
           </ToggleGroup>
-          {phaseView !== 'ip' && (
-            <Button variant="ghost" size="sm" onClick={() => update({ slots: copyInPossession(draft.slots) })} title={t.tactic.copyFromIpTitle}>
-              <CopyIcon /><span className={TOOL_LABEL}>{t.tactic.copyFromIp}</span>
-            </Button>
-          )}
-          <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm" onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
-            title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
-            {allPinned ? <LockIcon /> : <LockOpenIcon />}<span className={TOOL_LABEL}>{allPinned ? t.tactic.unpinAll : t.tactic.pinAll}</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={fillXi} disabled={emptySlots === 0} title={t.tactic.fillTitle}><WandIcon /><span className={TOOL_LABEL}>{t.tactic.fill}</span></Button>
-          <Button variant="outline" size="sm" onClick={bestXi} title={t.tactic.bestTitle}><SparklesIcon /><span className={TOOL_LABEL}>{t.tactic.best}</span></Button>
-          <Button variant="outline" size="sm" onClick={createOptimal} title={t.tactic.optimalTitle}><TrophyIcon /><span className={TOOL_LABEL}>{t.tactic.optimal}</span></Button>
-          <Button variant="ghost" size="sm" onClick={clearXi} title={t.tactic.resetTitle}><EraserIcon /><span className={TOOL_LABEL}>{t.tactic.reset}</span></Button>
         </PageHeader>
 
-        <div className={cn('relative flex min-h-0 flex-1 gap-4 overflow-hidden', big ? 'p-3' : 'p-4', stacked && 'flex-col')}>
-          {/* Les deux phases : terrains côte à côte, même sur un écran vertical. */}
-          <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+        {/* Bandeau fin d'actions rapides : groupées logiquement (composition vs utilitaires), libellés toujours visibles. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-card/45 px-3 py-1.5 lg:px-5">
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={fillXi} disabled={emptySlots === 0} title={t.tactic.fillTitle}>
+            <WandIcon className="size-3.5 text-emerald-400" />{t.tactic.fill}
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={bestXi} title={t.tactic.bestTitle}>
+            <SparklesIcon className="size-3.5 text-amber-300" />{t.tactic.best}
+          </Button>
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={createOptimal} title={t.tactic.optimalTitle}>
+            <TrophyIcon className="size-3.5 text-sky-300" />{t.tactic.optimal}
+          </Button>
+          <div className="mx-1 h-4 w-px bg-border" />
+          {phaseView !== 'ip' && (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-slate-300" onClick={() => update({ slots: copyInPossession(draft.slots) })} title={t.tactic.copyFromIpTitle}>
+              <CopyIcon className="size-3.5" />{t.tactic.copyFromIp}
+            </Button>
+          )}
+          <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm" className="h-7 px-2 text-xs text-slate-300" onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
+            title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
+            {allPinned ? <LockIcon className="size-3.5" /> : <LockOpenIcon className="size-3.5" />}{allPinned ? t.tactic.unpinAll : t.tactic.pinAll}
+          </Button>
+          <Button variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs text-muted-foreground hover:text-rose-300" onClick={clearXi} title={t.tactic.resetTitle}>
+            <EraserIcon className="size-3.5" />{t.tactic.reset}
+          </Button>
+        </div>
+
+        <div className={cn('relative flex min-h-0 flex-1 overflow-hidden', stacked ? 'flex-col' : cn('gap-3', big ? 'p-2.5' : 'p-3'))}>
+          {/* Les deux phases : empilées en portrait (1080×1920), côte à côte en demi-écran (1080×940) et 1440p — jamais de scroll. */}
+          <div className={cn(
+            'flex min-h-0 min-w-0 flex-1 gap-2.5',
+            stacked && (big ? 'p-2.5' : 'p-3 pb-2'),
+            stackPitches && 'flex-col',
+          )}>
             {(both ? PHASES : [phase]).map((ph) => (
-              <PitchView key={ph} phase={ph} lineup={lineups[ph]} view={views[ph]} roles={roles} starterIds={starterIds}
-                big={big}
-                label={both ? `${t.tactic.phase[ph]} · ${summarizeLineup(lineups[ph]).phases[ph].toFixed(0)}` : null}
-                oop={combined ? lineups.oop : null}
-                movingId={dragged?.kind === 'card' && dragged.phase === ph ? dragged.slot.slot.id : null}
-                acceptsPlayers={dragged?.kind !== 'card'}
-                onRole={(slotId, roleId) => updateShape(ph, slotId, { roleId })}
-                onPin={(slotId, pinned) => update({ slots: setPinned(draft.slots, slotId, pinned, roles) })}
-                onRemove={(s) => updateSlot(s.slot.id, { lockedPlayerId: null })}
-                onOpen={setOpenId} />
+              <div key={ph} className="flex min-h-0 min-w-0 flex-1">
+                <PitchView phase={ph} lineup={lineups[ph]} view={views[ph]} roles={roles} starterIds={starterIds}
+                  big={big}
+                  label={both ? `${t.tactic.phase[ph]} · ${summarizeLineup(lineups[ph]).phases[ph].toFixed(0)}` : null}
+                  oop={combined ? lineups.oop : null}
+                  movingId={dragged?.kind === 'card' && dragged.phase === ph ? dragged.slot.slot.id : null}
+                  acceptsPlayers={dragged?.kind !== 'card'}
+                  onRole={(slotId, roleId) => updateShape(ph, slotId, { roleId })}
+                  onPin={(slotId, pinned) => update({ slots: setPinned(draft.slots, slotId, pinned, roles) })}
+                  onRemove={(s) => updateSlot(s.slot.id, { lockedPlayerId: null })}
+                  onOpen={setOpenId} />
+              </div>
             ))}
           </div>
 
           {showPanel && (
-            <aside className={cn(
-              'flex min-h-0 shrink-0 flex-col gap-3',
-              // écran vertical : le terrain garde la plus grande part de la hauteur
-              stacked ? 'h-[34%] w-full' : 'w-[370px]',
-              overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-border bg-background/95 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
-            )}>
-              <SummaryPanel summary={summary} />
-              <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 rounded-lg border border-border bg-card">
-                <TabsList variant="line" className="w-full shrink-0 justify-start border-b border-border px-2">
-                  <TabsTrigger value="squad" className="flex-none px-2.5">{t.tactic.squad}</TabsTrigger>
-                  <TabsTrigger value="backups" className="flex-none px-2.5">{t.tactic.backups}</TabsTrigger>
-                  <TabsTrigger value="unused" className="flex-none px-2.5">{t.tactic.unused(unused.length)}</TabsTrigger>
-                  <TabsTrigger value="instructions" className="flex-none px-2.5">{t.tactic.instructions}</TabsTrigger>
-                </TabsList>
-                {/* forceMount : la zone « effectif » reste une cible de dépôt même quand l'onglet est caché. */}
-                <TabsContent value="squad" forceMount className="min-h-0 overflow-y-auto data-[state=inactive]:hidden">
-                  <SquadList players={players} roles={roles} excludedIds={draft.excludedPlayerIds}
-                    starterIds={starterIds} dropActive={dragged?.kind === 'player' && starterIds.has(dragged.player.id)}
-                    onOpen={setOpenId}
-                    onRestore={(id) => update({ excludedPlayerIds: draft.excludedPlayerIds.filter((x) => x !== id) })} />
-                </TabsContent>
-                <TabsContent value="backups" className="min-h-0 overflow-y-auto p-2">
-                  <BackupsList lineup={lineup} onOpen={setOpenId} />
-                </TabsContent>
-                <TabsContent value="unused" className="min-h-0 overflow-y-auto p-2">
-                  <UnusedList unused={unused} excludedIds={draft.excludedPlayerIds} onOpen={setOpenId} />
-                </TabsContent>
-                <TabsContent value="instructions" className="p-3">
-                  <Textarea rows={8} placeholder={t.tactic.instructionsPlaceholder} value={draft.notes}
-                    onChange={(e) => update({ notes: e.target.value })} />
-                </TabsContent>
-              </Tabs>
+            <aside style={stacked ? { height: `${Math.round(panelRatio * 100)}%` } : undefined}
+              className={cn(
+                'flex min-h-0 shrink-0 flex-col',
+                // écran vertical : volet inférieur redimensionnable ; 1440p : colonne fixe à droite
+                stacked ? 'min-h-[180px] w-full bg-background/95' : 'w-[370px] gap-3',
+                overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-border bg-background/95 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
+              )}>
+              {stacked && <ResizeHandle onPointerDown={startPanelResize} title={t.common.resizePane} />}
+              <div className={cn('flex min-h-0 flex-1 flex-col gap-2.5', stacked && 'p-3 pt-2')}>
+                <SummaryPanel summary={summary} compact={stacked} />
+                <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 rounded-lg border border-border bg-card">
+                  <TabsList variant="line" className="w-full shrink-0 justify-start border-b border-border px-2">
+                    <TabsTrigger value="squad" className="flex-none px-2.5">{t.tactic.squad}</TabsTrigger>
+                    <TabsTrigger value="backups" className="flex-none px-2.5">{t.tactic.backups}</TabsTrigger>
+                    <TabsTrigger value="unused" className="flex-none px-2.5">{t.tactic.unused(unused.length)}</TabsTrigger>
+                    <TabsTrigger value="instructions" className="flex-none px-2.5">{t.tactic.instructions}</TabsTrigger>
+                  </TabsList>
+                  {/* forceMount : la zone « effectif » reste une cible de dépôt même quand l'onglet est caché. */}
+                  <TabsContent value="squad" forceMount className="min-h-0 overflow-y-auto data-[state=inactive]:hidden">
+                    <SquadList players={players} roles={roles} excludedIds={draft.excludedPlayerIds}
+                      starterIds={starterIds} dropActive={dragged?.kind === 'player' && starterIds.has(dragged.player.id)}
+                      twoColumns={stacked}
+                      onOpen={setOpenId}
+                      onRestore={(id) => update({ excludedPlayerIds: draft.excludedPlayerIds.filter((x) => x !== id) })} />
+                  </TabsContent>
+                  <TabsContent value="backups" className="min-h-0 overflow-y-auto p-2">
+                    <BackupsList lineup={lineup} twoColumns={stacked} onOpen={setOpenId} />
+                  </TabsContent>
+                  <TabsContent value="unused" className="min-h-0 overflow-y-auto p-2">
+                    <UnusedList unused={unused} excludedIds={draft.excludedPlayerIds} twoColumns={stacked} onOpen={setOpenId} />
+                  </TabsContent>
+                  <TabsContent value="instructions" className="p-3">
+                    <Textarea rows={stacked ? 4 : 8} placeholder={t.tactic.instructionsPlaceholder} value={draft.notes}
+                      onChange={(e) => update({ notes: e.target.value })} />
+                  </TabsContent>
+                </Tabs>
+              </div>
             </aside>
           )}
         </div>
@@ -588,18 +615,24 @@ function CompareRow({ label, left, right, leftClass, rightClass, strong }: {
 
 const LINES: PitchLine[] = ['defence', 'midfield', 'attack']
 
-function SummaryPanel({ summary }: { summary: LineupSummary }) {
+function SummaryPanel({ summary, compact = false }: { summary: LineupSummary; compact?: boolean }) {
   const { t } = useI18n()
   return (
-    <section className="flex shrink-0 items-stretch gap-2 rounded-lg border border-border bg-card p-2.5">
-      <div className={cn('flex w-24 shrink-0 flex-col items-center justify-center rounded-md py-1 ring-1', scoreColor(summary.average))}>
-        <span className="text-2xl leading-none font-bold tabular-nums">{summary.average.toFixed(0)}</span>
-        <span className="mt-1 text-[10px] tracking-wide uppercase opacity-80">{t.tactic.xiRating.replace(':', '')}</span>
-        <span className="mt-1 px-1 text-center text-[9px] leading-tight opacity-70">
-          {t.tactic.phaseRatings(Math.round(summary.phases.ip), Math.round(summary.phases.oop))}
+    <section className={cn('flex shrink-0 items-stretch gap-2 rounded-lg border border-border bg-card', compact ? 'p-2' : 'p-2.5')}>
+      <div className={cn(
+        'flex shrink-0 items-center justify-center rounded-md ring-1',
+        compact ? 'gap-2 px-3 py-1' : 'w-24 flex-col py-1',
+        scoreColor(summary.average),
+      )}>
+        <span className={cn('leading-none font-bold tabular-nums', compact ? 'text-xl' : 'text-2xl')}>{summary.average.toFixed(0)}</span>
+        <span className={cn('flex flex-col', !compact && 'mt-1 items-center')}>
+          <span className="text-[10px] tracking-wide uppercase opacity-80">{t.tactic.xiRating.replace(':', '')}</span>
+          <span className={cn('text-[9px] leading-tight opacity-70', !compact && 'mt-1 px-1 text-center')}>
+            {t.tactic.phaseRatings(Math.round(summary.phases.ip), Math.round(summary.phases.oop))}
+          </span>
         </span>
       </div>
-      <div className="grid flex-1 grid-cols-3 gap-1.5">
+      <div className={cn('grid flex-1 gap-1.5', compact ? 'grid-cols-6' : 'grid-cols-3')}>
         {LINES.map((line) => {
           const v = summary.lines[line]
           return (
@@ -618,12 +651,13 @@ function SummaryPanel({ summary }: { summary: LineupSummary }) {
   )
 }
 
-function SquadList({ players, roles, excludedIds, starterIds, dropActive, onOpen, onRestore }: {
+function SquadList({ players, roles, excludedIds, starterIds, dropActive, twoColumns = false, onOpen, onRestore }: {
   players: Player[]
   roles: RoleDefinition[]
   excludedIds: number[]
   starterIds: Set<number>
   dropActive: boolean
+  twoColumns?: boolean
   onOpen: (id: number) => void
   onRestore: (id: number) => void
 }) {
@@ -638,14 +672,14 @@ function SquadList({ players, roles, excludedIds, starterIds, dropActive, onOpen
     <div ref={setNodeRef}
       className={cn('min-h-full p-2 transition-colors', dropActive && 'bg-amber-500/5 outline-2 -outline-offset-4 outline-dashed outline-amber-500/50', dropActive && isOver && 'bg-amber-500/10 outline-amber-400')}>
       <p className="mb-2 px-1 text-[11px] leading-snug text-muted-foreground">{t.tactic.squadHint}</p>
-      <ul className="space-y-0.5">
+      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-x-2 gap-y-0.5 md:grid-cols-2' : 'space-y-0.5')}>
         {pool.map(({ player, best }) => {
           const available = isAvailable(player)
           const row = (
             <div onClick={() => onOpen(player.id)}
               className={cn(
-                'flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-secondary/60',
-                starterIds.has(player.id) && 'bg-emerald-500/10',
+                'flex items-center gap-2 rounded-md border border-transparent px-2 py-1.5 transition-colors hover:border-border/80 hover:bg-secondary/60',
+                starterIds.has(player.id) && 'border-l-2 border-l-emerald-400 bg-emerald-500/10',
                 available ? 'cursor-grab' : 'cursor-not-allowed opacity-40',
               )}>
               <span className="min-w-0 flex-1">
@@ -684,9 +718,10 @@ function SquadList({ players, roles, excludedIds, starterIds, dropActive, onOpen
 }
 
 /** Joueurs ni titulaires ni doublures (indisponibles et écartés compris), du meilleur au moins bon. */
-function UnusedList({ unused, excludedIds, onOpen }: {
+function UnusedList({ unused, excludedIds, twoColumns = false, onOpen }: {
   unused: { player: Player; best: ReturnType<typeof bestRole>; backupOf: Position | null }[]
   excludedIds: number[]
+  twoColumns?: boolean
   onOpen: (id: number) => void
 }) {
   const { t, roleName } = useI18n()
@@ -695,7 +730,7 @@ function UnusedList({ unused, excludedIds, onOpen }: {
   return (
     <div>
       <p className="mb-2 px-1 text-[11px] leading-snug text-muted-foreground">{t.tactic.unusedHint}</p>
-      <ul className="space-y-0.5">
+      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-x-2 gap-y-0.5 md:grid-cols-2' : 'space-y-0.5')}>
         {unused.map(({ player, best, backupOf }) => {
           const available = isAvailable(player)
           const row = (
@@ -728,11 +763,11 @@ function UnusedList({ unused, excludedIds, onOpen }: {
   )
 }
 
-function BackupsList({ lineup, onOpen }: { lineup: Lineup; onOpen: (id: number) => void }) {
+function BackupsList({ lineup, twoColumns = false, onOpen }: { lineup: Lineup; twoColumns?: boolean; onOpen: (id: number) => void }) {
   return (
-    <div className="divide-y divide-border/70">
+    <div className={cn(twoColumns ? 'grid grid-cols-1 gap-x-4 md:grid-cols-2' : 'divide-y divide-border/70')}>
       {lineup.slots.map((s) => (
-        <div key={s.slot.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 py-1">
+        <div key={s.slot.id} className={cn('grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 py-1', twoColumns && 'border-b border-border/70')}>
           <PositionChip position={s.slot.position} className="justify-center" />
           {s.backups.length === 0 && <span className="col-span-2 text-xs text-slate-600">—</span>}
           {s.backups.map((b) => (
@@ -792,11 +827,11 @@ function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, mo
       )}
       {/* Terrain vertical sur toute la hauteur de sa zone. */}
       <div ref={areaRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center" style={{ containerType: 'size' }}>
-        <div className="relative overflow-hidden rounded-xl shadow-2xl ring-1 ring-emerald-800"
+        <div className="relative overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1 ring-emerald-500/35"
           style={{
             height: '100cqh',
             width: `min(100cqw, ${PITCH_RATIO * 100}cqh)`,
-            background: 'radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.35)), repeating-linear-gradient(180deg, #166534 0 10%, #15803d 10% 20%)',
+            background: 'radial-gradient(ellipse at center, rgba(16, 185, 129, 0.08) 0%, rgba(0, 0, 0, 0.42) 100%), repeating-linear-gradient(180deg, #13532d 0 10%, #166534 10% 20%)',
           }}>
           <PitchLines ratio={ratio} />
           {oop && !movingId && <OopShape ip={lineup} oop={oop} />}
@@ -956,9 +991,9 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
   return (
     <div ref={setNodeRef} data-slot={`${phase}:${slot.slot.id}`} style={{ ...pitchPoint(slot.slot.x, slot.slot.y), fontSize: cardFont(big) }}
       className={cn(
-        // 19 % de large : 5 cartes tiennent côte à côte sur une ligne ; @container : disposition selon la largeur de la carte
-        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-linear-to-b from-slate-900/95 to-slate-950/95 shadow-xl shadow-black/40 backdrop-blur-sm transition',
-        isOver ? 'scale-105 border-amber-300 ring-2 ring-amber-300/60' : 'border-white/10',
+        // 19 % de large : 5 cartes tiennent côte à côte sur une ligne ; style C4 (bordures nettes, contraste élevé)
+        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border bg-slate-950/95 shadow-xl shadow-black/50 backdrop-blur-sm transition',
+        isOver ? 'scale-105 border-amber-300 ring-2 ring-amber-300/60' : 'border-slate-700/80 hover:border-slate-500/80',
         cardDragging && 'opacity-30',
       )}>
       {/* Barre colorée selon la ligne : poste (poignée de déplacement) et rôle */}
@@ -982,12 +1017,12 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
       {starter ? (
         <DraggablePlayer id={`xi-${phase}-${slot.slot.id}`} playerId={starter.player.id}>
           <div className={cn('group/body relative cursor-grab', s.body)} onClick={() => onOpen(starter.player.id)}>
-            <div className="flex items-start gap-[0.4em]">
+            <div className="flex items-start gap-[0.35em]">
               <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-white hover:underline', s.name)} title={starter.player.name}>
                 {starter.player.name}
               </div>
             </div>
-            <div className={cn('mt-[0.3em] truncate text-slate-400', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
+            <div className={cn('mt-[0.25em] truncate text-slate-400', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
               {/* note moyenne en match de la saison, en tête : visible même quand la ligne est tronquée */}
               {starter.player.avgRating != null && (
                 <><AvgRating value={starter.player.avgRating} matches={starter.player.ratedMatches} className="px-[0.25em] text-[0.95em]" />{' · '}</>
@@ -996,6 +1031,9 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
               {starter.player.nationality.trim() && <> · <Nationality value={starter.player.nationality} flagOnly /></>}
               {' · '}<FamiliarityTag value={fam} />
             </div>
+            {starter.rating.rated && (
+              <StatBar value={starter.rating.score} max={100} kind="score" className="mt-[0.3em] h-[0.22em]" />
+            )}
             {/* « retirer du XI » au survol, pour laisser toute la place au nom */}
             <Tooltip>
               <TooltipTrigger asChild>

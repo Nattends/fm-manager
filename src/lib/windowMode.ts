@@ -1,5 +1,5 @@
 import { PhysicalPosition, PhysicalSize, availableMonitors, getCurrentWindow } from '@tauri-apps/api/window'
-import { useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { isReachable, parseGeometry, type WindowGeometry } from '@/domain/windowGeometry'
 
 /**
@@ -68,6 +68,11 @@ export function useIsPortrait(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia('(orientation: portrait)').matches)
 }
 
+/** Vrai sous le seuil desktop large (`< 1280 px`, aligné avec Tailwind `max-xl` : inclut 1080p vertical plein écran et demi-écran). */
+export function useIsCompactWidth(): boolean {
+  return useMediaQuery('(max-width: 1279px)')
+}
+
 /** Vrai quand la requête média est satisfaite (largeur de la fenêtre, par exemple). */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -78,4 +83,53 @@ export function useMediaQuery(query: string): boolean {
     },
     () => window.matchMedia(query).matches,
   )
+}
+
+/** État d'ouverture d'une `FilterBar` : repliée par défaut en demi-écran vertical (`compact && !portrait`), ouverte sinon. */
+export function useFilterBar(): [boolean, () => void] {
+  const compact = useIsCompactWidth()
+  const portrait = useIsPortrait()
+  const defaultOpen = !(compact && !portrait)
+  const [override, setOverride] = useState<boolean | null>(null)
+  const open = override ?? defaultOpen
+  const toggle = useCallback(() => setOverride((prev) => !(prev ?? defaultOpen)), [defaultOpen])
+  return [open, toggle]
+}
+
+/** Hauteur (en fraction 0..1) d'un volet inférieur redimensionnable, mémorisée en localStorage. */
+export function useVerticalSplit(storageKey: string, defaultRatio = 0.44, minRatio = 0.22, maxRatio = 0.72) {
+  const [ratio, setRatio] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem(storageKey))
+      if (Number.isFinite(n) && n >= minRatio && n <= maxRatio) return n
+    } catch { /* ignoré */ }
+    return defaultRatio
+  })
+  const ratioRef = useRef(ratio)
+  useEffect(() => { ratioRef.current = ratio }, [ratio])
+
+  const startResize = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    const handle = e.currentTarget
+    const pane = handle.parentElement
+    const container = pane?.parentElement
+    if (!container) return
+    e.preventDefault()
+    const rect = container.getBoundingClientRect()
+    if (rect.height <= 0) return
+
+    const onMove = (ev: PointerEvent) => {
+      const next = (rect.bottom - ev.clientY) / rect.height
+      const clamped = Math.min(maxRatio, Math.max(minRatio, Math.round(next * 1000) / 1000))
+      setRatio(clamped)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      try { localStorage.setItem(storageKey, String(ratioRef.current)) } catch { /* ignoré */ }
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }, [storageKey, minRatio, maxRatio])
+
+  return { ratio, startResize }
 }

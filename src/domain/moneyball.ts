@@ -648,6 +648,10 @@ export interface MoneyballFilters {
   slotId: string | null
   minAge: number | null
   maxAge: number | null
+  /** Capacité actuelle maximale (1-200), null/undefined = sans limite. */
+  maxCa?: number | null
+  /** Potentiel maximal (1-200), null/undefined = sans limite. */
+  maxPa?: number | null
   /** Indemnité estimée maximale (après réduction de contrat), en euros. */
   maxFee: number | null
   /** Salaire hebdomadaire maximal, en euros (un salaire inconnu passe : il l'est pour près de la moitié de la base). */
@@ -776,6 +780,8 @@ export function evaluateMoneyball(
     const age = ageAt(p.birth, today)
     if (f.minAge !== null && age < f.minAge) continue
     if (f.maxAge !== null && age > f.maxAge) continue
+    if (f.maxCa != null && (p.ca === null || p.ca > f.maxCa)) continue
+    if (f.maxPa != null && (p.pa === null || p.pa > f.maxPa)) continue
     if (q && !normalizeText(p.name).includes(q)) continue
     const row = evaluate(p, age, model, slots, scorers, today, params)
     if (f.maxFee !== null && (row.fee === null || row.fee > f.maxFee)) continue

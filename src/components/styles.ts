@@ -80,6 +80,15 @@ export function scoreBorder(score: number): string {
   return 'border-l-rose-500'
 }
 
+/** Couleur de remplissage d'une barre de note sur 100 (style Data / Analytics). */
+export function scoreBarColor(score: number): string {
+  if (score >= 88) return 'bg-cyan-400'
+  if (score >= 75) return 'bg-emerald-500'
+  if (score >= 60) return 'bg-lime-400'
+  if (score >= 45) return 'bg-amber-400'
+  return 'bg-rose-500'
+}
+
 /** Classe de couleur d'un niveau d'attribut (les seuils se règlent dans Settings). */
 export const ATTR_TIER_COLORS: Record<AttrTier, string> = {
   excellent: 'text-emerald-400',
@@ -88,9 +97,22 @@ export const ATTR_TIER_COLORS: Record<AttrTier, string> = {
   poor: 'text-rose-400',
 }
 
+/** Couleur de barre d'un niveau d'attribut (1-20). */
+const ATTR_BAR_COLORS: Record<AttrTier, string> = {
+  excellent: 'bg-emerald-400',
+  good: 'bg-lime-400',
+  average: 'bg-amber-300',
+  poor: 'bg-rose-500/80',
+}
+
 export function attrColor(v: number | undefined): string {
   if (v === undefined) return 'text-slate-600'
   return ATTR_TIER_COLORS[attrTier(v, getAttrThresholds())]
+}
+
+export function attrBarColor(v: number | undefined): string {
+  if (v === undefined) return 'bg-slate-700'
+  return ATTR_BAR_COLORS[attrTier(v, getAttrThresholds())]
 }
 
 /** Couleur d'un niveau de familiarité au poste (1-20, absent = jamais joué). */

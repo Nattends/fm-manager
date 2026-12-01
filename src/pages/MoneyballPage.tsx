@@ -14,12 +14,15 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
+import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader } from '@/components/layout'
+import { useFilterBar } from '@/lib/windowMode'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
-import { Ability, AvgRating } from '@/components/ui'
+import { Ability, AbilityCapSelect, AvgRating } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
-import { loadScouting } from '@/data/fmSave'
+import { loadScouting, peekScouting } from '@/data/fmSave'
+import { ratingParamsVersion } from '@/domain/rating'
+import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballModel, setCachedMoneyballRows } from '@/lib/moneyballCache'
 import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
 import {
@@ -168,13 +171,15 @@ function useStableBy<T>(value: T, key: string): T {
 export function MoneyballPage() {
   const { t, lang, roleName } = useI18n()
   const { players, roles, tactics, activeClub } = useStore()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(undefined)
-  const [model, setModel] = useState<MoneyballModel | null>(null)
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
+  const [builtModel, setBuiltModel] = useState<{ db: ScoutDb; key: string; model: MoneyballModel } | null>(null)
   const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
   const [slotId, setSlotId] = useState(ALL_SLOTS)
   const [search, setSearch] = useState('')
   const [minAge, setMinAge] = useState('')
   const [maxAge, setMaxAge] = useState('')
+  const [maxCa, setMaxCa] = useState('')
+  const [maxPa, setMaxPa] = useState('')
   // indemnité en millions d'euros, salaire en milliers d'euros par semaine
   const [maxFee, setMaxFee] = useState('')
   const [maxWage, setMaxWage] = useState('')
@@ -197,24 +202,41 @@ export function MoneyballPage() {
   const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, MONEYBALL_COLUMNS, HIDDEN_COLUMNS))
   const colWidths = useColumnWidths(WIDTHS_KEY)
   useEffect(() => saveColumnLayout(COLUMNS_KEY, layout), [layout])
+  const [filtersOpen, toggleFilters] = useFilterBar()
+  const activeFilterCount = [search, minAge, maxAge, maxCa, maxPa, maxFee, maxWage].filter((v) => v !== '').length + (hideLoaned ? 1 : 0) + (onlyShortlist ? 1 : 0) + (!realistic ? 1 : 0) + (!onlyGain ? 1 : 0)
+  const resetSecondaryFilters = () => {
+    setSearch(''); setMinAge(''); setMaxAge(''); setMaxCa(''); setMaxPa(''); setMaxFee(''); setMaxWage('')
+    setHideLoaned(false); setOnlyShortlist(false); setRealistic(true); setOnlyGain(true)
+  }
 
   useEffect(() => {
+    if (db !== undefined) return
     let cancelled = false
     loadScouting()
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [])
+  }, [db])
 
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   // mêmes rôles que la meilleure note du Scouting : rôles avec ballon et rôles perso
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
-  // apprentissage du marché (≈ 1 s sur une base complète) : après l'affichage, pour montrer l'attente
+  const modelKey = useMemo(
+    () => `${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}|${modelParamsKey(modelParams)}`,
+    [bestRoles, modelParams])
+  // cache mémoire : instantané au retour sur l'onglet, vidé uniquement quand la sauvegarde est rafraîchie
+  const cachedModel = db ? getCachedMoneyballModel(db, modelKey) : null
+  const model = cachedModel ?? (builtModel && builtModel.db === db && builtModel.key === modelKey ? builtModel.model : null)
+  // apprentissage du marché (≈ 1 s sur une base complète) : seulement si absent du cache
   useEffect(() => {
-    if (!db || !today) return
-    const timer = setTimeout(() => setModel(buildModel(db, bestRoles, today, modelParams)), 30)
+    if (!db || !today || model) return
+    const timer = setTimeout(() => {
+      const m = buildModel(db, bestRoles, today, modelParams)
+      setCachedMoneyballModel(db, modelKey, m)
+      setBuiltModel({ db, key: modelKey, model: m })
+    }, 30)
     return () => clearTimeout(timer)
-  }, [db, today, bestRoles, modelParams])
+  }, [db, today, model, bestRoles, modelParams, modelKey])
 
   const tactic = tactics.find((tc) => tc.id === tacticId) ?? tactics[0] ?? null
   const team = useMemo(() => (tactic ? teamSlots(tactic.slots, players, roles) : []), [tactic, players, roles])
@@ -229,14 +251,26 @@ export function MoneyballPage() {
     }
     return {
       search, slotId: slotId === ALL_SLOTS ? null : slotId, minAge: num(minAge), maxAge: num(maxAge),
+      maxCa: num(maxCa), maxPa: num(maxPa),
       maxFee: num(maxFee, 1e6), maxWage: num(maxWage, 1e3), hideLoaned, onlyGain, ownClub, reach: realistic ? reach : null,
       only: onlyShortlist ? shortlist.keys : null,
     }
-  }, [search, slotId, minAge, maxAge, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
-  // partie lente (toute la base notée sur chaque poste) : seulement quand les filtres ou les réglages changent
-  const rows = useMemo(
-    () => (db && model && today && team.length ? evaluateMoneyball(db, model, team, filters, today, evalParams) : null),
-    [db, model, today, team, filters, evalParams])
+  }, [search, slotId, minAge, maxAge, maxCa, maxPa, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
+  // partie lente (toute la base notée sur chaque poste) : mise en cache en mémoire tant que la sauvegarde n'est pas rafraîchie
+  const evalCacheKey = useMemo(() => {
+    const teamSig = team.map((s) => `${s.slotId}:${s.ip.role.id}:${s.oop.role.id}:${s.starter.toFixed(2)}:${s.backup.toFixed(2)}`).join('|')
+    const onlySig = filters.only ? [...filters.only].sort().join(',') : ''
+    const filterSig = JSON.stringify({ ...filters, only: onlySig })
+    return `${modelKey}|${activeClub.id}|${tactic?.id ?? ''}|${teamSig}|${filterSig}|${JSON.stringify({ ...evalParams, weights: null })}`
+  }, [modelKey, activeClub.id, tactic?.id, team, filters, evalParams])
+  const rows = useMemo(() => {
+    if (!db || !model || !today || !team.length) return null
+    const hit = getCachedMoneyballRows(db, evalCacheKey)
+    if (hit) return hit
+    const computed = evaluateMoneyball(db, model, team, filters, today, evalParams)
+    setCachedMoneyballRows(db, evalCacheKey, computed)
+    return computed
+  }, [db, model, today, team, filters, evalParams, evalCacheKey])
   // tri et poids : classement des lignes déjà évaluées (quelques millisecondes)
   const rank = useDeferredValue(useMemo(() => ({ weights, sort, desc, limit: LIMIT }), [weights, sort, desc]))
   const result = useMemo(() => (rows ? rankMoneyball(rows, rank) : null), [rows, rank])
@@ -365,15 +399,50 @@ export function MoneyballPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t.moneyball.title} count={result ? t.scouting.count(result.rows.length, result.total) : undefined}
-        actions={<span className="max-w-72 text-[11px] leading-tight text-muted-foreground">{t.moneyball.limits}</span>}>
+        actions={(
+          <div className="flex items-center gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8"><SlidersHorizontalIcon />{t.moneyball.weights}</Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80">
+                <p className="text-xs text-muted-foreground">{t.moneyball.weightsHint}</p>
+                {CRITERIA.map((c) => (
+                  <label key={c} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" title={criterionHelp(t, c, params)}>
+                    <span className="text-slate-300">{t.moneyball.col[c]}</span>
+                    <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-emerald-500"
+                      onChange={(e) => setWeights({ ...weights, [c]: Number(e.target.value) })} />
+                    <span className="text-right tabular-nums">×{weights[c]}</span>
+                  </label>
+                ))}
+                <Button variant="ghost" size="sm" className="self-end" onClick={() => setWeights(DEFAULT_WEIGHTS)}>{t.moneyball.resetWeights}</Button>
+              </PopoverContent>
+            </Popover>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8"><Columns3Icon />{t.squad.columns}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {layout.order.map((id) => (
+                  <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)} disabled={id === 'name'}
+                    onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
+                    {defOf(id).label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => { setLayout({ order: [...MONEYBALL_COLUMNS], hidden: [...HIDDEN_COLUMNS] }); colWidths.reset() }}>{t.columns.reset}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}>
         <Select value={String(tactic.id)} onValueChange={(v) => { setTacticId(Number(v)); setSlotId(ALL_SLOTS) }}>
-          <SelectTrigger size="sm" className="h-8 w-40" title={t.moneyball.tactic}><SelectValue /></SelectTrigger>
+          <SelectTrigger size="sm" className="h-8 w-36 sm:w-40" title={t.moneyball.tactic}><SelectValue /></SelectTrigger>
           <SelectContent>
             {tactics.map((tc) => <SelectItem key={tc.id} value={String(tc.id)}>{tc.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={slotId} onValueChange={setSlotId}>
-          <SelectTrigger size="sm" className="h-8 w-60"><SelectValue /></SelectTrigger>
+          <SelectTrigger size="sm" className="h-8 w-48 sm:w-60"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_SLOTS}>{t.moneyball.allSlots}</SelectItem>
             {team.map((s) => (
@@ -383,12 +452,23 @@ export function MoneyballPage() {
             ))}
           </SelectContent>
         </Select>
+        <FilterToggleButton open={filtersOpen} onToggle={toggleFilters} activeCount={activeFilterCount}
+          label={activeFilterCount > 0 ? t.common.filtersCount(activeFilterCount) : t.common.filters}
+          title={filtersOpen ? t.common.hideFilters : t.common.showFilters} />
+      </PageHeader>
+
+      <FilterBar open={filtersOpen}
+        onReset={activeFilterCount > 0 ? resetSecondaryFilters : undefined}
+        resetLabel={t.squad.resetFilters}
+        meta={<span className="max-w-72 text-[11px] leading-tight text-muted-foreground">{t.moneyball.limits}</span>}>
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-8 w-44 pl-8" placeholder={t.scouting.search} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.minAge} value={minAge} onChange={(e) => setMinAge(e.target.value)} />
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.maxAge} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} />
+        <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
+        <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
         <Input className="h-8 w-28" inputMode="decimal" placeholder={t.moneyball.maxFee} title={t.moneyball.maxFeeTitle} value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
         <Input className="h-8 w-28" inputMode="decimal" placeholder={t.moneyball.maxWage} title={t.moneyball.maxWageTitle} value={maxWage} onChange={(e) => setMaxWage(e.target.value)} />
         <label className="flex items-center gap-2 text-xs text-slate-300"
@@ -405,42 +485,10 @@ export function MoneyballPage() {
         <Button variant={onlyShortlist ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
           <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
         </Button>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8"><SlidersHorizontalIcon />{t.moneyball.weights}</Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-80">
-            <p className="text-xs text-muted-foreground">{t.moneyball.weightsHint}</p>
-            {CRITERIA.map((c) => (
-              <label key={c} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" title={criterionHelp(t, c, params)}>
-                <span className="text-slate-300">{t.moneyball.col[c]}</span>
-                <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-emerald-500"
-                  onChange={(e) => setWeights({ ...weights, [c]: Number(e.target.value) })} />
-                <span className="text-right tabular-nums">×{weights[c]}</span>
-              </label>
-            ))}
-            <Button variant="ghost" size="sm" className="self-end" onClick={() => setWeights(DEFAULT_WEIGHTS)}>{t.moneyball.resetWeights}</Button>
-          </PopoverContent>
-        </Popover>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8"><Columns3Icon />{t.squad.columns}</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            {layout.order.map((id) => (
-              <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)} disabled={id === 'name'}
-                onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
-                {defOf(id).label}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => { setLayout({ order: [...MONEYBALL_COLUMNS], hidden: [...HIDDEN_COLUMNS] }); colWidths.reset() }}>{t.columns.reset}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </PageHeader>
+      </FilterBar>
 
-      <div className="relative flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
           {!result ? (
             <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.moneyball.computing}</div>
           ) : (
@@ -448,7 +496,7 @@ export function MoneyballPage() {
               <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
                 labelOf={(id) => defOf(id).label}>
                 <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-                  <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
+                  <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
                     <tr className="border-b border-border">
                       {columns.map((c) => {
                         const active = c.sort === sort
@@ -456,7 +504,13 @@ export function MoneyballPage() {
                         return (
                           <ReorderableTh key={c.id} columnId={c.id} colWidths={colWidths} onClick={c.sort ? () => sortBy(c.sort!) : undefined}
                             title={[c.title, t.columns.hint].filter(Boolean).join(' — ')}
-                            className={cn('px-2.5 py-2 align-bottom leading-tight', c.right ? 'text-right' : 'text-left', c.sort && 'cursor-pointer hover:text-slate-200', active && 'text-slate-200')}>
+                            className={cn(
+                              'px-2.5 py-2 align-bottom leading-tight',
+                              c.right ? 'text-right' : 'text-left',
+                              c.sort && 'cursor-pointer hover:text-slate-200',
+                              active && 'text-slate-200',
+                              c.id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
+                            )}>
                             <span className={cn('inline-flex items-center gap-1', c.right && 'flex-row-reverse')}>
                               {c.label}
                               {active && (down ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
@@ -467,14 +521,22 @@ export function MoneyballPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {result.rows.map((row) => (
-                      <tr key={row.player.index} onClick={() => setSelected(row)}
-                        className={cn('cursor-pointer border-b border-border/50 hover:bg-secondary/40', current?.player.index === row.player.index && 'bg-emerald-500/10')}>
-                        {columns.map((c) => (
-                          <td key={c.id} className={cn('px-2.5 py-1.5', colWidths.widthOf(c.id) && 'overflow-hidden text-ellipsis', c.right && 'text-right')}>{c.cell(row)}</td>
-                        ))}
-                      </tr>
-                    ))}
+                    {result.rows.map((row) => {
+                      const isSel = current?.player.index === row.player.index
+                      return (
+                        <tr key={row.player.index} onClick={() => setSelected(row)}
+                          className={cn('group cursor-pointer border-b border-border/50 hover:bg-secondary/40', isSel && 'bg-emerald-500/10')}>
+                          {columns.map((c) => (
+                            <td key={c.id} className={cn(
+                              'px-2.5 py-1.5',
+                              colWidths.widthOf(c.id) && 'overflow-hidden text-ellipsis',
+                              c.right && 'text-right',
+                              c.id === 'name' && cn('sticky left-0 z-[1] border-r border-border/40 group-hover:bg-secondary/40', isSel ? 'border-l-2 border-l-emerald-400 bg-emerald-950/70' : 'bg-background'),
+                            )}>{c.cell(row)}</td>
+                          ))}
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </ColumnDnd>
@@ -484,9 +546,9 @@ export function MoneyballPage() {
             </>
           )}
         </div>
-        {/* panneau latéral seulement quand un joueur est sélectionné */}
+        {/* panneau détail seulement quand un joueur est sélectionné */}
         {current && selectedPlayer && model && (
-          <DetailPane open onClose={() => setSelected(null)} closeLabel={t.common.close} closeButton={false}>
+          <DetailPane open onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane} closeButton={false}>
             <Breakdown row={current} model={model} params={params} slotText={slotText} onClose={() => setSelected(null)}
               clubLine={t.moneyball.clubLevel(level(levelOf(current.player.club)), level(levelOf(ownClub)))} />
             <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, current.player.owner)} onCompare={setComparing} />

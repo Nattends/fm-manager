@@ -68,6 +68,9 @@
   }
   html {
     @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   body {
     @apply bg-background text-foreground;
@@ -75,15 +78,36 @@
     user-select: none;
     font-variant-numeric: tabular-nums;
   }
+  ::selection {
+    background-color: rgb(16 185 129 / 0.3);
+    color: #ecfdf5;
+  }
   input, textarea {
     user-select: text;
   }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  /* Barres de défilement discrètes, assorties au thème. */
+  /* Barres de défilement fines et discrètes (WebView2 Chromium + Firefox). */
   * {
     scrollbar-width: thin;
     scrollbar-color: #334155 transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgb(51 65 85 / 0.75);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(100 116 139 / 0.9);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }

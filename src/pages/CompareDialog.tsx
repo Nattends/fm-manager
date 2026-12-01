@@ -272,16 +272,21 @@ export function CompareDialog({ first, second, role: initialRole, source, onClos
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
         <DialogTitle className="sr-only">{t.compare.title}</DialogTitle>
         <DialogDescription className="sr-only">{t.compare.description}</DialogDescription>
 
-        {/* En-tête : les deux joueurs, et au centre le rôle comparé */}
-        <div className="grid grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)] items-stretch gap-4 border-b border-border p-5 pr-12">
-          <SideCard player={a} side="a" roles={bestRoles} source={isScout(first) ? 'database' : 'club'} onPick={setA} />
-          <div className="flex flex-col items-center justify-center gap-2">
+        {/* En-tête : les deux joueurs ; en ≥ xl le rôle est au centre, en < xl il passe sur une barre dédiée dessous. */}
+        <div className="grid grid-cols-2 items-stretch gap-3 border-b border-border p-4 pr-10 xl:grid-cols-[minmax(0,1fr)_15rem_minmax(0,1fr)] xl:gap-4 xl:p-5 xl:pr-12">
+          <div className="min-w-0 xl:order-1">
+            <SideCard player={a} side="a" roles={bestRoles} source={isScout(first) ? 'database' : 'club'} onPick={setA} />
+          </div>
+          <div className="min-w-0 xl:order-3">
+            <SideCard player={b} side="b" roles={bestRoles} source={source} onPick={setB} />
+          </div>
+          <div className="col-span-2 flex flex-wrap items-center justify-center gap-3 rounded-lg border border-border bg-secondary/20 px-3 py-2 xl:order-2 xl:col-span-1 xl:flex-col xl:gap-2 xl:border-0 xl:bg-transparent xl:p-0">
             <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{t.compare.role}</span>
-            <RoleSelect roles={roles} value={role} onChange={setRole} className="w-full" />
+            <RoleSelect roles={roles} value={role} onChange={setRole} className="w-56 xl:w-full" />
             {ratingA && (
               <div className="flex items-center gap-3">
                 <RatingBadge rating={ratingA} size="lg" />
@@ -290,12 +295,11 @@ export function CompareDialog({ first, second, role: initialRole, source, onClos
               </div>
             )}
           </div>
-          <SideCard player={b} side="b" roles={bestRoles} source={source} onPick={setB} />
         </div>
 
         {b ? (
-          <Tabs defaultValue="attributes" className="min-h-[26rem] min-w-0 flex-1 gap-0 overflow-hidden">
-            <TabsList variant="line" className="w-full justify-start border-b border-border px-5">
+          <Tabs defaultValue="attributes" className="min-h-[22rem] min-w-0 flex-1 gap-0 overflow-hidden">
+            <TabsList variant="line" className="w-full justify-start border-b border-border px-4 xl:px-5">
               <TabsTrigger value="attributes" className="flex-none px-3">{t.player.tabAttributes}</TabsTrigger>
               <TabsTrigger value="roles" className="flex-none px-3">{t.player.tabRoles}</TabsTrigger>
               <span className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
@@ -304,8 +308,8 @@ export function CompareDialog({ first, second, role: initialRole, source, onClos
               </span>
             </TabsList>
 
-            <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-5">
-              <div className={cn('grid gap-6', groups.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
+            <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-4 xl:p-5">
+              <div className={cn('grid gap-5', groups.length === 4 ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3')}>
                 {groups.map((g) => (
                   <div key={g}>
                     <SectionTitle>{t.attributeGroups[g]}</SectionTitle>
@@ -344,7 +348,7 @@ export function CompareDialog({ first, second, role: initialRole, source, onClos
                 <span className="ml-auto text-xs text-muted-foreground">{t.compare.pickRoleHint}</span>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-                <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
                   {roleRows.map((r) => (
                     <button key={r.role.id} type="button" onClick={() => setRole(r.role)}
                       className={cn('grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_2.5rem] items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-secondary/40',

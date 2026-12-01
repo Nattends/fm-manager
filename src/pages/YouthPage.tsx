@@ -12,9 +12,10 @@ import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { saveYouth, scanSave } from '@/data/fmSave'
 import { saveFields, todayGameDate, youthTeamLabel, type GameDate, type YouthPlayer } from '@/domain/fmSave'
 import type { Position } from '@/domain/positions'
-import { rolesForPlayer } from '@/domain/rating'
+import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
 import { SCOUT_PLAYS_AT } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
+import { clearYouthCache, getCachedYouth, setCachedYouth } from '@/lib/moneyballCache'
 import { getSaveLink } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -49,17 +50,22 @@ export function YouthPage() {
   const { t, roleName } = useI18n()
   const { roles, activeClub } = useStore()
   const link = getSaveLink(activeClub.id)
-  const [rows, setRows] = useState<YouthRow[] | null>(null)
-  const [loading, setLoading] = useState(!!link)
+  // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
+  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const cacheKey = useMemo(
+    () => (link ? `${activeClub.id}|${link.path}|${link.saveClubId ?? ''}|${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}` : null),
+    [activeClub.id, link, bestRoles])
+  const [rows, setRows] = useState<YouthRow[] | null>(() => (cacheKey ? getCachedYouth<YouthRow[]>(cacheKey) : null))
+  const [loading, setLoading] = useState(() => !!link && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
   const [selected, setSelected] = useState<Player | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
-  // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
-  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
 
   const [reloads, setReloads] = useState(0)
   useEffect(() => {
-    if (!link) return
+    if (!link || !cacheKey) return
+    const cached = getCachedYouth<YouthRow[]>(cacheKey)
+    if (cached) return
     let cancelled = false
     ;(async () => {
       try {
@@ -69,11 +75,13 @@ export function YouthPage() {
         const today = summary.gameDate ?? todayGameDate()
         const youth = await saveYouth(link.path, clubId)
         if (cancelled) return
-        setRows(youth.map((y, i) => {
+        const computed = youth.map((y, i) => {
           const label = youthTeamLabel(y.kind, y.rank)
           const player = asPlayer(y, i, label, today)
           return { team: label, player, best: rolesForPlayer(player, bestRoles)[0] ?? null }
-        }))
+        })
+        setCachedYouth(cacheKey, computed)
+        setRows(computed)
       } catch (e) {
         if (cancelled) return
         toast.error(t.youth.readFailed(String(e)))
@@ -83,8 +91,12 @@ export function YouthPage() {
       }
     })()
     return () => { cancelled = true }
-  }, [link?.path, link?.saveClubId, bestRoles, t, reloads]) // eslint-disable-line react-hooks/exhaustive-deps
-  const reload = () => { setLoading(true); setReloads((n) => n + 1) }
+  }, [link?.path, link?.saveClubId, cacheKey, bestRoles, t, reloads]) // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = () => {
+    if (cacheKey) clearYouthCache(cacheKey)
+    setLoading(true)
+    setReloads((n) => n + 1)
+  }
   const teams = useMemo(() => [...new Set((rows ?? []).map((r) => r.team))], [rows])
   const shown = useMemo(
     () => (rows ?? []).filter((r) => team === 'all' || r.team === team)
@@ -123,10 +135,10 @@ export function YouthPage() {
       ) : rows.length === 0 ? (
         <EmptyState message={t.youth.empty} />
       ) : (
-        <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
           <div className="min-w-0 flex-1 overflow-auto">
             <table className="w-full text-[13px]">
-              <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
                 <tr className="border-b border-border">
                   <th className="px-2.5 py-2">{t.fmImport.nameCol}</th>
                   <th className="px-2.5 py-2">{t.youth.team}</th>
@@ -142,7 +154,7 @@ export function YouthPage() {
               <tbody>
                 {shown.map(({ player: p, team: label, best }) => (
                   <tr key={p.id} onClick={() => setSelected(p)}
-                    className={cn('cursor-pointer border-b border-border/50 hover:bg-secondary/40', selected?.id === p.id && 'bg-emerald-500/10')}>
+                    className={cn('cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/45', selected?.id === p.id && 'border-l-2 border-l-emerald-400 bg-emerald-500/10')}>
                     <td className="px-2.5 py-1.5 font-medium">
                       <span className="inline-flex items-center gap-1.5">{p.nationality && <Flag code={p.nationality} />}{p.name}</span>
                     </td>
@@ -168,7 +180,7 @@ export function YouthPage() {
               </tbody>
             </table>
           </div>
-          <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close}>
+          <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}>
             {selected && <PlayerDetail player={selected} roles={bestRoles} onCompare={setComparing} />}
           </DetailPane>
         </div>

@@ -1,8 +1,9 @@
 import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { RoleRating } from '@/domain/rating'
 import type { Player } from '@/domain/types'
 import { useI18n } from '@/i18n'
-import { abilityColor, matchRatingColor, scoreColor, scoreSolid } from './styles'
+import { abilityColor, attrBarColor, matchRatingColor, scoreBarColor, scoreColor, scoreSolid } from './styles'
 
 export function Stars({ value, className }: { value: number; className?: string }) {
   const full = Math.floor(value)
@@ -70,6 +71,50 @@ export function Ability({ value, kind, className }: { value: number | null | und
     <span title={kind === 'ca' ? t.player.caTitle : t.player.paTitle}
       className={cn('inline-flex shrink-0 items-center justify-center rounded px-1 font-semibold tabular-nums ring-1', abilityColor(value), className)}>
       {value}
+    </span>
+  )
+}
+
+const ABILITY_CAPS = [100, 110, 120, 130, 140, 150, 160, 170, 180, 190] as const
+const ALL_CAP = 'all'
+
+/** Sélecteur de plafond CA / PA par tranches de 10 (≤ 100 … ≤ 190). */
+export function AbilityCapSelect({ label, title, value, onChange, className }: {
+  label: string
+  title?: string
+  value: string
+  onChange: (value: string) => void
+  className?: string
+}) {
+  return (
+    <Select value={value || ALL_CAP} onValueChange={(v) => onChange(v === ALL_CAP ? '' : v)}>
+      <SelectTrigger size="sm" className={cn('h-8 w-28', className)} title={title}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ALL_CAP}>{label}: All</SelectItem>
+        {ABILITY_CAPS.map((cap) => (
+          <SelectItem key={cap} value={String(cap)}>{label} ≤ {cap}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Mini barre de progression visuelle (style Data / Analytics) pour un attribut (1-20) ou une note (0-100). */
+export function StatBar({ value, max = 20, kind = 'attr', className }: {
+  value: number | undefined | null
+  max?: number
+  kind?: 'attr' | 'score'
+  className?: string
+}) {
+  const pct = value == null ? 0 : Math.max(0, Math.min(100, (value / max) * 100))
+  const fill = kind === 'score'
+    ? (value == null ? 'bg-slate-700' : scoreBarColor(value))
+    : attrBarColor(value ?? undefined)
+  return (
+    <span className={cn('block h-1.5 overflow-hidden rounded-full bg-slate-800/90', className)} aria-hidden>
+      <span className={cn('block h-full rounded-full transition-[width]', fill)} style={{ width: `${pct}%` }} />
     </span>
   )
 }

@@ -18,6 +18,12 @@ export const en = {
     loading: 'Loading…',
     loadError: (e: string) => `Could not load the database: ${e}`,
     none: '—',
+    filters: 'Filters',
+    filtersCount: (n: number) => `Filters (${n})`,
+    showFilters: 'Show filters',
+    hideFilters: 'Hide filters',
+    resizePane: 'Drag to resize panel',
+    import: 'Import',
   },
   nav: {
     subtitle: 'Squad management',

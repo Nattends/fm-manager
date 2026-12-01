@@ -114,7 +114,7 @@ export function RolesPage() {
         <p className="max-w-xl text-xs text-muted-foreground">{t.roles.hint}</p>
       </PageHeader>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[210px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="flex min-h-0 flex-col border-r border-border">
           <div className="space-y-2 border-b border-border p-3">
             <div className="relative">
@@ -164,8 +164,8 @@ export function RolesPage() {
         </aside>
 
         {selected ? (
-          <section className="min-h-0 space-y-6 overflow-y-auto p-6">
-            <div className="flex items-end gap-4">
+          <section className="min-h-0 space-y-5 overflow-y-auto p-4 xl:space-y-6 xl:p-6">
+            <div className="flex flex-wrap items-end gap-3 xl:gap-4">
               <div className="flex-1 space-y-1.5">
                 <Label className="text-xs text-muted-foreground">{t.roles.roleName}</Label>
                 <Input value={roleName(selected)} onChange={(e) => updateSelected({ name: e.target.value })} />

@@ -1,4 +1,4 @@
-import { Loader2Icon, RefreshCwIcon } from 'lucide-react'
+import { LayoutGridIcon, Loader2Icon, RadarIcon, RefreshCwIcon, SettingsIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { cn } from '@/lib/utils'
@@ -33,6 +33,13 @@ const PAGES: Record<SubPage, () => ReactNode> = {
   general: () => <SettingsPage section="general" />,
   data: () => <SettingsPage section="data" />,
   rating: () => <SettingsPage section="rating" />,
+}
+
+const SECTION_ICONS: Record<Section, typeof UsersIcon> = {
+  squad: UsersIcon,
+  tactic: LayoutGridIcon,
+  recruit: RadarIcon,
+  settings: SettingsIcon,
 }
 
 const PAGE_KEY = 'app.page'
@@ -89,32 +96,58 @@ export default function App() {
     try { stored = localStorage.getItem(subKey(section)) } catch { /* ignoré */ }
     setPage(parsePage(stored ? `${section}/${stored}` : section))
   }
-  const navButton = (active: boolean) => cn(
-    'relative shrink-0 px-2 text-sm font-medium whitespace-nowrap transition-colors lg:px-3',
-    active ? 'text-slate-100' : 'text-muted-foreground hover:text-slate-200',
+  const sectionButton = (active: boolean) => cn(
+    'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all lg:text-[13px]',
+    active
+      ? 'bg-secondary text-slate-50 shadow-xs shadow-black/30 ring-1 ring-slate-700/90'
+      : 'text-muted-foreground hover:bg-secondary/50 hover:text-slate-200',
+  )
+  const subButton = (active: boolean) => cn(
+    'shrink-0 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-all',
+    active
+      ? 'bg-emerald-500/15 text-emerald-300 shadow-xs shadow-black/20 ring-1 ring-emerald-500/40'
+      : 'text-muted-foreground hover:text-slate-200',
   )
 
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
-        <header className="flex h-(--header-height) shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:gap-6 lg:px-5">
-          <div className="flex shrink-0 items-baseline gap-2">
-            <span className="text-[15px] font-bold tracking-tight whitespace-nowrap text-emerald-400">FM27<span className="max-lg:hidden"> Manager</span></span>
-            <span className="hidden text-xs text-muted-foreground xl:inline">{t.nav.subtitle}</span>
+        {/* Barre unifiée compacte (48 px) : marque, club, sections avec icônes, sous-onglets en pilule et actions. */}
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card/95 px-3 shadow-[0_1px_0_0_rgba(255,255,255,0.03)] backdrop-blur-md lg:gap-3 lg:px-4">
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="inline-flex items-center rounded-md bg-emerald-500/15 px-2 py-1 text-xs font-bold tracking-tight whitespace-nowrap text-emerald-300 ring-1 ring-emerald-500/40">
+              FM27<span className="max-2xl:hidden"> Manager</span>
+            </span>
           </div>
 
           {!loading && !error && <ClubSwitcher />}
 
-          <nav className="flex h-full min-w-0 items-stretch gap-0.5 lg:gap-1">
-            {SECTIONS.map((s) => (
-              <button key={s} onClick={() => openSection(s)} className={navButton(page.section === s)}>
-                {t.nav.section[s]}
-                {page.section === s && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-400" />}
-              </button>
-            ))}
+          <div className="h-5 w-px shrink-0 bg-border/80" />
+
+          <nav className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {SECTIONS.map((s) => {
+              const Icon = SECTION_ICONS[s]
+              const active = page.section === s
+              return (
+                <button key={s} onClick={() => openSection(s)} className={sectionButton(active)}>
+                  <Icon className={cn('size-3.5 shrink-0', active ? 'text-emerald-400' : 'opacity-70')} />
+                  {t.nav.section[s]}
+                </button>
+              )
+            })}
+
+            <div className="mx-1.5 h-4 w-px shrink-0 bg-border/80" />
+
+            <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border/90 bg-background/80 p-0.5 shadow-inner shadow-black/20">
+              {NAV[page.section].map((sub) => (
+                <button key={sub} onClick={() => setPage({ section: page.section, sub })} className={subButton(page.sub === sub)}>
+                  {t.nav.sub[sub]}
+                </button>
+              ))}
+            </div>
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {logoSearching && !photoSearching && (
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t.clubs.searchingLogo}>
                 <Loader2Icon className="size-3.5 animate-spin" />
@@ -129,23 +162,13 @@ export default function App() {
             )}
             {!loading && !error && (
               <button onClick={quickRefresh} disabled={refreshing} title={t.nav.quickRefreshTitle}
-                className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-slate-200 disabled:opacity-60">
+                className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-slate-100 disabled:opacity-60">
                 <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
-                <span className="max-lg:hidden">{refreshing ? t.settings.refreshing : t.nav.quickRefresh}</span>
+                <span className="max-xl:hidden">{refreshing ? t.settings.refreshing : t.nav.quickRefresh}</span>
               </button>
             )}
           </div>
         </header>
-
-        <nav className="flex h-9 shrink-0 items-stretch gap-1 overflow-x-auto border-b border-border bg-card/60 px-3 lg:px-5">
-          {NAV[page.section].map((sub) => (
-            <button key={sub} onClick={() => setPage({ section: page.section, sub })}
-              className={cn(navButton(page.sub === sub), 'text-[13px]')}>
-              {t.nav.sub[sub]}
-              {page.sub === sub && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-400/80" />}
-            </button>
-          ))}
-        </nav>
 
         <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
           {error ? (

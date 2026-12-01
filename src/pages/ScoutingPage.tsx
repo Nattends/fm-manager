@@ -9,7 +9,8 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
+import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader } from '@/components/layout'
+import { useFilterBar } from '@/lib/windowMode'
 import { PositionChip } from '@/components/chips'
 import { Flag, NationalityPicker } from '@/components/Nationality'
 import { ColumnDnd, ReorderableTh } from '@/components/ReorderableColumns'
@@ -19,8 +20,8 @@ import { ScoutStats } from '@/components/ScoutStats'
 import { formatStat, isSeasonStat, SEASON_STATS, seasonStat, type SeasonStat } from '@/domain/seasonStats'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { RoleSelect } from '@/components/RoleSelect'
-import { Ability, AvgRating, RatingBadge } from '@/components/ui'
-import { loadScouting, refreshScouting } from '@/data/fmSave'
+import { Ability, AbilityCapSelect, AvgRating, RatingBadge } from '@/components/ui'
+import { loadScouting, peekScouting, refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
 import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
 import { POSITIONS, type Position } from '@/domain/positions'
@@ -96,7 +97,7 @@ function ShortlistStar({ on, onToggle, className }: { on: boolean; onToggle: () 
 export function ScoutingPage() {
   const { t, lang, roleName } = useI18n()
   const { roles, activeClub } = useStore()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(undefined)
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
   const [reading, setReading] = useState(false)
   const [search, setSearch] = useState('')
   const [positions, setPositions] = useState<Position[]>([])
@@ -127,14 +128,21 @@ export function ScoutingPage() {
   useEffect(() => saveColumnLayout(COLUMNS_KEY, layout), [layout])
   const [selected, setSelected] = useState<ScoutPlayer | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
+  const [filtersOpen, toggleFilters] = useFilterBar()
+  const activeFilterCount = [minAge, maxAge, minWage, maxWage, minValue, maxValue, minCa, maxCa, minPa, maxPa, nationality, club, clubNation, minMinutes].filter((v) => v !== '').length + (hideLoaned ? 1 : 0)
+  const resetSecondaryFilters = () => {
+    setMinAge(''); setMaxAge(''); setMinWage(''); setMaxWage(''); setMinValue(''); setMaxValue('')
+    setMinCa(''); setMaxCa(''); setMinPa(''); setMaxPa(''); setNationality(''); setClub(''); setClubNation(''); setMinMinutes(''); setHideLoaned(false)
+  }
 
   useEffect(() => {
+    if (db !== undefined) return
     let cancelled = false
     loadScouting()
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [])
+  }, [db])
 
   /** Première base : lit la sauvegarde liée au club actif, ou en demande une. */
   const build = async () => {
@@ -289,18 +297,42 @@ export function ScoutingPage() {
     <div className="flex h-full flex-col">
       <PageHeader title={t.scouting.title} count={t.scouting.count(result.rows.length, result.total)}
         actions={(
-          <span className="text-xs text-muted-foreground">
-            {!hasValues && <span className="mr-2 text-amber-300">{t.scouting.noValues}</span>}
-            {t.scouting.updated(db.refreshedAt.toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }), db.gameDate && dateLabel(db.gameDate))}
-          </span>
+          <div className="flex items-center gap-2">
+            <Button variant={onlyShortlist ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
+              <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8"><Columns3Icon />{t.squad.columns}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
+                {order.filter((id) => !isSeasonStat(id)).map((id) => (
+                  <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)} disabled={id === 'name'}
+                    onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
+                    {columnDefs[id].label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{t.scouting.statColumns}</DropdownMenuLabel>
+                {order.filter(isSeasonStat).map((id) => (
+                  <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)}
+                    onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
+                    {t.scouting.stat[id].long}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => { setLayout({ order: [...SCOUT_COLUMNS], hidden: [...HIDDEN_COLUMNS] }); colWidths.reset() }}>{t.columns.reset}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}>
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-8 w-52 pl-8" placeholder={t.scouting.search} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="h-8 w-44 pl-8 sm:w-52" placeholder={t.scouting.search} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 w-44 justify-between font-normal">
+            <Button variant="outline" size="sm" className="h-8 w-40 justify-between font-normal sm:w-44">
               <span className="truncate">{positions.length ? positions.map((p) => t.positions[p]).join(', ') : t.squad.allPositions}</span>
               <ChevronsUpDownIcon className="size-3.5 opacity-50" />
             </Button>
@@ -316,54 +348,48 @@ export function ScoutingPage() {
           </DropdownMenuContent>
         </DropdownMenu>
         <RoleSelect roles={positionRoles} value={role} onChange={setRole} />
+        <FilterToggleButton open={filtersOpen} onToggle={toggleFilters} activeCount={activeFilterCount}
+          label={activeFilterCount > 0 ? t.common.filtersCount(activeFilterCount) : t.common.filters}
+          title={filtersOpen ? t.common.hideFilters : t.common.showFilters} />
+      </PageHeader>
+
+      <FilterBar open={filtersOpen}
+        onReset={activeFilterCount > 0 ? resetSecondaryFilters : undefined}
+        resetLabel={t.squad.resetFilters}
+        meta={(
+          <span className="text-[11px] text-muted-foreground">
+            {!hasValues && <span className="mr-2 text-amber-300">{t.scouting.noValues}</span>}
+            {t.scouting.updated(db.refreshedAt.toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }), db.gameDate && dateLabel(db.gameDate))}
+          </span>
+        )}>
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.minAge} value={minAge} onChange={(e) => setMinAge(e.target.value)} />
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.maxAge} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} />
         <RangeInputs label={t.scouting.wageRange} title={t.scouting.wageRangeTitle} min={minWage} max={maxWage} onMin={setMinWage} onMax={setMaxWage} />
         <RangeInputs label={t.scouting.valueRange} title={t.scouting.valueRangeTitle} min={minValue} max={maxValue} onMin={setMinValue} onMax={setMaxValue} />
-        <RangeInputs label={t.squad.col.ca} title={t.player.caTitle} min={minCa} max={maxCa} onMin={setMinCa} onMax={setMaxCa} />
-        <RangeInputs label={t.squad.col.pa} title={t.player.paTitle} min={minPa} max={maxPa} onMin={setMinPa} onMax={setMaxPa} />
-        <NationalityPicker value={nationality} onChange={setNationality} className="h-8 w-48" />
-        <Input className="h-8 w-40" placeholder={t.scouting.club} value={club} onChange={(e) => setClub(e.target.value)} />
-        <NationalityPicker value={clubNation} onChange={setClubNation} placeholder={t.scouting.clubNation} className="h-8 w-48" />
-        <Input className="h-8 w-28" type="number" min={0} step={90} placeholder={t.scouting.minMinutes} title={t.scouting.minMinutesTitle}
+        <div className="flex items-center gap-1" title={t.player.caTitle}>
+          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.ca} ${t.scouting.min}`} value={minCa} onChange={(e) => setMinCa(e.target.value)} />
+          <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
+        </div>
+        <div className="flex items-center gap-1" title={t.player.paTitle}>
+          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.pa} ${t.scouting.min}`} value={minPa} onChange={(e) => setMinPa(e.target.value)} />
+          <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
+        </div>
+        <NationalityPicker value={nationality} onChange={setNationality} className="h-8 w-44" />
+        <Input className="h-8 w-36" placeholder={t.scouting.club} value={club} onChange={(e) => setClub(e.target.value)} />
+        <NationalityPicker value={clubNation} onChange={setClubNation} placeholder={t.scouting.clubNation} className="h-8 w-44" />
+        <Input className="h-8 w-24" type="number" min={0} step={90} placeholder={t.scouting.minMinutes} title={t.scouting.minMinutesTitle}
           value={minMinutes} onChange={(e) => setMinMinutes(e.target.value)} />
         <label className="flex items-center gap-2 text-xs text-slate-300">
           <Switch checked={hideLoaned} onCheckedChange={setHideLoaned} />{t.scouting.hideLoaned}
         </label>
-        <Button variant={onlyShortlist ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
-          <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8"><Columns3Icon />{t.squad.columns}</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[70vh] w-64 overflow-y-auto">
-            {order.filter((id) => !isSeasonStat(id)).map((id) => (
-              <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)} disabled={id === 'name'}
-                onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
-                {columnDefs[id].label}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t.scouting.statColumns}</DropdownMenuLabel>
-            {order.filter(isSeasonStat).map((id) => (
-              <DropdownMenuCheckboxItem key={id} checked={!layout.hidden.includes(id)}
-                onSelect={(e) => e.preventDefault()} onCheckedChange={(on) => toggleColumn(id, on === true)}>
-                {t.scouting.stat[id].long}
-              </DropdownMenuCheckboxItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => { setLayout({ order: [...SCOUT_COLUMNS], hidden: [...HIDDEN_COLUMNS] }); colWidths.reset() }}>{t.columns.reset}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </PageHeader>
+      </FilterBar>
 
-      <div className="relative flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
           <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
             labelOf={(id) => columnDefs[id as ScoutColumn].label}>
             <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-              <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
                 <tr className="border-b border-border">
                   {visible.map((id) => {
                     const def = columnDefs[id]
@@ -372,7 +398,13 @@ export function ScoutingPage() {
                     return (
                       <ReorderableTh key={id} columnId={id} colWidths={colWidths} onClick={key ? () => sortBy(key) : undefined}
                         title={[def.title, t.columns.hint].filter(Boolean).join(' — ')}
-                        className={cn('px-2.5 py-2', def.right ? 'text-right' : 'text-left', key && 'cursor-pointer hover:text-slate-200', active && 'text-slate-200')}>
+                        className={cn(
+                          'px-2.5 py-2',
+                          def.right ? 'text-right' : 'text-left',
+                          key && 'cursor-pointer hover:text-slate-200',
+                          active && 'text-slate-200',
+                          id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
+                        )}>
                         <span className={cn('inline-flex items-center gap-1', def.right && 'flex-row-reverse')}>
                           {def.label}
                           {active && (desc ?? defaultDescending(key)) && <ArrowDownIcon className="size-3" />}
@@ -384,14 +416,23 @@ export function ScoutingPage() {
                 </tr>
               </thead>
               <tbody>
-                {result.rows.map((row) => (
-                  <tr key={row.player.index} onClick={() => setSelected(row.player)}
-                    className={cn('cursor-pointer border-b border-border/50 hover:bg-secondary/40', selected?.index === row.player.index && 'bg-emerald-500/10')}>
-                    {visible.map((id) => (
-                      <td key={id} className={cn('px-2.5 py-1.5', colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', columnDefs[id].right && 'text-right', columnDefs[id].cellClass)}>{columnDefs[id].cell(row)}</td>
-                    ))}
-                  </tr>
-                ))}
+                {result.rows.map((row) => {
+                  const isSel = selected?.index === row.player.index
+                  return (
+                    <tr key={row.player.index} onClick={() => setSelected(row.player)}
+                      className={cn('group cursor-pointer border-b border-border/50 hover:bg-secondary/40', isSel && 'bg-emerald-500/10')}>
+                      {visible.map((id) => (
+                        <td key={id} className={cn(
+                          'px-2.5 py-1.5',
+                          colWidths.widthOf(id) && 'overflow-hidden text-ellipsis',
+                          columnDefs[id].right && 'text-right',
+                          columnDefs[id].cellClass,
+                          id === 'name' && cn('sticky left-0 z-[1] border-r border-border/40 group-hover:bg-secondary/40', isSel ? 'border-l-2 border-l-emerald-400 bg-emerald-950/70' : 'bg-background'),
+                        )}>{columnDefs[id].cell(row)}</td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </ColumnDnd>
@@ -404,7 +445,7 @@ export function ScoutingPage() {
             <p className="px-5 py-3 text-xs text-muted-foreground">{t.scouting.more(result.total - result.rows.length)}</p>
           )}
         </div>
-        <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close}>
+        <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}>
           {selected && selectedPlayer && (
             <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, selected.owner)} onCompare={setComparing}
               extra={<ScoutStats db={db} player={selected} />}

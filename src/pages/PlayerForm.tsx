@@ -77,18 +77,18 @@ export function PlayerForm({ player, onClose, onSaved }: { player?: Player; onCl
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+      <DialogContent className="flex max-h-[92vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <div className="border-b border-border px-5 py-3.5">
           <DialogTitle className="text-lg font-semibold">{player ? t.player.editTitle(player.name) : t.player.newTitle}</DialogTitle>
         </div>
 
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-8">
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-8">
               <div className="space-y-6">
                 <section>
                   <SectionTitle>{t.player.sectionIdentity}</SectionTitle>
-                  <div className="grid grid-cols-4 gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <Field label={t.player.name} className="col-span-2">
                       <Input autoFocus value={draft.name} onChange={(e) => set('name', e.target.value)} />
                     </Field>
@@ -170,7 +170,7 @@ export function PlayerForm({ player, onClose, onSaved }: { player?: Player; onCl
                 <span className="font-normal text-muted-foreground">{t.player.attributesCount(filled)}</span>
               </button>
               {showAttrs && (
-                <div className="grid grid-cols-4 gap-6 border-t border-border p-4">
+                <div className="grid grid-cols-2 gap-5 border-t border-border p-4 xl:grid-cols-4 xl:gap-6">
                   {ATTRIBUTE_GROUP_IDS.map((g) => (
                     <div key={g}>
                       <SectionTitle>{t.attributeGroups[g]}</SectionTitle>

@@ -137,12 +137,12 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     <div className="flex h-full flex-col">
       <PageHeader title={t.nav.sub[section]} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-4xl grid-cols-2 gap-4 p-4 lg:p-6">
+        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-4 p-4 md:grid-cols-2 lg:p-6">
           {section === 'general' && <>
 
-          <Panel title={t.settings.logoStyle} className="col-span-2">
+          <Panel title={t.settings.logoStyle} className="md:col-span-2">
             <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.logoStyleText}</p>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {LOGO_STYLES.map((s) => (
                 <button key={s} onClick={() => setLogoStyle(s)}
                   className={cn(
@@ -156,9 +156,9 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             </div>
           </Panel>
 
-          <Panel title={t.settings.attrColors} className="col-span-2">
+          <Panel title={t.settings.attrColors} className="md:col-span-2">
             <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.attrColorsText}</p>
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(['excellent', 'good', 'average'] as const).map((k) => (
                 <div key={k} className="space-y-1.5">
                   <Label htmlFor={`attr-${k}`} className={cn('text-sm', ATTR_TIER_COLORS[k])}>{t.settings.attrTiers[k]}</Label>
@@ -187,7 +187,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             </div>
           </Panel>
 
-          <Panel title={t.updates.title} className="col-span-2">
+          <Panel title={t.updates.title} className="md:col-span-2">
             <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.updates.text(version)}</p>
             <Button variant="outline" onClick={checkUpdates} disabled={checking}>
               {checking ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}{t.updates.check}
@@ -196,7 +196,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
           </>}
 
           {section === 'data' && <>
-          <Panel title={t.settings.dataSource} className="col-span-2">
+          <Panel title={t.settings.dataSource} className="md:col-span-2">
             <p className="mb-2 text-[13px] leading-relaxed text-muted-foreground">{t.settings.dataSourceText}</p>
             <p className="mb-3 truncate text-xs text-slate-400" title={saveLink?.path}>
               {saveLink ? t.settings.linkedSave(saveLink.path.split(/[\\/]/).pop() ?? saveLink.path) : t.settings.noLinkedSave}
@@ -210,17 +210,17 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             </div>
           </Panel>
 
-          <Panel title={t.settings.backup} className="col-span-2">
+          <Panel title={t.settings.backup} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.backupText(players.length, tactics.length)}</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={doExport}><DownloadIcon />{t.settings.export}</Button>
               <Button variant="outline" onClick={doImport}><UploadIcon />{t.settings.import}</Button>
             </div>
           </Panel>
 
-          <Panel title={t.settings.demo} className="col-span-2">
+          <Panel title={t.settings.demo} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.demoText}</p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button onClick={loadDemo} disabled={demoBusy || demoCount > 0}><UsersIcon />{t.settings.demoLoad}</Button>
               <Button variant="destructive" onClick={removeDemo} disabled={demoBusy || demoCount === 0}>
                 <UserMinusIcon />{t.settings.demoRemove(demoCount)}
@@ -235,7 +235,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
           </>}
 
           {section === 'rating' && <>
-          <p className="col-span-2 text-[13px] leading-relaxed text-muted-foreground">{t.scoring.intro}</p>
+          <p className="text-[13px] leading-relaxed text-muted-foreground md:col-span-2">{t.scoring.intro}</p>
           <RatingParamsPanel />
           <MoneyballParamsPanel />
           </>}

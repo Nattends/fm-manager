@@ -85,7 +85,7 @@ export function RolePicker({ roles, value, current, position, phase, player, onC
           className={cn('flex min-w-0 items-center gap-1 rounded px-1 text-left text-slate-300 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/50', className)}>
           {/* note du joueur placé pour le rôle choisi, juste avant le nom du rôle */}
           {/* tailles en em : suit le texte de la carte, qui grandit avec le terrain */}
-          {player && <RatingBadge rating={rateRole(player, current, position)} size="sm" className="h-[1.35em] min-w-[2.2em] shrink-0 px-[0.25em] text-[0.9em]" />}
+          {player && <RatingBadge rating={rateRole(player, current, position)} size="sm" className="h-[1.35em] min-w-[2.2em] shrink-0 bg-slate-950/90 px-[0.25em] text-[0.9em] font-bold shadow-xs" />}
           <span ref={boxRef} className="relative min-w-0 flex-1 truncate">
             {/* mesure invisible du nom complet : si la place manque, on affiche l'abréviation */}
             <span ref={measureRef} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap">{fullName}</span>

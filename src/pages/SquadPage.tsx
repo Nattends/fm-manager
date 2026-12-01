@@ -2,7 +2,7 @@ import {
   createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable,
   type ColumnOrderState, type SortingState, type VisibilityState,
 } from '@tanstack/react-table'
-import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, HardDriveDownloadIcon, MonitorDownIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, Columns3Icon, HardDriveDownloadIcon, MonitorDownIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -13,13 +13,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { EmptyState, PageHeader } from '@/components/layout'
+import { EmptyState, FilterBar, FilterToggleButton, PageHeader } from '@/components/layout'
+import { useFilterBar } from '@/lib/windowMode'
 import { PositionChip, StatusBadge } from '@/components/chips'
 import { ColumnDnd, ReorderableTh } from '@/components/ReorderableColumns'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
-import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import { Ability, AbilityCapSelect, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { ATTRIBUTE_GROUP_IDS, attributesOf, type AttributeGroup, type AttributeKey } from '@/domain/attributes'
 import { moveColumn } from '@/domain/columnLayout'
@@ -85,6 +86,8 @@ export function SquadPage({ view }: { view: SquadView }) {
   const [position, setPosition] = useState<Position | typeof ALL>(ALL)
   const [status, setStatus] = useState<PlayerStatus | typeof ALL>(ALL)
   const [ageMax, setAgeMax] = useState('')
+  const [maxCa, setMaxCa] = useState('')
+  const [maxPa, setMaxPa] = useState('')
   const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }])
   const [visibility, setVisibility] = useState<VisibilityState>(loadVisibility)
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => loadColumnOrder(ORDER_KEY, DEFAULT_ORDER))
@@ -93,6 +96,7 @@ export function SquadPage({ view }: { view: SquadView }) {
   const [importing, setImporting] = useState(false)
   const [importingSave, setImportingSave] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
+  const [filtersOpen, toggleFilters] = useFilterBar()
   /** Équipe première : ajoute aussi les joueurs prêtés (ancienne vue « Tous »). */
   const [includeLoaned, setIncludeLoaned] = useState(loadIncludeLoaned)
   const changeIncludeLoaned = (on: boolean) => {
@@ -107,24 +111,31 @@ export function SquadPage({ view }: { view: SquadView }) {
   }, [visibility])
   useEffect(() => saveColumnOrder(ORDER_KEY, columnOrder), [columnOrder])
 
-  const filtered = search !== '' || position !== ALL || status !== ALL || ageMax !== ''
+  const activeFilterCount = (position !== ALL ? 1 : 0) + (status !== ALL ? 1 : 0) + (ageMax !== '' ? 1 : 0) + (maxCa !== '' ? 1 : 0) + (maxPa !== '' ? 1 : 0)
+  const filtered = search !== '' || activeFilterCount > 0
   const resetFilters = () => {
     setSearch('')
     setPosition(ALL)
     setStatus(ALL)
     setAgeMax('')
+    setMaxCa('')
+    setMaxPa('')
   }
 
   const rows = useMemo<Row[]>(() => {
     const max = Number(ageMax)
+    const caCap = maxCa ? Number(maxCa) : null
+    const paCap = maxPa ? Number(maxPa) : null
     return players
       .filter((p) => (view === 'loaned' ? p.onLoan : includeLoaned || !p.onLoan))
       .filter((p) => matchesSearch(search, p.name, nationalityLabel(p.nationality, lang), p.club))
       .filter((p) => position === ALL || (p.positions[position] ?? 0) >= PLAYS_AT)
       .filter((p) => status === ALL || p.status === status)
       .filter((p) => !ageMax || p.age <= max)
+      .filter((p) => caCap === null || (p.ca != null && p.ca <= caCap))
+      .filter((p) => paCap === null || (p.pa != null && p.pa <= paCap))
       .map((player) => ({ player, best: bestRole(player, roles) }))
-  }, [players, roles, view, includeLoaned, lang, search, position, status, ageMax])
+  }, [players, roles, view, includeLoaned, lang, search, position, status, ageMax, maxCa, maxPa])
 
   const columns = useMemo(() => [
     col.accessor((r) => r.player.name, {
@@ -242,42 +253,31 @@ export function SquadPage({ view }: { view: SquadView }) {
         count={t.squad.count(view === 'loaned' ? loanedCount : squadCount)}
         actions={(
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setImportingSave(true)}><HardDriveDownloadIcon />{t.fmSave.button}</Button>
-            <Button variant="outline" onClick={() => setImporting(true)}><MonitorDownIcon />{t.fmImport.button}</Button>
-            <Button onClick={() => setCreating(true)}><PlusIcon />{t.squad.addPlayer}</Button>
+            {/* Sur écran large (≥ xl) : les deux boutons d'import restent directs ; sous xl : menu Import regroupé. */}
+            <Button variant="outline" className="max-xl:hidden" onClick={() => setImportingSave(true)}><HardDriveDownloadIcon />{t.fmSave.button}</Button>
+            <Button variant="outline" className="max-xl:hidden" onClick={() => setImporting(true)}><MonitorDownIcon />{t.fmImport.button}</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 xl:hidden"><HardDriveDownloadIcon />{t.common.import}<ChevronDownIcon className="size-3.5 opacity-70" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setImportingSave(true)}><HardDriveDownloadIcon />{t.fmSave.button}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setImporting(true)}><MonitorDownIcon />{t.fmImport.button}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="sm" className="h-8 xl:h-9" onClick={() => setCreating(true)}><PlusIcon />{t.squad.addPlayer}</Button>
           </div>
         )}>
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-8 w-56 pl-8" placeholder={t.squad.search} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="h-8 w-44 pl-8 sm:w-56" placeholder={t.squad.search} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <Select value={position} onValueChange={(v) => setPosition(v as Position | typeof ALL)}>
-          <SelectTrigger size="sm" className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t.squad.allPositions}</SelectItem>
-            {POSITIONS.map((p) => <SelectItem key={p} value={p}>{t.positions[p]}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={status} onValueChange={(v) => setStatus(v as PlayerStatus | typeof ALL)}>
-          <SelectTrigger size="sm" className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>{t.squad.allStatuses}</SelectItem>
-            {STATUSES.map((k) => <SelectItem key={k} value={k}>{t.status[k]}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Input className="h-8 w-24" type="number" min={14} max={45} placeholder={t.squad.maxAge} value={ageMax}
-          onChange={(e) => setAgeMax(e.target.value)} />
-        {view === 'squad' && loanedCount > 0 && (
-          <label className="flex items-center gap-2 text-xs text-slate-300">
-            <Switch checked={includeLoaned} onCheckedChange={changeIncludeLoaned} />{t.squad.includeLoaned(loanedCount)}
-          </label>
-        )}
-        {filtered && (
-          <Button variant="ghost" size="sm" onClick={resetFilters}><XIcon />{t.squad.resetFilters}</Button>
-        )}
+        <FilterToggleButton open={filtersOpen} onToggle={toggleFilters} activeCount={activeFilterCount}
+          label={activeFilterCount > 0 ? t.common.filtersCount(activeFilterCount) : t.common.filters}
+          title={filtersOpen ? t.common.hideFilters : t.common.showFilters} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm"><Columns3Icon />{t.squad.columns}</Button>
+            <Button variant="outline" size="sm" className="h-8"><Columns3Icon />{t.squad.columns}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
             <DropdownMenuLabel>{t.squad.general}</DropdownMenuLabel>
@@ -316,6 +316,32 @@ export function SquadPage({ view }: { view: SquadView }) {
         </DropdownMenu>
       </PageHeader>
 
+      <FilterBar open={filtersOpen} onReset={filtered ? resetFilters : undefined} resetLabel={t.squad.resetFilters}>
+        <Select value={position} onValueChange={(v) => setPosition(v as Position | typeof ALL)}>
+          <SelectTrigger size="sm" className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t.squad.allPositions}</SelectItem>
+            {POSITIONS.map((p) => <SelectItem key={p} value={p}>{t.positions[p]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={(v) => setStatus(v as PlayerStatus | typeof ALL)}>
+          <SelectTrigger size="sm" className="w-36"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>{t.squad.allStatuses}</SelectItem>
+            {STATUSES.map((k) => <SelectItem key={k} value={k}>{t.status[k]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Input className="h-8 w-24" type="number" min={14} max={45} placeholder={t.squad.maxAge} value={ageMax}
+          onChange={(e) => setAgeMax(e.target.value)} />
+        <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
+        <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
+        {view === 'squad' && loanedCount > 0 && (
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <Switch checked={includeLoaned} onCheckedChange={changeIncludeLoaned} />{t.squad.includeLoaned(loanedCount)}
+          </label>
+        )}
+      </FilterBar>
+
       <div className="min-h-0 flex-1 overflow-auto">
         {players.length === 0 ? (
           <EmptyState message={t.squad.empty}
@@ -341,6 +367,7 @@ export function SquadPage({ view }: { view: SquadView }) {
                           NUMERIC.has(h.column.id) ? 'text-right' : 'text-left',
                           h.column.getCanSort() && 'cursor-pointer hover:text-slate-200',
                           sorted && 'text-slate-200',
+                          h.column.id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', NUMERIC.has(h.column.id) && 'flex-row-reverse')}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -356,14 +383,14 @@ export function SquadPage({ view }: { view: SquadView }) {
             <tbody>
               {table.getRowModel().rows.map((row) => (
                 <tr key={row.id} onClick={() => setOpenId(row.original.player.id)}
-                  className="cursor-pointer transition-colors hover:bg-secondary/50">
+                  className="group cursor-pointer transition-colors hover:bg-secondary/50">
                   {row.getVisibleCells().map((cell) => (
                     <td key={cell.id}
                       className={cn(
                         'h-12 border-b border-border/60 px-3 whitespace-nowrap text-slate-300',
                         colWidths.widthOf(cell.column.id) && 'overflow-hidden text-ellipsis',
                         NUMERIC.has(cell.column.id) && 'text-right tabular-nums',
-                        cell.column.id === 'name' && 'max-w-64',
+                        cell.column.id === 'name' && 'sticky left-0 z-[1] max-w-64 border-r border-border/40 bg-background group-hover:bg-secondary/50',
                       )}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
