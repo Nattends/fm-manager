@@ -2,7 +2,7 @@
 //! Format déduit par rétro-ingénierie (les octets bruts sont interprétés côté TypeScript, src/domain/fmSave.ts).
 
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
@@ -144,6 +144,8 @@ struct RawClub {
   nation: u32,
   /// Équipes du club : la première est l'équipe A, les suivantes les équipes de jeunes.
   teams: Vec<u32>,
+  /// Section féminine (fiche à part, même nom que le club masculin) : liste d'équipes `00 FF 01 n`.
+  women: bool,
 }
 
 /// Joueur d'une équipe de jeunes ou affiliée du club.
@@ -279,7 +281,7 @@ const MARKER_FAR: usize = 16_000;
 /// Le 2ᵉ octet est un drapeau de 0 à 6 (Ada Arık : 2 ; ~8 % des fiches d'une partie avancée), le 4ᵉ varie
 /// (Karsten Dewilde : 5, Camille Bodart : 4, Jean-Pascal Labrousse : 2, la plupart : 3).
 fn is_marker(d: &[u8], q: usize) -> bool {
-  d[q] == 0 && d[q + 1] <= 6 && d[q + 2] == 0 && (1..=16).contains(&d[q + 3]) && d[q + 4] == 1 && d[q + 6..q + 13].iter().all(|&v| v == 0)
+  d[q] <= 1 && d[q + 1] <= 6 && d[q + 2] == 0 && (1..=16).contains(&d[q + 3]) && d[q + 4] == 1 && d[q + 6..q + 13].iter().all(|&v| v == 0)
 }
 
 /// Repère qui suit le nom et la date de naissance : `00 <drapeau> 00 <1..16> 01 <nation> 00×7`, avec sa fiche d'identité
@@ -644,14 +646,19 @@ fn season_stats(d: &[u8]) -> HashMap<u32, SeasonStats> {
   out
 }
 
+/// Distance maximale entre une fiche club et sa liste d'équipes.
+const TEAM_LIST_MAX: usize = 60_000;
+
 /// Fiches club : `[id u32][uid u32][uid u32][0][nation u32][FFFFFFFF][nation][nation][u32][? ? ? 10 ? ?][nom][nom court]`,
 /// puis plus loin `00 FF 00 n` suivi des n équipes du club.
 fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
   let mut clubs: Vec<(usize, RawClub)> = Vec::new();
   let mut i = 0;
   while i + 64 < d.len() {
-    // les octets autour du 0x10 sont des drapeaux (variables) : la nation répétée trois fois rend le motif sûr
-    if d[i + 36] != 16
+    // les octets autour du 0x10 sont des drapeaux (variables) : la nation répétée trois fois rend le motif sûr.
+    // Le 0x10 lui-même porte des bits de drapeau : 0x11 (Blackburn), 0x12 (Manchester United, Milan, Naples),
+    // 0x14 (Marseille, Francfort)… ~320 clubs ; les autres valeurs ne donnent que des noms illisibles (écartés plus bas).
+    if !(0x10..0x20).contains(&d[i + 36])
       || u32_at(d, i + 4) != u32_at(d, i + 8)
       || d[i + 12] != 0
       || u32_at(d, i + 17) != NONE
@@ -663,6 +670,11 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
     }
     let len = u32_at(d, i + 39) as usize;
     if len == 0 || len > 120 || i + 47 + len > d.len() {
+      i += 1;
+      continue;
+    }
+    // nom lisible : UTF-8 valide, sans caractère de contrôle
+    if std::str::from_utf8(&d[i + 43..i + 43 + len]).map_or(true, |s| s.chars().any(char::is_control)) {
       i += 1;
       continue;
     }
@@ -678,24 +690,32 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
       short_name: short,
       nation: u32_at(d, i + 13),
       teams: Vec::new(),
+      women: false,
     };
     clubs.push((i, club));
     i += 43 + len;
   }
   for k in 0..clubs.len() {
     let start = clubs[k].0 + 43;
-    let end = clubs.get(k + 1).map_or(start + 20000, |c| c.0).min(start + 20000).min(d.len() - 8);
-    for q in start..end {
-      if d[q] != 0 || d[q + 1] != 255 || d[q + 2] != 0 {
-        continue;
-      }
-      let n = d[q + 3] as usize;
-      if !(1..=12).contains(&n) || q + 4 + n * 4 > d.len() {
-        continue;
-      }
-      let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
-      if teams.iter().all(|&t| t < 1_000_000) {
+    // la liste suit la fiche de 1 à 36 Ko (Manchester United) ; la fiche club suivante borne la recherche
+    let end = clubs.get(k + 1).map_or(start + TEAM_LIST_MAX, |c| c.0).min(start + TEAM_LIST_MAX).min(d.len() - 8);
+    // `00 FF 00 n` pour un club masculin ; à défaut `00 FF 01 n` : section féminine (~2 600 fiches, toutes
+    // sans liste `00`, joueuses uniquement)
+    for kind in [0u8, 1] {
+      let list = (start..end).find_map(|q| {
+        if d[q] != 0 || d[q + 1] != 255 || d[q + 2] != kind {
+          return None;
+        }
+        let n = d[q + 3] as usize;
+        if !(1..=12).contains(&n) || q + 4 + n * 4 > d.len() {
+          return None;
+        }
+        let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
+        teams.iter().all(|&t| t < 1_000_000).then_some(teams)
+      });
+      if let Some(teams) = list {
         clubs[k].1.teams = teams;
+        clubs[k].1.women = kind == 1;
         break;
       }
     }
@@ -707,7 +727,7 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
 fn parse_header(d: &[u8], clubs: &[RawClub]) -> (String, Option<u32>, Option<GameDate>) {
   // un même nom peut revenir dans d'autres fiches : on garde le premier club qui a des équipes
   let mut names: HashMap<&str, u32> = HashMap::new();
-  for c in clubs.iter().filter(|c| !c.teams.is_empty()) {
+  for c in clubs.iter().filter(|c| !c.teams.is_empty() && !c.women) {
     // l'en-tête donne parfois le nom complet, parfois le nom court
     names.entry(c.name.as_str()).or_insert(c.id);
     names.entry(c.short_name.as_str()).or_insert(c.id);
@@ -744,8 +764,13 @@ pub fn parse(file: &[u8]) -> Result<ParsedSave, String> {
   if names.len() < 3 {
     return Err("tables de noms introuvables dans la sauvegarde".into());
   }
-  let players = parse_players(&d, &names);
   let clubs = parse_clubs(&d);
+  // football masculin seulement : on écarte les joueuses (équipe ou contrat dans une section féminine)
+  let women: HashSet<u32> = clubs.iter().filter(|c| c.women).flat_map(|c| c.teams.iter().copied()).collect();
+  let players = parse_players(&d, &names)
+    .into_iter()
+    .filter(|p| !women.contains(&p.team) && !p.contracts.iter().any(|c| women.contains(&c.team)))
+    .collect();
   let (manager, managed_club_id, game_date) = parse_header(&d, &clubs);
   let stats = season_stats(&d);
   Ok(ParsedSave { players, stats, clubs, manager, managed_club_id, game_date })
@@ -1248,6 +1273,59 @@ mod tests {
     assert!(!is_marker(&marker(7, 3), 0));
     assert!(!is_marker(&marker(0, 0), 0));
     assert!(!is_marker(&marker(0, 17), 0));
+    // 1er octet à 01 (James Simpson, ~7 % des fiches : surtout des joueurs générés)
+    let mut d = marker(2, 3);
+    d[0] = 1;
+    assert!(is_marker(&d, 0));
+    d[0] = 2;
+    assert!(!is_marker(&d, 0));
+  }
+
+  /// Fiche club (voir `parse_clubs`) suivie, `gap` octets plus loin, de sa liste d'équipes `00 FF kind n`.
+  fn club_record(d: &mut Vec<u8>, id: u32, flag: u8, name: &str, gap: usize, kind: u8, teams: &[u32]) {
+    let mut r = vec![0u8; 43];
+    r[0..4].copy_from_slice(&id.to_le_bytes());
+    r[4..8].copy_from_slice(&(id + 100).to_le_bytes());
+    r[8..12].copy_from_slice(&(id + 100).to_le_bytes());
+    for at in [13, 21, 25] {
+      r[at..at + 4].copy_from_slice(&139u32.to_le_bytes());
+    }
+    r[17..21].copy_from_slice(&NONE.to_le_bytes());
+    r[36] = flag;
+    r[39..43].copy_from_slice(&(name.len() as u32).to_le_bytes());
+    d.extend_from_slice(&r);
+    d.extend_from_slice(name.as_bytes());
+    d.extend_from_slice(&0u32.to_le_bytes());
+    d.extend(std::iter::repeat_n(7u8, gap));
+    d.extend_from_slice(&[0, 0xff, kind, teams.len() as u8]);
+    for t in teams {
+      d.extend_from_slice(&t.to_le_bytes());
+    }
+    d.extend_from_slice(&[9; 16]);
+  }
+
+  #[test]
+  fn reads_clubs_with_flags_and_women_sections() {
+    let mut d = vec![9u8; 8];
+    // drapeau hors plage, nom illisible : ignorés
+    club_record(&mut d, 5, 0x20, "Faux", 10, 0, &[1]);
+    club_record(&mut d, 6, 0x13, "\u{1}\u{2}", 10, 0, &[2]);
+    club_record(&mut d, 378, 0x10, "Chelsea", 100, 0, &[510, 39224]);
+    // drapeau 0x12 et liste lointaine (Manchester United : 36 Ko)
+    club_record(&mut d, 427, 0x12, "Manchester United", 36_000, 0, &[559, 39309, 39310]);
+    // section féminine : même nom, liste `00 FF 01 n`
+    club_record(&mut d, 28472, 0x10, "Chelsea", 1_500, 1, &[29455, 74671]);
+    d.extend_from_slice(&[0; 64]);
+    let clubs = parse_clubs(&d);
+    let got: Vec<(u32, &str, &[u32], bool)> = clubs.iter().map(|c| (c.id, c.name.as_str(), c.teams.as_slice(), c.women)).collect();
+    assert_eq!(
+      got,
+      vec![
+        (378, "Chelsea", &[510, 39224][..], false),
+        (427, "Manchester United", &[559, 39309, 39310][..], false),
+        (28472, "Chelsea", &[29455, 74671][..], true),
+      ]
+    );
   }
 
   #[test]
