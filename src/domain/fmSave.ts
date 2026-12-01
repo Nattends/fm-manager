@@ -49,6 +49,9 @@ export interface SavePlayer {
   avgRating: number | null
   /** Matchs notés de la saison. */
   ratedMatches: number
+  /** Capacité actuelle / potentielle (1-200), null ou absente si illisible. */
+  ca?: number | null
+  pa?: number | null
   onLoan: boolean
   hostClub: string
 }
@@ -162,6 +165,8 @@ export interface SaveFields {
   value: number | null
   avgRating: number | null
   ratedMatches: number | null
+  ca: number | null
+  pa: number | null
   onLoan: boolean
   club: string
 }
@@ -199,6 +204,8 @@ export function saveFields(p: SavePlayer, today: GameDate): SaveFields {
     value: valueEuros(p.value),
     avgRating: roundRating(p.avgRating),
     ratedMatches: p.avgRating === null ? null : p.ratedMatches,
+    ca: p.ca ?? null,
+    pa: p.pa ?? null,
     onLoan: p.onLoan,
     club: p.onLoan ? p.hostClub : '',
   }
@@ -212,7 +219,7 @@ export type SaveImportPlan = Pick<ImportPlan, 'missing'> & { actions: SaveImport
 
 /**
  * Écritures à faire : les joueurs déjà connus sont mis à jour (âge, nationalité, postes, attributs, contrat, salaire, valeur,
- * note moyenne de la saison),
+ * note moyenne de la saison, CA / PA),
  * en gardant ce que la sauvegarde ne donne pas (nom, étoiles, statut, notes, photo).
  */
 export function planSaveImport(players: SavePlayer[], existing: Player[], club: Club, today: GameDate): SaveImportPlan {
@@ -237,6 +244,8 @@ export function planSaveImport(players: SavePlayer[], existing: Player[], club: 
         // statistiques de la saison : la sauvegarde fait foi (null = pas encore de match noté)
         avgRating: f.avgRating,
         ratedMatches: f.ratedMatches,
+        ca: f.ca ?? found.ca ?? null,
+        pa: f.pa ?? found.pa ?? null,
         onLoan: f.onLoan,
         club: f.onLoan ? f.club : found.club,
       }

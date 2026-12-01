@@ -20,7 +20,7 @@ function scout(s: SeasonStats | null, positions = ST): ScoutPlayer {
   return {
     index, name: `J${index}`, birth: { day: 100, year: 2000 }, nationality: 'fr', positions,
     values: Uint8Array.from(SAVE_VALUES, () => 50), club: -1, owner: -1, contractEnd: null, wage: null, value: null,
-    avgRating: null, ratedMatches: 0, stats: s,
+    avgRating: null, ratedMatches: 0, stats: s, ca: null, pa: null,
   }
 }
 

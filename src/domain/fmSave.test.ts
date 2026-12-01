@@ -123,6 +123,12 @@ describe('plan d’import depuis la sauvegarde', () => {
       .toMatchObject({ avgRating: null, ratedMatches: null })
     // valeur inconnue dans la sauvegarde : celle déjà enregistrée est gardée
     expect(planSaveImport([fort({ value: null })], [existing], club, today).actions[0].player.value).toBe(1e8)
+    // CA / PA : lus dans la sauvegarde (les étoiles saisies restent) ; illisibles, les précédents sont gardés
+    const withAbility = planSaveImport([fort({ ca: 121, pa: 165 })], [existing], club, today).actions[0].player
+    expect(withAbility).toMatchObject({ ca: 121, pa: 165, caStars: 3, paStars: 4.5 })
+    expect(planSaveImport([fort({ ca: null, pa: null })], [{ ...existing, ca: 120, pa: 160 }], club, today).actions[0].player)
+      .toMatchObject({ ca: 120, pa: 160 })
+    expect(saveFields(fort({ ca: 121, pa: 165 }), today)).toMatchObject({ ca: 121, pa: 165 })
     expect(a.player.attributes.concentration).toBe(9)
     expect(a.player.positions.WBR).toBe(19)
     expect(plan.missing).toEqual([])

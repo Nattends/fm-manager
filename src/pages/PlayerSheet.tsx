@@ -16,7 +16,7 @@ import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
 import { EmptyState, SectionTitle } from '@/components/layout'
-import { AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
 import { POSITIONS } from '@/domain/positions'
@@ -107,15 +107,15 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             </div>
           </div>
 
-          {/* Étoiles CA / PA (information seulement, n'entrent pas dans les notes) */}
+          {/* CA / PA lus dans la sauvegarde, à défaut les étoiles (information seulement, n'entrent pas dans les notes) */}
           <div className="flex shrink-0 flex-col gap-1.5 self-center border-r border-border pr-5" title={t.player.starsHint}>
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.ca}</span>
-              <Stars value={player.caStars} className="text-base" />
+              {player.ca != null ? <Ability value={player.ca} kind="ca" className="text-base" /> : <Stars value={player.caStars} className="text-base" />}
             </div>
             <div className="flex items-center justify-between gap-3">
               <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t.squad.col.pa}</span>
-              <Stars value={player.paStars} className="text-base" />
+              {player.pa != null ? <Ability value={player.pa} kind="pa" className="text-base" /> : <Stars value={player.paStars} className="text-base" />}
             </div>
           </div>
 
@@ -218,8 +218,12 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
               <Info label={t.player.contractEnd}>{date(player.contractEnd)}</Info>
               <Info label={t.player.wage}>{money(player.wage)}</Info>
               <Info label={t.player.value}>{money(player.value)}</Info>
-              <Info label={t.player.ca} title={t.player.starsHint}><Stars value={player.caStars} /></Info>
-              <Info label={t.player.pa} title={t.player.starsHint}><Stars value={player.paStars} /></Info>
+              <Info label={t.player.ca} title={t.player.starsHint}>
+                {player.ca != null ? <Ability value={player.ca} kind="ca" /> : <Stars value={player.caStars} />}
+              </Info>
+              <Info label={t.player.pa} title={t.player.starsHint}>
+                {player.pa != null ? <Ability value={player.pa} kind="pa" /> : <Stars value={player.paStars} />}
+              </Info>
               <Info label={t.player.foot}>{t.foot[player.foot]}</Info>
             </dl>
             <div className="mt-6">

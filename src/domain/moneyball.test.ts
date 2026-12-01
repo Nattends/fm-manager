@@ -15,7 +15,7 @@ function scout(over: Partial<ScoutPlayer> & { pos?: number }): ScoutPlayer {
   positions[over.pos ?? 12] = 20
   return {
     index: 0, name: 'Joueur', birth: { day: 1, year: 2000 }, nationality: 'fr', positions, values: new Uint8Array(54).fill(50),
-    club: 0, owner: -1, contractEnd: { day: 182, year: 2029 }, wage: 10_000, value: 5_000_000, avgRating: null, ratedMatches: 0, stats: null,
+    club: 0, owner: -1, contractEnd: { day: 182, year: 2029 }, wage: 10_000, value: 5_000_000, avgRating: null, ratedMatches: 0, stats: null, ca: null, pa: null,
     ...over,
   }
 }

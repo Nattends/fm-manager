@@ -70,6 +70,9 @@ pub struct SavePlayer {
   pub avg_rating: Option<f32>,
   /// Matchs notés de la saison.
   pub rated_matches: u32,
+  /// Capacité actuelle / potentielle (1-200), None si illisible.
+  pub ca: Option<u8>,
+  pub pa: Option<u8>,
   /// Prêté par ce club à un autre (club d'accueil dans `host_club`).
   pub on_loan: bool,
   pub host_club: String,
@@ -90,6 +93,9 @@ struct RawPlayer {
   values: Vec<u8>,
   /// Valeur de transfert en livres (u32 juste après les 54 valeurs), None si inconnue.
   value: Option<u32>,
+  /// Capacité actuelle (CA) et potentielle (PA), 1-200, 0 si illisible.
+  ca: u8,
+  pa: u8,
   team: u32,
   /// Équipes des contrats, dans l'ordre (le premier est avec le club propriétaire).
   contracts: Vec<Contract>,
@@ -373,6 +379,20 @@ fn contracts_between(d: &[u8], from: usize, to: usize, player: u32) -> Vec<Contr
   out
 }
 
+/// CA et PA : u16 (1-200) à bloc−24 et bloc−22. Repérés sur toute la base : le CA suit la moyenne des attributs
+/// (corrélation 0,92), CA ≤ PA pour tous les joueurs (Mbappé 194/197, Yamal 195/195, Bellingham 188/188).
+const CA_OFFSET: usize = 24;
+const PA_OFFSET: usize = 22;
+
+/// Capacité (CA ou PA) lue `back` octets avant le bloc, 0 si hors de 1-200.
+fn ability_at(d: &[u8], block: usize, back: usize) -> u8 {
+  if block < back {
+    return 0;
+  }
+  let v = u16::from_le_bytes([d[block - back], d[block - back + 1]]);
+  if (1..=200).contains(&v) { v as u8 } else { 0 }
+}
+
 fn parse_players(d: &[u8], names: &[Vec<String>]) -> Vec<RawPlayer> {
   let name_of = |t: usize, id: u32| names.get(t).and_then(|n| n.get(id as usize)).cloned();
   let mut found = Vec::new();
@@ -407,6 +427,8 @@ fn parse_players(d: &[u8], names: &[Vec<String>]) -> Vec<RawPlayer> {
         positions: d[p..p + 15].to_vec(),
         values: d[p + 15..p + 69].to_vec(),
         value: Some(u32_at(d, p + 69)).filter(|&v| v != NONE && v != VALUE_PLACEHOLDER),
+        ca: ability_at(d, p, CA_OFFSET),
+        pa: ability_at(d, p, PA_OFFSET),
         team: u32_at(d, p - 8),
         contracts: Vec::new(),
       });
@@ -852,6 +874,8 @@ impl ParsedSave {
       value: p.value,
       avg_rating,
       rated_matches,
+      ca: (p.ca > 0).then_some(p.ca),
+      pa: (p.pa > 0).then_some(p.pa),
       on_loan,
       host_club,
     }
@@ -895,14 +919,14 @@ impl ParsedSave {
 
   /// Base de scouting : tous les joueurs, en binaire compact (décodé par src/domain/scouting.ts).
   ///
-  /// `FMS6`, horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
+  /// `FMS7`, horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
   /// clubs [u32 n] × (nation u16, nom [u16 + texte]), joueurs [u32 n] × (15 postes, 54 valeurs, naissance jour/année u16,
   /// nation u16, club u32, club propriétaire u32 (FFFFFFFF si aucun), fin de contrat jour/année u16, salaire hebdomadaire u32 (£),
   /// valeur u32 (£, FFFFFFFF si inconnue), somme des notes×10 de la saison u16, matchs notés u8,
   /// stats de la saison : minutes u16, titularisations, entrées, buts, passes D, homme du match (u8), passes tentées,
   /// réussies, tacles tentés, gagnés, dribbles, tirs, cadrés, xG×100, xA×100 (u16), fautes commises, subies, duels aériens,
-  /// gagnés, hors-jeu, centres, réussis (u16), arrêts, buts encaissés (u8), nom [u8 + texte]).
-  /// `FMS5` : sans les stats après xA ; `FMS4` : sans les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
+  /// gagnés, hors-jeu, centres, réussis (u16), arrêts, buts encaissés (u8), CA, PA (u8, 0 si inconnus), nom [u8 + texte]).
+  /// `FMS6` : sans CA ni PA ; `FMS5` : sans les stats après xA ; `FMS4` : sans les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
   pub fn scouting_snapshot(&self, path: &str, refreshed_at: u64) -> Vec<u8> {
     fn text16(out: &mut Vec<u8>, s: &str) {
       let b = &s.as_bytes()[..s.len().min(u16::MAX as usize)];
@@ -911,7 +935,7 @@ impl ParsedSave {
     }
     let owner = self.team_owner();
     let mut out = Vec::with_capacity(self.players.len() * 136 + self.clubs.len() * 24);
-    out.extend_from_slice(b"FMS6");
+    out.extend_from_slice(b"FMS7");
     out.extend_from_slice(&refreshed_at.to_le_bytes());
     text16(&mut out, path);
     let date = self.game_date.unwrap_or(GameDate { day: 0, year: 0 });
@@ -958,6 +982,8 @@ impl ParsedSave {
         out.extend_from_slice(&v.to_le_bytes());
       }
       out.extend_from_slice(&[s.saves, s.conceded]);
+      // FMS7
+      out.extend_from_slice(&[p.ca, p.pa]);
       let name = &p.name.as_bytes()[..p.name.len().min(255)];
       out.push(name.len() as u8);
       out.extend_from_slice(name);
@@ -1218,6 +1244,8 @@ mod tests {
       positions: Vec::new(),
       values: Vec::new(),
       value: None,
+      ca: 0,
+      pa: 0,
       team,
       contracts,
     }
@@ -1334,6 +1362,18 @@ mod tests {
   }
 
   #[test]
+  fn reads_ability() {
+    let mut d = vec![0u8; 40];
+    d[16..18].copy_from_slice(&194u16.to_le_bytes());
+    d[18..20].copy_from_slice(&197u16.to_le_bytes());
+    assert_eq!((ability_at(&d, 40, CA_OFFSET), ability_at(&d, 40, PA_OFFSET)), (194, 197));
+    // hors de 1-200 ou avant le début : inconnu
+    d[18..20].copy_from_slice(&65535u16.to_le_bytes());
+    assert_eq!(ability_at(&d, 40, PA_OFFSET), 0);
+    assert_eq!(ability_at(&d, 10, CA_OFFSET), 0);
+  }
+
+  #[test]
   fn next_marker_prefers_matching_id_guard() {
     let mut d = vec![0u8; 2000];
     let write_identity = |d: &mut [u8], pos: usize, id: u32, kind: u8| {
@@ -1364,6 +1404,8 @@ mod tests {
       positions: Vec::new(),
       values: Vec::new(),
       value: None,
+      ca: 0,
+      pa: 0,
       team: 0,
       contracts: Vec::new(),
     };

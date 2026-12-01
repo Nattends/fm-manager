@@ -14,7 +14,7 @@ import { ClubLogo, PlayerClub } from '@/components/ClubLogo'
 import { Flag, Nationality } from '@/components/Nationality'
 import { SectionTitle } from '@/components/layout'
 import { RoleSelect } from '@/components/RoleSelect'
-import { AvgRating, PlayerAvatar, RatingBadge } from '@/components/ui'
+import { Ability, AvgRating, PlayerAvatar, RatingBadge } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { loadScouting } from '@/data/fmSave'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
@@ -197,6 +197,14 @@ function SideCard({ player, side, roles, source, onPick }: {
           {positions.map((p) => <PositionChip key={p} position={p} familiarity={player.positions[p]} />)}
           <span className="ml-1 text-[11px] text-muted-foreground">{t.rating.avgShort}</span>
           <AvgRating value={player.avgRating} matches={player.ratedMatches} className="text-xs" />
+          {player.ca != null && (
+            <>
+              <span className="ml-1 text-[11px] text-muted-foreground">{t.squad.col.ca}</span>
+              <Ability value={player.ca} kind="ca" className="text-xs" />
+              <span className="ml-1 text-[11px] text-muted-foreground">{t.squad.col.pa}</span>
+              <Ability value={player.pa} kind="pa" className="text-xs" />
+            </>
+          )}
         </div>
       </div>
       {best && (

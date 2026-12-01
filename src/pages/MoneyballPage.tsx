@@ -17,7 +17,7 @@ import { Switch } from '@/components/ui/switch'
 import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
-import { AvgRating } from '@/components/ui'
+import { Ability, AvgRating } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
 import { loadScouting } from '@/data/fmSave'
 import { PositionChip } from '@/components/chips'
@@ -45,7 +45,7 @@ const CRITERIA = ['gain', 'surplus', 'perf', 'contract'] as const
 const COLUMNS_KEY = 'moneyball.columns.v2'
 const WIDTHS_KEY = 'moneyball.columnWidths'
 const MONEYBALL_COLUMNS = [
-  'name', 'age', 'position', 'club', 'clubLevel', 'slot', 'slotRating', 'rating', 'gain', 'surplus', 'perf', 'contract',
+  'name', 'age', 'position', 'club', 'clubLevel', 'slot', 'slotRating', 'rating', 'ca', 'pa', 'gain', 'surplus', 'perf', 'contract',
   'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'fee', 'contractEnd', 'wage', 'score',
 ] as const
 type MoneyballColumn = (typeof MONEYBALL_COLUMNS)[number]
@@ -320,6 +320,8 @@ export function MoneyballPage() {
       id: 'rating', label: t.moneyball.col.rating, title: t.moneyball.help.rating, sort: 'rating', right: true,
       cell: (r) => <span className="tabular-nums text-slate-300">{r.rating.toFixed(0)}</span>,
     },
+    { id: 'ca', label: t.squad.col.ca, title: t.player.ca, sort: 'ca', right: true, cell: ({ player: p }) => <Ability value={p.ca} kind="ca" className="text-[11px]" /> },
+    { id: 'pa', label: t.squad.col.pa, title: t.player.pa, sort: 'pa', right: true, cell: ({ player: p }) => <Ability value={p.pa} kind="pa" className="text-[11px]" /> },
     { id: 'gain', label: t.moneyball.col.gain, title: criterionHelp(t, 'gain', params), sort: 'gain', right: true, cell: (r) => <Signed value={r.gain} /> },
     { id: 'surplus', label: t.moneyball.col.surplus, title: t.moneyball.help.surplus, sort: 'surplus', right: true, cell: (r) => <Signed value={r.surplus} /> },
     {

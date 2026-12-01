@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils'
 import type { RoleRating } from '@/domain/rating'
 import type { Player } from '@/domain/types'
 import { useI18n } from '@/i18n'
-import { matchRatingColor, scoreColor, scoreSolid } from './styles'
+import { abilityColor, matchRatingColor, scoreColor, scoreSolid } from './styles'
 
 export function Stars({ value, className }: { value: number; className?: string }) {
   const full = Math.floor(value)
@@ -56,6 +56,20 @@ export function AvgRating({ value, matches, className }: { value: number | null 
     <span title={t.rating.avgTitle(matches ?? 0)}
       className={cn('inline-flex shrink-0 items-center justify-center rounded px-1 font-semibold tabular-nums ring-1', matchRatingColor(value), className)}>
       {value.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+    </span>
+  )
+}
+
+/** Capacité actuelle ou potentielle (1-200) lue dans la sauvegarde ; « – » si inconnue. */
+export function Ability({ value, kind, className }: { value: number | null | undefined; kind: 'ca' | 'pa'; className?: string }) {
+  const { t } = useI18n()
+  if (value === null || value === undefined) {
+    return <span className={cn('text-slate-600 tabular-nums', className)} title={t.player.abilityNone}>–</span>
+  }
+  return (
+    <span title={kind === 'ca' ? t.player.caTitle : t.player.paTitle}
+      className={cn('inline-flex shrink-0 items-center justify-center rounded px-1 font-semibold tabular-nums ring-1', abilityColor(value), className)}>
+      {value}
     </span>
   )
 }

@@ -20,7 +20,7 @@ function scout(club: number, level: number, positions: number[], opts: { owner?:
     positions: Uint8Array.from(positions),
     values: Uint8Array.from(SAVE_VALUES, (k) => (k === 'finishing' || k === 'marking' ? level : 50)),
     club, owner: opts.owner ?? -1, contractEnd: null, wage: opts.wage ?? null, value: opts.value ?? null,
-    avgRating: null, ratedMatches: 0, stats: null,
+    avgRating: null, ratedMatches: 0, stats: null, ca: null, pa: null,
   }
 }
 

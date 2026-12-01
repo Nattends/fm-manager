@@ -19,7 +19,7 @@ function scout(index: number, name: string, finishing: number, opts: { positions
     index, name, birth: { day: 100, year: opts.birthYear ?? 2000 }, nationality: 'fr',
     positions: Uint8Array.from(opts.positions ?? ST),
     values: Uint8Array.from(SAVE_VALUES, (k) => (k === 'finishing' ? finishing : k === 'workRate' ? (opts.workRate ?? 50) : 50)),
-    club: opts.club ?? 0, owner: opts.owner ?? -1, contractEnd: null, wage: null, value: null, avgRating: null, ratedMatches: 0, stats: null,
+    club: opts.club ?? 0, owner: opts.owner ?? -1, contractEnd: null, wage: null, value: null, avgRating: null, ratedMatches: 0, stats: null, ca: null, pa: null,
   }
 }
 

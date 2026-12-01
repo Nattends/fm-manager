@@ -8,7 +8,7 @@ import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
 import { PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
-import { AvgRating, RatingBadge } from '@/components/ui'
+import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { saveYouth, scanSave } from '@/data/fmSave'
 import { saveFields, todayGameDate, youthTeamLabel, type GameDate, type YouthPlayer } from '@/domain/fmSave'
 import type { Position } from '@/domain/positions'
@@ -133,6 +133,8 @@ export function YouthPage() {
                   <th className="px-2.5 py-2 text-right">{t.squad.col.age}</th>
                   <th className="px-2.5 py-2">{t.squad.col.positions}</th>
                   <th className="px-2.5 py-2">{t.player.contractEnd}</th>
+                  <th className="px-2.5 py-2 text-right" title={t.player.ca}>{t.squad.col.ca}</th>
+                  <th className="px-2.5 py-2 text-right" title={t.player.pa}>{t.squad.col.pa}</th>
                   <th className="px-2.5 py-2 text-right">{t.rating.avgShort}</th>
                   <th className="px-2.5 py-2 text-right">{t.scouting.bestRating}</th>
                 </tr>
@@ -150,6 +152,8 @@ export function YouthPage() {
                       <span className="inline-flex gap-1">{played(p).map(([pos, v]) => <PositionChip key={pos} position={pos} familiarity={v} />)}</span>
                     </td>
                     <td className="px-2.5 py-1.5 tabular-nums text-slate-300">{p.contractEnd ?? '–'}</td>
+                    <td className="px-2.5 py-1.5 text-right"><Ability value={p.ca} kind="ca" className="text-xs" /></td>
+                    <td className="px-2.5 py-1.5 text-right"><Ability value={p.pa} kind="pa" className="text-xs" /></td>
                     <td className="px-2.5 py-1.5 text-right"><AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} className="text-xs" /></td>
                     <td className="px-2.5 py-1.5">
                       {best && (

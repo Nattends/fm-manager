@@ -146,7 +146,7 @@ export const en = {
     hideAll: 'Hide all',
     col: {
       name: 'Name', age: 'Age', nationality: 'Nat.', club: 'Club', positions: 'Positions', status: 'Status',
-      ca: 'Current', pa: 'Potential', bestRole: 'Best role', avgRating: 'Avg rating', contract: 'Contract', value: 'Value', wage: 'Wage',
+      ca: 'CA', pa: 'PA', bestRole: 'Best role', avgRating: 'Avg rating', contract: 'Contract', value: 'Value', wage: 'Wage',
     },
   },
   player: {
@@ -171,6 +171,9 @@ export const en = {
     ca: 'Current ability',
     pa: 'Potential ability',
     starsHint: 'Information only: not used in ratings',
+    caTitle: 'Current ability (CA, 1-200), read from the save. Information only: not used in ratings',
+    paTitle: 'Potential ability (PA, 1-200), read from the save. Information only: not used in ratings',
+    abilityNone: 'Unknown: refresh the data from the save (Settings › Refresh data)',
     contractEnd: 'Contract expires',
     wage: 'Wage (€/week)',
     value: 'Value (€)',

@@ -18,13 +18,18 @@ interface Fake {
   /** Stats de la saison (FMS5) : minutes, titularisations, entrées, buts, passes D, HdM, puis 9 u16 (xG et xA ×100) ;
    * FMS6 : puis 7 u16 (fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis) et 2 u8 (arrêts, encaissés). */
   stats?: number[]
+  /** CA et PA (FMS7), absents = inconnus (0). */
+  ability?: [number, number]
   /** Familiarités brutes, dans l'ordre GK, SW, DL, DC, DR, DM, ML, MC, MR, AML, AMC, AMR, ST, WBL, WBR. */
   positions: number[]
   finishing: number
 }
 
-/** Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS5` = sans les stats étendues, `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus. */
-function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' = 'FMS6'): Uint8Array {
+/**
+ * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS6` = sans CA ni PA, `FMS5` = sans les stats étendues,
+ * `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
+ */
+function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' = 'FMS7'): Uint8Array {
   const out: number[] = []
   const u16 = (v: number) => out.push(v & 255, (v >> 8) & 255)
   const u32 = (v: number) => out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255)
@@ -52,6 +57,7 @@ function encode(clubs: [string, number][], players: Fake[], magic: 'FMS2' | 'FMS
       u16(s[0]); out.push(...s.slice(1, 6)); s.slice(6, 15).forEach(u16)
       if (magic >= 'FMS6') { s.slice(15, 22).forEach(u16); out.push(s[22] ?? 0, s[23] ?? 0) }
     }
+    if (magic >= 'FMS7') out.push(...(p.ability ?? [0, 0]))
     const b = new TextEncoder().encode(p.name)
     out.push(b.length, ...b)
   }
@@ -63,8 +69,9 @@ const DC = [1, 1, 1, 20, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
 const CLUBS: [string, number][] = [['Real Sociedad', 170], ['Feyenoord', 158]]
 const FAKES: Fake[] = [
   { name: 'Mikel Oyarzábal', birthYear: 1997, nation: 170, club: 0, positions: ST, finishing: 85, wage: 37043, value: 64_427_392, ratings: [610, 9],
-    stats: [720, 8, 1, 5, 2, 1, 210, 180, 6, 4, 9, 25, 12, 431, 160, 7, 11, 20, 9, 3, 15, 4, 0, 0] },
-  { name: 'Orri Óskarsson', birthYear: 2004, nation: 148, club: 0, positions: ST, finishing: 70, wage: 42951, value: 71_604_775, ratings: [476, 7] },
+    stats: [720, 8, 1, 5, 2, 1, 210, 180, 6, 4, 9, 25, 12, 431, 160, 7, 11, 20, 9, 3, 15, 4, 0, 0], ability: [158, 160] },
+  { name: 'Orri Óskarsson', birthYear: 2004, nation: 148, club: 0, positions: ST, finishing: 70, wage: 42951, value: 71_604_775, ratings: [476, 7],
+    ability: [140, 172] },
   { name: 'Igor Zubeldia', birthYear: 1997, nation: 170, club: 0, positions: DC, finishing: 20, value: 29_765_456 },
   { name: 'Javi López', birthYear: 2002, nation: 170, club: 1, owner: 0, positions: DC, finishing: 25, wage: 26_640, value: 7_300_000 },
   { name: 'Agent Libre', birthYear: 1990, nation: 143, club: 0xffffffff, positions: ST, finishing: 60, value: 0 },
@@ -186,6 +193,24 @@ describe('base de scouting', () => {
     // base de la v0.24 (FMS5) : sans les stats étendues
     const old = decodeScouting(encode(CLUBS, FAKES, 'FMS5'))!
     expect(old.players[0].stats).toMatchObject({ xa: 1.6, extended: false, fouls: 0 })
+    expect(old.players[1].name).toBe('Orri Óskarsson')
+  })
+
+  it('lit le CA et le PA, trie et filtre dessus', () => {
+    expect(db.players[0]).toMatchObject({ ca: 158, pa: 160 })
+    expect(db.players[2]).toMatchObject({ ca: null, pa: null })
+    expect(scoutAsPlayer(db.players[1], db, db.gameDate!)).toMatchObject({ ca: 140, pa: 172 })
+    const names = (f: Partial<ScoutFilters>) => searchScouts(db, { ...base, ...f }, db.gameDate!).rows.map((r) => r.player.name)
+    // inconnus en dernier, dans les deux sens
+    expect(names({ sort: 'pa' }).slice(0, 2)).toEqual(['Orri Óskarsson', 'Mikel Oyarzábal'])
+    expect(names({ sort: 'ca' }).slice(0, 2)).toEqual(['Mikel Oyarzábal', 'Orri Óskarsson'])
+    expect(names({ sort: 'ca', desc: false }).slice(0, 2)).toEqual(['Orri Óskarsson', 'Mikel Oyarzábal'])
+    // bornes incluses ; un CA / PA inconnu ne passe pas une borne
+    expect(names({ minPa: 165 })).toEqual(['Orri Óskarsson'])
+    expect(names({ minCa: 140, maxCa: 150 })).toEqual(['Orri Óskarsson'])
+    // base de la v0.25 (FMS6) : sans CA ni PA
+    const old = decodeScouting(encode(CLUBS, FAKES, 'FMS6'))!
+    expect(old.players[0]).toMatchObject({ ca: null, pa: null, name: 'Mikel Oyarzábal' })
     expect(old.players[1].name).toBe('Orri Óskarsson')
   })
 

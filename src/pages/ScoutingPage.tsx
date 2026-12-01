@@ -19,7 +19,7 @@ import { ScoutStats } from '@/components/ScoutStats'
 import { formatStat, isSeasonStat, SEASON_STATS, seasonStat, type SeasonStat } from '@/domain/seasonStats'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { RoleSelect } from '@/components/RoleSelect'
-import { AvgRating, RatingBadge } from '@/components/ui'
+import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { loadScouting, refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
 import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
@@ -40,9 +40,9 @@ import { CompareDialog } from './CompareDialog'
 const LIMIT = 200
 
 /** Colonnes du tableau ; chacune (sauf les postes) sert aussi de critère de tri. */
-type BaseColumn = 'name' | 'age' | 'club' | 'positions' | 'foot' | 'contract' | 'wage' | 'value' | 'avgRating' | 'rating'
+type BaseColumn = 'name' | 'age' | 'club' | 'positions' | 'foot' | 'contract' | 'wage' | 'value' | 'ca' | 'pa' | 'avgRating' | 'rating'
 type ScoutColumn = BaseColumn | SeasonStat
-const BASE_COLUMNS: BaseColumn[] = ['name', 'age', 'club', 'positions', 'foot', 'contract', 'wage', 'value', 'avgRating', 'rating']
+const BASE_COLUMNS: BaseColumn[] = ['name', 'age', 'club', 'positions', 'foot', 'contract', 'wage', 'value', 'ca', 'pa', 'avgRating', 'rating']
 const SCOUT_COLUMNS: ScoutColumn[] = [...BASE_COLUMNS, ...SEASON_STATS]
 /** Stats affichées par défaut ; les autres s'ajoutent depuis le menu « Columns ». */
 const DEFAULT_STATS: SeasonStat[] = ['minutes', 'goals', 'assists']
@@ -117,6 +117,10 @@ export function ScoutingPage() {
   const [desc, setDesc] = useState<boolean | null>(null)
   const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, SCOUT_COLUMNS, HIDDEN_COLUMNS))
   const [minMinutes, setMinMinutes] = useState('')
+  const [minCa, setMinCa] = useState('')
+  const [maxCa, setMaxCa] = useState('')
+  const [minPa, setMinPa] = useState('')
+  const [maxPa, setMaxPa] = useState('')
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const shortlist = useShortlist(activeClub.id)
   const [onlyShortlist, setOnlyShortlist] = useState(false)
@@ -177,9 +181,11 @@ export function ScoutingPage() {
       search, positions, role, roles: bestRoles, minAge: num(minAge), maxAge: num(maxAge),
       minWage: num(minWage, 1e3), maxWage: num(maxWage, 1e3), minValue: num(minValue, 1e6), maxValue: num(maxValue, 1e6),
       nationality: nationality || null, club, clubNation: clubNation || null, hideLoaned, minMinutes: num(minMinutes),
+      minCa: num(minCa), maxCa: num(maxCa), minPa: num(minPa), maxPa: num(maxPa),
       only: onlyShortlist ? shortlist.keys : null, sort, desc, limit: LIMIT,
     }
-  }, [search, positions, role, bestRoles, minAge, maxAge, minWage, maxWage, minValue, maxValue, nationality, club, clubNation, hideLoaned, minMinutes, onlyShortlist, shortlist.keys, sort, desc]))
+  }, [search, positions, role, bestRoles, minAge, maxAge, minWage, maxWage, minValue, maxValue, nationality, club, clubNation, hideLoaned, minMinutes,
+    minCa, maxCa, minPa, maxPa, onlyShortlist, shortlist.keys, sort, desc]))
   /** Clic sur une colonne : la trie ; un second clic inverse le sens. */
   const sortBy = (key: ScoutSort) => {
     if (key === sort) setDesc(!(desc ?? defaultDescending(key)))
@@ -256,6 +262,8 @@ export function ScoutingPage() {
       cell: ({ player: p }) => (p.wage !== null ? t.scouting.perWeek(p.wage.toLocaleString(lang)) : '–'),
     },
     value: { label: t.scouting.value, title: t.scouting.valueTitle, right: true, cellClass: 'tabular-nums text-slate-300', cell: ({ player: p }) => valueText(p.value) },
+    ca: { label: t.squad.col.ca, title: t.player.ca, right: true, cell: ({ player: p }) => <Ability value={p.ca} kind="ca" className="text-xs" /> },
+    pa: { label: t.squad.col.pa, title: t.player.pa, right: true, cell: ({ player: p }) => <Ability value={p.pa} kind="pa" className="text-xs" /> },
     avgRating: {
       label: t.rating.avgShort, title: t.rating.avg, right: true,
       cell: ({ player: p }) => <AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-xs" />,
@@ -312,6 +320,8 @@ export function ScoutingPage() {
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.maxAge} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} />
         <RangeInputs label={t.scouting.wageRange} title={t.scouting.wageRangeTitle} min={minWage} max={maxWage} onMin={setMinWage} onMax={setMaxWage} />
         <RangeInputs label={t.scouting.valueRange} title={t.scouting.valueRangeTitle} min={minValue} max={maxValue} onMin={setMinValue} onMax={setMaxValue} />
+        <RangeInputs label={t.squad.col.ca} title={t.player.caTitle} min={minCa} max={maxCa} onMin={setMinCa} onMax={setMaxCa} />
+        <RangeInputs label={t.squad.col.pa} title={t.player.paTitle} min={minPa} max={maxPa} onMin={setMinPa} onMax={setMaxPa} />
         <NationalityPicker value={nationality} onChange={setNationality} className="h-8 w-48" />
         <Input className="h-8 w-40" placeholder={t.scouting.club} value={club} onChange={(e) => setClub(e.target.value)} />
         <NationalityPicker value={clubNation} onChange={setClubNation} placeholder={t.scouting.clubNation} className="h-8 w-48" />

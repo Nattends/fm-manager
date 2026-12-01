@@ -24,6 +24,15 @@ export function matchRatingColor(v: number): string {
   return 'bg-rose-500/15 text-rose-300 ring-rose-500/40'
 }
 
+/** Couleur d'une capacité FM (CA / PA, 1-200) : classe mondiale (170+), très bon (150+), bon (130+), correct (110+), faible. */
+export function abilityColor(v: number): string {
+  if (v >= 170) return 'bg-cyan-400/15 text-cyan-200 ring-cyan-400/40'
+  if (v >= 150) return 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/40'
+  if (v >= 130) return 'bg-lime-500/15 text-lime-300 ring-lime-500/40'
+  if (v >= 110) return 'bg-amber-500/15 text-amber-300 ring-amber-500/40'
+  return 'bg-rose-500/15 text-rose-300 ring-rose-500/40'
+}
+
 /** Seule la couleur du texte d'une note (pour les chiffres sans fond). */
 export function scoreText(score: number): string {
   return scoreColor(score).split(' ').find((c) => c.startsWith('text-')) ?? ''

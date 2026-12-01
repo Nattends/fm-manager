@@ -639,7 +639,7 @@ export function squadClubIndex(db: ScoutDb, squad: Player[]): number {
 
 export type MoneyballSort =
   | 'score' | 'gain' | 'surplus' | 'perf' | 'contract' | 'slotRating' | 'fee' | 'wage' | 'age' | 'name'
-  | 'rating' | 'value' | 'contractEnd' | 'avgRating' | 'minutes' | 'goals' | 'assists' | 'xg' | 'xa' | 'clubLevel'
+  | 'rating' | 'value' | 'contractEnd' | 'avgRating' | 'ca' | 'pa' | 'minutes' | 'goals' | 'assists' | 'xg' | 'xa' | 'clubLevel'
 
 /** Filtres qui décident quels joueurs sont évalués (le tri et les poids sont appliqués ensuite, sans tout recalculer). */
 export interface MoneyballFilters {
@@ -804,6 +804,8 @@ const SORT_KEY: Record<MoneyballSort, (r: MoneyballRow) => number | string | nul
   value: (r) => knownValue(r.player),
   contractEnd: (r) => (r.player.contractEnd ? r.player.contractEnd.year * 1000 + r.player.contractEnd.day : null),
   avgRating: (r) => r.player.avgRating,
+  ca: (r) => r.player.ca,
+  pa: (r) => r.player.pa,
   minutes: (r) => r.player.stats?.minutes ?? null,
   goals: (r) => r.player.stats?.goals ?? null,
   assists: (r) => r.player.stats?.assists ?? null,

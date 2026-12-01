@@ -43,6 +43,9 @@ export interface ScoutPlayer {
   ratedMatches: number
   /** Stats détaillées de la saison (toutes compétitions), null sans minute jouée ou base lue avant la v0.20. */
   stats: SeasonStats | null
+  /** Capacité actuelle / potentielle (1-200), null si inconnue (base lue avant la v0.26). */
+  ca: number | null
+  pa: number | null
 }
 
 /** Stats de la saison en cours, toutes compétitions officielles. */
@@ -91,9 +94,10 @@ export interface ScoutDb {
  * FMS3 ajoute la valeur de transfert après le salaire, FMS4 la note moyenne de la saison (somme des notes×10 u16, matchs u8)
  * après la valeur, FMS5 les stats de la saison après la note (minutes u16, 5 × u8, 9 × u16 : voir SeasonStats),
  * FMS6 les stats étendues après xA (7 × u16 : fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis ;
- * 2 × u8 : arrêts, buts encaissés) ; FMS2 (bases plus anciennes) n'a rien de tout ça.
+ * 2 × u8 : arrêts, buts encaissés), FMS7 le CA et le PA (2 × u8, 0 = inconnu) avant le nom ;
+ * FMS2 (bases plus anciennes) n'a rien de tout ça.
  */
-const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6']
+const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7']
 const NONE = 0xffffffff
 
 /** Décode la base enregistrée ; null si elle est vide ou d'un autre format. */
@@ -104,6 +108,7 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
   const withRating = magic >= 'FMS4'
   const withStats = magic >= 'FMS5'
   const extended = magic >= 'FMS6'
+  const withAbility = magic >= 'FMS7'
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const utf8 = new TextDecoder()
   let p = 4
@@ -153,13 +158,15 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
         }
       }
     }
+    const ca = withAbility ? bytes[p++] : 0
+    const pa = withAbility ? bytes[p++] : 0
     const name = text(bytes[p++])
     players.push({
       index: i, name, birth, nationality, positions, values,
       club: club === NONE ? -1 : club, owner: owner === NONE ? -1 : owner, contractEnd, wage,
       value: valueEuros(rawValue === NONE ? null : rawValue),
       avgRating: ratedMatches ? roundRating(ratingSum / ratedMatches / 10) : null,
-      ratedMatches, stats,
+      ratedMatches, stats, ca: ca || null, pa: pa || null,
     })
   }
   return { refreshedAt, savePath, gameDate, clubs, players }
@@ -193,7 +200,8 @@ export function rateScout(p: ScoutPlayer, role: RoleDefinition, position?: Posit
 export function scoutAsPlayer(p: ScoutPlayer, db: ScoutDb, today: GameDate): Player {
   const f = saveFields({
     name: p.name, firstName: '', lastName: '', birth: p.birth, nation: -1, positions: p.positions, values: p.values,
-    contractEnd: p.contractEnd, wage: 0, value: null, avgRating: p.avgRating, ratedMatches: p.ratedMatches, onLoan: false, hostClub: '',
+    contractEnd: p.contractEnd, wage: 0, value: null, avgRating: p.avgRating, ratedMatches: p.ratedMatches, ca: p.ca, pa: p.pa,
+    onLoan: false, hostClub: '',
   }, today)
   return {
     ...f,
@@ -230,7 +238,7 @@ export function scoutToday(db: ScoutDb): GameDate {
   return db.gameDate ?? todayGameDate()
 }
 
-export type ScoutSort = 'rating' | 'avgRating' | 'age' | 'name' | 'club' | 'foot' | 'contract' | 'wage' | 'value' | SeasonStat
+export type ScoutSort = 'rating' | 'avgRating' | 'ca' | 'pa' | 'age' | 'name' | 'club' | 'foot' | 'contract' | 'wage' | 'value' | SeasonStat
 
 /** Sens d'un premier clic sur une colonne : meilleures valeurs d'abord ; alphabétique, plus jeunes et contrats les plus courts d'abord. */
 export function defaultDescending(sort: ScoutSort): boolean {
@@ -263,6 +271,11 @@ export interface ScoutFilters {
   hideLoaned: boolean
   /** Minutes jouées cette saison au minimum ; absent ou null = pas de minimum. */
   minMinutes?: number | null
+  /** Capacité actuelle / potentielle (1-200, bornes incluses) ; absent ou null = pas de borne. Inconnue = ne passe pas une borne. */
+  minCa?: number | null
+  maxCa?: number | null
+  minPa?: number | null
+  maxPa?: number | null
   /** Clés (`scoutKey`) des seuls joueurs gardés, par exemple la shortlist ; absent ou null = tous. */
   only?: ReadonlySet<string> | null
   sort: ScoutSort
@@ -411,6 +424,7 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     if (f.minAge !== null && age < f.minAge) continue
     if (f.maxAge !== null && age > f.maxAge) continue
     if (!inRange(p.wage, f.minWage, f.maxWage) || !inRange(p.value, f.minValue, f.maxValue)) continue
+    if (!inRange(p.ca, f.minCa ?? null, f.maxCa ?? null) || !inRange(p.pa, f.minPa ?? null, f.maxPa ?? null)) continue
     if (q && !names?.[p.index].includes(q)) continue
     if (chosen) found.push({ player: p, age, score: fastScore(p, chosen), role: chosen.role })
     else if (cache) {
@@ -427,6 +441,8 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
   const sortKey: Record<Exclude<ScoutSort, SeasonStat>, (r: Found) => number | string | null> = {
     rating: (r) => r.score,
     avgRating: (r) => r.player.avgRating,
+    ca: (r) => r.player.ca,
+    pa: (r) => r.player.pa,
     age: (r) => r.age,
     name: (r) => r.player.name,
     club: (r) => (r.player.club >= 0 ? clubName(db, r.player.club) : null),

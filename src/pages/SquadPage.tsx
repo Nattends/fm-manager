@@ -19,7 +19,7 @@ import { ColumnDnd, ReorderableTh } from '@/components/ReorderableColumns'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
-import { AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { ATTRIBUTE_GROUP_IDS, attributesOf, type AttributeGroup, type AttributeKey } from '@/domain/attributes'
 import { moveColumn } from '@/domain/columnLayout'
@@ -57,7 +57,7 @@ const ALL = 'all'
 const STATUSES: PlayerStatus[] = ['key', 'rotation', 'prospect', 'for_sale', 'unavailable']
 const BASE_COLUMNS = ['age', 'nationality', 'club', 'positions', 'status', 'ca', 'pa', 'bestRole', 'avgRating', 'contract', 'value', 'wage'] as const
 /** Colonnes alignées à droite (nombres). */
-const NUMERIC = new Set<string>(['age', 'avgRating', 'value', 'wage', ...ATTRIBUTE_GROUP_IDS.flatMap((g) => attributesOf(g))])
+const NUMERIC = new Set<string>(['age', 'ca', 'pa', 'avgRating', 'value', 'wage', ...ATTRIBUTE_GROUP_IDS.flatMap((g) => attributesOf(g))])
 
 const col = createColumnHelper<Row>()
 
@@ -166,8 +166,21 @@ export function SquadPage({ view }: { view: SquadView }) {
       id: 'status', header: t.squad.col.status,
       cell: (c) => <StatusBadge status={c.getValue()} />,
     }),
-    col.accessor((r) => r.player.caStars, { id: 'ca', header: t.squad.col.ca, cell: (c) => <Stars value={c.getValue()} className="text-xs" /> }),
-    col.accessor((r) => r.player.paStars, { id: 'pa', header: t.squad.col.pa, cell: (c) => <Stars value={c.getValue()} className="text-xs" /> }),
+    // CA / PA lus dans la sauvegarde ; à défaut les étoiles (saisie manuelle, import par captures)
+    col.accessor((r) => r.player.ca ?? r.player.caStars * 40 - 1000, {
+      id: 'ca', header: t.squad.col.ca, sortDescFirst: true,
+      cell: (c) => {
+        const p = c.row.original.player
+        return p.ca != null ? <Ability value={p.ca} kind="ca" className="text-xs" /> : <Stars value={p.caStars} className="text-xs" />
+      },
+    }),
+    col.accessor((r) => r.player.pa ?? r.player.paStars * 40 - 1000, {
+      id: 'pa', header: t.squad.col.pa, sortDescFirst: true,
+      cell: (c) => {
+        const p = c.row.original.player
+        return p.pa != null ? <Ability value={p.pa} kind="pa" className="text-xs" /> : <Stars value={p.paStars} className="text-xs" />
+      },
+    }),
     col.accessor((r) => r.best?.rating.score ?? 0, {
       id: 'bestRole', header: t.squad.col.bestRole, sortDescFirst: true,
       cell: (c) => {

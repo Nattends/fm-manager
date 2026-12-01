@@ -6,7 +6,7 @@ import { SectionTitle } from '@/components/layout'
 import { LoanBadge } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
-import { AvgRating, RatingBadge } from '@/components/ui'
+import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { ATTRIBUTE_GROUP_IDS, attributesOf, FIRST_SET_PIECE } from '@/domain/attributes'
 import { rolesForPlayer } from '@/domain/rating'
@@ -46,6 +46,7 @@ export function PlayerDetail({ player: p, roles, owner, actions, extra, onCompar
           {p.contractEnd && ` · ${t.player.contractEnd} ${p.contractEnd}`}
         </p>
         <p className="text-sm text-muted-foreground">
+          {t.squad.col.ca} <Ability value={p.ca} kind="ca" />{' · '}{t.squad.col.pa} <Ability value={p.pa} kind="pa" />{' · '}
           {t.scouting.value} <span className="font-medium text-slate-200" title={t.scouting.valueTitle}>{valueText(p.value)}</span>
           {' · '}{t.rating.avg} <AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} />
           {(p.ratedMatches ?? 0) > 0 && <span className="text-xs"> ({t.rating.matches(p.ratedMatches ?? 0)})</span>}
