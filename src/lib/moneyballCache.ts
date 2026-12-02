@@ -1,5 +1,7 @@
-import type { MoneyballModel, MoneyballRow } from '@/domain/moneyball'
-import type { ScoutDb } from '@/domain/scouting'
+import { clubLevels, type MoneyballModel, type MoneyballRow } from '@/domain/moneyball'
+import { ratingParamsVersion } from '@/domain/rating'
+import { bestScores, type ScoutDb } from '@/domain/scouting'
+import type { RoleDefinition } from '@/domain/types'
 
 /**
  * Cache mémoire des calculs Moneyball (modèle de marché et évaluations par tactique/filtres).
@@ -43,6 +45,23 @@ export function clearMoneyballCache(): void {
   cachedClubScores = null
   cachedEvals.clear()
   cachedYouth.clear()
+}
+
+/**
+ * Meilleure note de chaque joueur (`bestRoles` : rôles avec ballon et rôles perso, comme le Scouting), niveau de chaque
+ * club (réglages par défaut de `clubLevels`) et clubs du plus fort au plus faible ; calculé une fois par base et par rôles.
+ */
+export function clubScores(db: ScoutDb, bestRoles: RoleDefinition[]): ClubScoresCache {
+  const key = `${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}`
+  const hit = getCachedClubScores(db, key)
+  if (hit) return hit
+  const scores = bestScores(db, bestRoles).scores
+  const levels = clubLevels(db, scores)
+  const lv = (i: number) => (Number.isNaN(levels[i]) ? -1 : levels[i])
+  const order = db.clubs.map((_, i) => i).sort((a, b) => lv(b) - lv(a))
+  const value = { scores, levels, order }
+  setCachedClubScores(db, key, value)
+  return value
 }
 
 export function getCachedClubScores(db: ScoutDb, key: string): ClubScoresCache | null {

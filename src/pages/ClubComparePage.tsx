@@ -13,10 +13,9 @@ import { scoreColor } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubReport, searchClubs, type ClubReport } from '@/domain/clubCompare'
 import type { LineupSlot, RatedPlayer } from '@/domain/lineup'
-import { clubLevels, squadClubIndex } from '@/domain/moneyball'
-import { ratingParamsVersion } from '@/domain/rating'
-import { bestScores, scoutToday, type ScoutDb } from '@/domain/scouting'
-import { getCachedClubScores, setCachedClubScores } from '@/lib/moneyballCache'
+import { squadClubIndex } from '@/domain/moneyball'
+import { scoutToday, type ScoutDb } from '@/domain/scouting'
+import { clubScores } from '@/lib/moneyballCache'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -47,19 +46,9 @@ export function ClubComparePage() {
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
-  const { scores, levels, order } = useMemo(() => {
-    if (!db) return { scores: null, levels: null, order: [] as number[] }
-    const key = `${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}`
-    const hit = getCachedClubScores(db, key)
-    if (hit) return hit
-    const computedScores = bestScores(db, bestRoles).scores
-    const computedLevels = clubLevels(db, computedScores)
-    const lv = (i: number) => (Number.isNaN(computedLevels[i]) ? -1 : computedLevels[i])
-    const computedOrder = db.clubs.map((_, i) => i).sort((a, b) => lv(b) - lv(a))
-    const value = { scores: computedScores, levels: computedLevels, order: computedOrder }
-    setCachedClubScores(db, key, value)
-    return value
-  }, [db, bestRoles])
+  const { scores, levels, order } = useMemo(
+    () => (db ? clubScores(db, bestRoles) : { scores: null, levels: null, order: [] as number[] }),
+    [db, bestRoles])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const a = clubA ?? (ownClub >= 0 ? ownClub : null)
 

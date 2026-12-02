@@ -11,6 +11,7 @@ import { offerUpdate } from '@/components/updateToast'
 import { NAV, pageKey, parsePage, SECTIONS, type PageRef, type Section, type SubPage } from './domain/navigation'
 import { useI18n } from './i18n'
 import { ClubComparePage } from './pages/ClubComparePage'
+import { LeaguesPage } from './pages/LeaguesPage'
 import { MoneyballPage } from './pages/MoneyballPage'
 import { RolesPage } from './pages/RolesPage'
 import { ScoutingPage } from './pages/ScoutingPage'
@@ -30,6 +31,7 @@ const PAGES: Record<SubPage, () => ReactNode> = {
   scouting: () => <ScoutingPage />,
   moneyball: () => <MoneyballPage />,
   clubs: () => <ClubComparePage />,
+  leagues: () => <LeaguesPage />,
   general: () => <SettingsPage section="general" />,
   data: () => <SettingsPage section="data" />,
   rating: () => <SettingsPage section="rating" />,

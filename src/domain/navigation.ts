@@ -3,7 +3,7 @@
 export const NAV = {
   squad: ['first', 'loaned', 'youth'],
   tactic: ['lineup', 'roles'],
-  recruit: ['scouting', 'moneyball', 'clubs'],
+  recruit: ['scouting', 'moneyball', 'clubs', 'leagues'],
   settings: ['general', 'data', 'rating'],
 } as const
 
