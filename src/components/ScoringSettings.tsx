@@ -177,7 +177,10 @@ export function RatingParamsPanel() {
   )
 }
 
-/** Réglages du Moneyball : poids, gain, marché, rendement, contrat, niveau des clubs et mode réaliste. */
+/** Critères du score Moneyball, dans l'ordre d'affichage. */
+const CRITERIA = ['gain', 'surplus', 'perf', 'contract', 'tier'] as const
+
+/** Réglages du Moneyball : poids, gain, marché, rendement, championnat, contrat, niveau des clubs et mode réaliste. */
 export function MoneyballParamsPanel() {
   const { t } = useI18n()
   const p = useMoneyballSettings()
@@ -187,7 +190,7 @@ export function MoneyballParamsPanel() {
   /** Champ d'un réglage numérique de premier niveau. */
   const num = (key: 'minGain' | 'depthShare' | 'outputMinMinutes' | 'outputPriorMinutes' | 'outputPointsPerSd' | 'outputCap'
     | 'marketMinGroup' | 'clubTop' | 'clubMinPlayers' | 'reachClubMargin' | 'reachLevelMargin' | 'reachFeeTop' | 'reachWageFactor'
-    | 'leagueFactorPerPoint' | 'leagueFactorMin' | 'leagueFactorMax',
+    | 'leagueFactorPerPoint' | 'leagueFactorMin' | 'leagueFactorMax' | 'tierPerPoint' | 'tierCap',
   label: string, help?: string) => (
     <ParamRow label={label} help={help} def={fmt(d[key])}>
       <NumberField value={p[key]} def={d[key]} onChange={(v) => v !== undefined && set({ [key]: v })} />
@@ -217,9 +220,9 @@ export function MoneyballParamsPanel() {
       <p className="mb-3 text-[13px] leading-relaxed text-slate-400">{s.method}</p>
 
       <Section title={s.weights} method={s.weightsHelp}>
-        <div className="flex flex-wrap gap-4 pt-1">{(['gain', 'surplus', 'perf', 'contract'] as const).map(weight)}</div>
+        <div className="flex flex-wrap gap-4 pt-1">{CRITERIA.map(weight)}</div>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {(['gain', 'surplus', 'perf', 'contract'] as const).map((k) => `${t.moneyball.col[k]} ${t.scoring.defaultValue(fmt(d.weights[k]))}`).join(' · ')}
+          {CRITERIA.map((k) => `${t.moneyball.col[k]} ${t.scoring.defaultValue(fmt(d.weights[k]))}`).join(' · ')}
         </p>
       </Section>
 
@@ -273,6 +276,11 @@ export function MoneyballParamsPanel() {
         {num('leagueFactorPerPoint', s.leagueFactorPerPoint, s.leagueFactorPerPointHelp)}
         {num('leagueFactorMin', s.leagueFactorMin, s.leagueFactorMinHelp)}
         {num('leagueFactorMax', s.leagueFactorMax, s.leagueFactorMaxHelp)}
+      </Section>
+
+      <Section title={s.tier} method={s.tierMethod}>
+        {num('tierPerPoint', s.tierPerPoint, s.tierPerPointHelp)}
+        {num('tierCap', s.tierCap, s.tierCapHelp)}
       </Section>
 
       <Section title={s.contract} method={s.contractMethod}>

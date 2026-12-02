@@ -44,12 +44,12 @@ import { CompareDialog } from './CompareDialog'
 /** Lignes affichées au plus : au-delà, il faut affiner les filtres. */
 const LIMIT = 200
 const ALL_SLOTS = 'all'
-const CRITERIA = ['gain', 'surplus', 'perf', 'contract'] as const
+const CRITERIA = ['gain', 'surplus', 'perf', 'contract', 'tier'] as const
 // v2 : colonnes supplémentaires (masquées par défaut)
 const COLUMNS_KEY = 'moneyball.columns.v2'
 const WIDTHS_KEY = 'moneyball.columnWidths'
 const MONEYBALL_COLUMNS = [
-  'name', 'age', 'position', 'club', 'clubLevel', 'league', 'leagueLevel', 'slot', 'slotRating', 'rating', 'ca', 'pa', 'gain', 'surplus', 'perf', 'contract',
+  'name', 'age', 'position', 'club', 'clubLevel', 'league', 'leagueLevel', 'slot', 'slotRating', 'rating', 'ca', 'pa', 'gain', 'surplus', 'perf', 'contract', 'tier',
   'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'fee', 'contractEnd', 'wage', 'score',
 ] as const
 type MoneyballColumn = (typeof MONEYBALL_COLUMNS)[number]
@@ -65,6 +65,7 @@ function criterionHelp(t: Messages, c: (typeof CRITERIA)[number], p: MoneyballPa
   if (c === 'gain') return h.gain(pct(p.depthShare))
   if (c === 'perf') return h.perf(String(p.outputPointsPerSd), String(p.outputCap), String(p.outputMinMinutes))
   if (c === 'contract') return h.contract(pct(p.fee.expired), p.fee.shortDays, pct(p.fee.short), p.fee.yearDays, pct(p.fee.year))
+  if (c === 'tier') return h.tier(String(p.tierPerPoint), String(p.tierCap))
   return h.surplus
 }
 
@@ -398,6 +399,7 @@ export function MoneyballPage() {
       ),
     },
     { id: 'contract', label: t.moneyball.col.contract, title: criterionHelp(t, 'contract', params), sort: 'contract', right: true, cell: (r) => <Signed value={r.contract} /> },
+    { id: 'tier', label: t.moneyball.col.tier, title: criterionHelp(t, 'tier', params), sort: 'tier', right: true, cell: (r) => <Signed value={r.tier} /> },
     {
       id: 'avgRating', label: t.squad.col.avgRating, sort: 'avgRating', right: true,
       cell: ({ player: p }) => <AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-[11px]" />,

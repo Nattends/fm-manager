@@ -8,7 +8,7 @@ import { EmptyState, PageHeader } from '@/components/layout'
 import { scoreColor } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubLeague, LEAGUE_MIN_CLUBS, leagueDescending, leagueTable, sortLeagues, type LeagueRow, type LeagueSort } from '@/domain/leagues'
-import { clubLevels, leagueFactor, squadClubIndex } from '@/domain/moneyball'
+import { clubLevels, leagueFactor, leagueTier, squadClubIndex } from '@/domain/moneyball'
 import { nationName } from '@/domain/nationalities'
 import type { ScoutDb } from '@/domain/scouting'
 import { matchesSearch } from '@/domain/search'
@@ -94,7 +94,8 @@ export function LeaguesPage() {
           {own && !Number.isNaN(ownLevel) ? t.leagues.yours(`${own.label} (${nation(own.nation)})`, level(ownLevel)) : t.leagues.noOwn}
         </p>
         <p className="text-muted-foreground">
-          {t.leagues.formula(String(params.leagueFactorPerPoint), String(params.leagueFactorMin), String(params.leagueFactorMax))}
+          {t.leagues.formula(String(params.leagueFactorPerPoint), String(params.leagueFactorMin), String(params.leagueFactorMax),
+            String(params.tierPerPoint), String(params.tierCap))}
         </p>
       </div>
 
@@ -110,6 +111,7 @@ export function LeaguesPage() {
               {th(t.leagues.col.level, 'level', { right: true, title: t.leagues.help.level })}
               {th(t.leagues.col.gap, 'level', { right: true, title: t.leagues.help.gap })}
               {th(t.leagues.col.factor, 'level', { right: true, title: t.leagues.help.factor })}
+              {th(t.leagues.col.bonus, 'level', { right: true, title: t.leagues.help.bonus })}
               {th(t.leagues.col.best, null, { className: 'max-lg:hidden' })}
             </tr>
           </thead>
@@ -118,7 +120,7 @@ export function LeaguesPage() {
               <Row key={r.league} row={r} rank={i + 1} mine={r.league === own?.league} ownLevel={ownLevel}
                 nation={nation(r.nation)} best={r.bestClub >= 0 ? db.clubs[r.bestClub]?.name ?? '' : ''}
                 bestLevel={r.bestClub >= 0 && levels ? levels[r.bestClub] : NaN}
-                factor={leagueFactor(r.level, ownLevel, params)} fmt={fmt} level={level} />
+                factor={leagueFactor(r.level, ownLevel, params)} bonus={leagueTier(r.level, ownLevel, params)} fmt={fmt} level={level} />
             ))}
           </tbody>
         </table>
@@ -127,7 +129,7 @@ export function LeaguesPage() {
   )
 }
 
-function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, fmt, level }: {
+function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus, fmt, level }: {
   row: LeagueRow
   rank: number
   mine: boolean
@@ -136,6 +138,8 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, fmt, 
   best: string
   bestLevel: number
   factor: number
+  /** Critère championnat du Moneyball (`leagueTier`), null si inconnu. */
+  bonus: number | null
   fmt: (v: number, digits?: number) => string
   level: (v: number) => string
 }) {
@@ -170,6 +174,10 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, fmt, 
       <td className={cn('px-2.5 py-1.5 text-right font-semibold tabular-nums',
         unknown ? 'font-normal text-slate-600' : factor > 1.005 ? 'text-emerald-300' : factor < 0.995 ? 'text-rose-300' : 'text-slate-300')}>
         ×{fmt(factor, 2)}
+      </td>
+      <td className={cn('px-2.5 py-1.5 text-right font-semibold tabular-nums',
+        bonus === null ? 'font-normal text-slate-600' : bonus > 0.05 ? 'text-emerald-300' : bonus < -0.05 ? 'text-rose-300' : 'text-slate-300')}>
+        {bonus === null ? '–' : `${bonus > 0.05 ? '+' : bonus < -0.05 ? '−' : ''}${fmt(Math.abs(bonus))}`}
       </td>
       <td className="px-2.5 py-1.5 max-lg:hidden">
         {best && (

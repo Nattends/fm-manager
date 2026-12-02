@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AGE_BANDS, buildOutput, contractDays, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, outputPoints,
+  AGE_BANDS, buildOutput, contractDays, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, leagueTier, outputPoints,
   primaryPosition, reachOf, normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress, slotGain, squadClubIndex, statValue, withinReach,
   type MoneyballModel, type TeamSlot,
 } from './moneyball'
@@ -8,7 +8,7 @@ import type { ScoutDb, ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition } from './types'
 
 const TODAY = { day: 182, year: 2026 }
-const ONES = { ...DEFAULT_MONEYBALL_PARAMS, weights: { gain: 1, surplus: 1, perf: 1, contract: 1 } }
+const ONES = { ...DEFAULT_MONEYBALL_PARAMS, weights: { gain: 1, surplus: 1, perf: 1, contract: 1, tier: 1 } }
 
 /** Joueur de la base : postes dans l'ordre GK, SW, DL, DC, DR, DM, ML, MC, MR, AML, AMC, AMR, ST, WBL, WBR ; valeurs à 50 (10/20). */
 function scout(over: Partial<ScoutPlayer> & { pos?: number }): ScoutPlayer {
@@ -224,7 +224,27 @@ describe('évaluation', () => {
     const weaker = evaluate(p, 26, withOutput, [slot], scorers, TODAY, params, 78)
     expect(weaker.perfFactor).toBeCloseTo(0.6)
     expect(weaker.perf).toBe(3)
-    expect(weaker.score).toBeCloseTo(same.score - 2)
+    // rendement −2, championnat 10 points plus faible : −2,5
+    expect(same.tier).toBe(0)
+    expect(weaker.tier).toBe(-2.5)
+    expect(weaker.score).toBeCloseTo(same.score - 2 - 2.5)
+  })
+
+  it('donne un bonus ou un malus selon le niveau du championnat', () => {
+    expect(leagueTier(78, 70)).toBeCloseTo(2)
+    expect(leagueTier(60, 70)).toBeCloseTo(-2.5)
+    expect(leagueTier(40, 70)).toBe(-DEFAULT_MONEYBALL_PARAMS.tierCap)
+    expect(leagueTier(100, 70)).toBe(DEFAULT_MONEYBALL_PARAMS.tierCap)
+    expect(leagueTier(NaN, 70)).toBeNull()
+    expect(leagueTier(60, NaN)).toBeNull()
+    expect(leagueTier(60, 70, { ...DEFAULT_MONEYBALL_PARAMS, tierPerPoint: 0 })).toBe(0)
+    // championnat inconnu : compte 0, poids nul : ignoré
+    const known = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES, 60)
+    const unknown = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES)
+    expect(known.tier).toBe(2)
+    expect(unknown.tier).toBeNull()
+    expect(known.score).toBeCloseTo(unknown.score + 2)
+    expect(rankMoneyball([known], { weights: { ...ONES.weights, tier: 0 }, sort: 'score', limit: 1 }).rows[0].score).toBeCloseTo(unknown.score)
   })
 
   it('donne un bonus de contrat quand l\'indemnité baisse', () => {

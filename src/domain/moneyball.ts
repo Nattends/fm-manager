@@ -9,13 +9,14 @@ import type { Player, RoleDefinition, TacticSlot } from './types'
 
 /**
  * Moneyball : repérer les joueurs que le marché sous-évalue et qui renforcent vraiment l'équipe.
- * Quatre critères, tous exprimés en points de note (même échelle que les notes de rôle) pour pouvoir les additionner :
+ * Cinq critères, tous exprimés en points de note (même échelle que les notes de rôle) pour pouvoir les additionner :
  * - gain : hausse de la note du titulaire (et, en partie, du remplaçant) au meilleur poste de la tactique ;
  * - surplus : note du joueur moins la note habituelle d'un joueur du même coût, de la même ligne et du même âge ;
  * - rendement : production sur le terrain (xG, xA, tirs, dribbles, tacles, passes, duels aériens, centres, arrêts, note…) au-dessus ou
  *   en dessous de celle attendue d'après ses attributs, le niveau de son club et celui de son championnat, convertie en
  *   points de note, puis pondérée selon l'écart entre son championnat et le nôtre (`leagueFactor`) ;
- * - contrat : surplus gagné grâce à une indemnité réduite (libre, fin de contrat proche).
+ * - contrat : surplus gagné grâce à une indemnité réduite (libre, fin de contrat proche) ;
+ * - championnat (`tier`) : bonus ou malus selon l'écart entre le niveau de son championnat et celui du nôtre (`leagueTier`).
  * Tous les coefficients sont dans `MoneyballParams` (réglables dans Settings) ; les valeurs par défaut sont ci-dessous.
  */
 
@@ -197,13 +198,14 @@ export interface MoneyballWeights {
   surplus: number
   perf: number
   contract: number
+  tier: number
 }
 
 /**
  * Poids par défaut : le gain d'équipe compte entier ; le surplus et le contrat à moitié (la valeur FM baisse déjà
  * quand le contrat se termine, et un très bon rapport note / prix ne sert à rien s'il ne renforce pas l'équipe).
  */
-export const DEFAULT_WEIGHTS: MoneyballWeights = { gain: 1, surplus: 0.5, perf: 1, contract: 0.5 }
+export const DEFAULT_WEIGHTS: MoneyballWeights = { gain: 1, surplus: 0.5, perf: 1, contract: 0.5, tier: 1 }
 
 /** Tous les réglages du Moneyball. */
 export interface MoneyballParams {
@@ -233,6 +235,9 @@ export interface MoneyballParams {
   leagueFactorPerPoint: number
   leagueFactorMin: number
   leagueFactorMax: number
+  /** Critère championnat : points de note par point d'écart de niveau, et bonus / malus maximal (voir `leagueTier`). */
+  tierPerPoint: number
+  tierCap: number
 }
 
 export const DEFAULT_MONEYBALL_PARAMS: MoneyballParams = {
@@ -256,6 +261,8 @@ export const DEFAULT_MONEYBALL_PARAMS: MoneyballParams = {
   leagueFactorPerPoint: 0.04,
   leagueFactorMin: 0.3,
   leagueFactorMax: 1.5,
+  tierPerPoint: 0.25,
+  tierCap: 5,
 }
 
 /** Réglages enregistrés remis d'aplomb : valeur manquante ou invalide = valeur par défaut, bornes appliquées. */
@@ -288,6 +295,7 @@ export function normalizeMoneyballParams(raw: unknown): MoneyballParams {
       surplus: num(w.surplus, d.weights.surplus, 0, 5),
       perf: num(w.perf, d.weights.perf, 0, 5),
       contract: num(w.contract, d.weights.contract, 0, 5),
+      tier: num(w.tier, d.weights.tier, 0, 5),
     },
     minGain: num(r.minGain, d.minGain, 0, 30),
     depthShare: num(r.depthShare, d.depthShare, 0, 1),
@@ -314,6 +322,8 @@ export function normalizeMoneyballParams(raw: unknown): MoneyballParams {
     leagueFactorPerPoint: num(r.leagueFactorPerPoint, d.leagueFactorPerPoint, 0, 1),
     leagueFactorMin: num(r.leagueFactorMin, d.leagueFactorMin, 0.05, 1),
     leagueFactorMax: num(r.leagueFactorMax, d.leagueFactorMax, 1, 10),
+    tierPerPoint: num(r.tierPerPoint, d.tierPerPoint, 0, 5),
+    tierCap: num(r.tierCap, d.tierCap, 0, 50),
   }
 }
 
@@ -667,6 +677,18 @@ export function crossLeague(perf: number, factor: number): number {
   return perf >= 0 ? perf * factor : perf / factor
 }
 
+/**
+ * Critère championnat, en points de note : `tierPerPoint` × (niveau de son championnat − niveau du nôtre), borné à
+ * ±`tierCap` ; positif s'il joue dans un championnat plus fort (niveau prouvé), négatif dans un plus faible.
+ * null si l'un des deux championnats est inconnu (compte 0 dans le score).
+ */
+export function leagueTier(league: number, ownLeague: number, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS): number | null {
+  if (Number.isNaN(league) || Number.isNaN(ownLeague)) return null
+  const points = params.tierPerPoint * (league - ownLeague)
+  // `|| 0` : pas de « −0 » quand le réglage vaut 0
+  return Math.max(-params.tierCap, Math.min(params.tierCap, points)) || 0
+}
+
 /** Note habituelle d'un joueur de cette ligne et de cet âge pour ce coût ; null sans courbe. */
 export function expectedScore(market: MarketModel, line: Line, age: number, cost: number): number | null {
   const curve = market.byGroup.get(groupKey(line, ageBand(age, market.ageBands))) ?? market.byLine.get(line)
@@ -729,7 +751,7 @@ export function squadClubIndex(db: ScoutDb, squad: Player[]): number {
 // --- recherche ------------------------------------------------------------------------------------------
 
 export type MoneyballSort =
-  | 'score' | 'gain' | 'surplus' | 'perf' | 'contract' | 'slotRating' | 'fee' | 'wage' | 'age' | 'name'
+  | 'score' | 'gain' | 'surplus' | 'perf' | 'contract' | 'tier' | 'slotRating' | 'fee' | 'wage' | 'age' | 'name'
   | 'rating' | 'value' | 'contractEnd' | 'avgRating' | 'ca' | 'pa' | 'minutes' | 'goals' | 'assists' | 'xg' | 'xa' | 'clubLevel'
   | 'league' | 'leagueLevel'
 
@@ -792,6 +814,8 @@ export interface MoneyballRow {
   perfRaw: number | null
   perfFactor: number
   contract: number
+  /** Critère championnat (`leagueTier`), null si son championnat ou le nôtre est inconnu. */
+  tier: number | null
   /** Indemnité estimée (valeur × réduction de contrat), null si la valeur est inconnue. */
   fee: number | null
   /** Somme pondérée des critères (calculée au classement, d'après les poids). */
@@ -806,8 +830,8 @@ export function moneyballDescending(sort: MoneyballSort): boolean {
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 /** Score d'une ligne : somme des critères multipliés par leur poids. */
-export function weightedScore(r: Pick<MoneyballRow, 'gain' | 'surplus' | 'perf' | 'contract'>, w: MoneyballWeights): number {
-  return round1(w.gain * r.gain + w.surplus * (r.surplus ?? 0) + w.perf * (r.perf ?? 0) + w.contract * r.contract)
+export function weightedScore(r: Pick<MoneyballRow, 'gain' | 'surplus' | 'perf' | 'contract' | 'tier'>, w: MoneyballWeights): number {
+  return round1(w.gain * r.gain + w.surplus * (r.surplus ?? 0) + w.perf * (r.perf ?? 0) + w.contract * r.contract + w.tier * (r.tier ?? 0))
 }
 
 /**
@@ -847,11 +871,13 @@ export function evaluate(
   }
   const cap = (v: number) => Math.max(-params.outputCap, Math.min(params.outputCap, v))
   const perf = perfRaw === null ? null : cap(crossLeague(perfRaw, perfFactor))
+  const tier = leagueTier(league.level, ownLeague, params)
   const row = {
     player: p, age, slot: best.slot, slotRating: round1(best.rating), rating: score, clubLevel: Number.isNaN(club) ? null : round1(club),
     league: league.league, leagueLabel: model.leagueLabels[league.league] ?? '', leagueLevel: Number.isNaN(league.level) ? null : round1(league.level),
     gain: round1(Math.max(0, best.gain)), surplus: surplus === null ? null : round1(surplus), perf: perf === null ? null : round1(perf),
-    perfRaw: perfRaw === null ? null : round1(perfRaw), perfFactor, contract: round1(contract), fee, score: 0,
+    perfRaw: perfRaw === null ? null : round1(perfRaw), perfFactor, contract: round1(contract),
+    tier: tier === null ? null : round1(tier), fee, score: 0,
   }
   row.score = weightedScore(row, params.weights)
   return row
@@ -912,6 +938,7 @@ const SORT_KEY: Record<MoneyballSort, (r: MoneyballRow) => number | string | nul
   surplus: (r) => r.surplus,
   perf: (r) => r.perf,
   contract: (r) => r.contract,
+  tier: (r) => r.tier,
   slotRating: (r) => r.slotRating,
   fee: (r) => r.fee,
   wage: (r) => r.player.wage,

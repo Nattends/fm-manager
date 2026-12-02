@@ -549,6 +549,7 @@ export const en = {
       surplus: 'Value for money',
       perf: 'Stats vs attributes',
       contract: 'Contract discount',
+      tier: 'League bonus',
       position: 'Pos.',
       minutes: 'Minutes',
       xg90: 'xG/90',
@@ -567,12 +568,14 @@ export const en = {
       perf: (points: string, cap: string, minutes: string) => `Stats vs attributes: his season stats (per 90 minutes, weighted by position: xG, xA, shots, dribbles, tackles, aerial duels, crosses, saves, average rating…) compared with what players of the same position, rating, club level and league level usually produce. Positive = performs better than his attributes suggest; negative = good attributes but little output. 1 standard deviation = ${points} points, capped at ±${cap}, shrunk when he has played little, unknown below ${minutes} minutes. Then weighted by the gap between his league and yours: good output counts less in a weaker league and more in a stronger one (bad output the other way round).`,
       contract: (expired: string, shortDays: number, short: string, yearDays: number, year: string) =>
         `Contract discount: extra rating his fee, reduced by his contract ending soon, can buy: contract over (${expired} of the value), under ${shortDays} days (${short}, pre-contract), under ${yearDays} days (${year}).`,
+      tier: (perPoint: string, cap: string) =>
+        `League bonus: ${perPoint} rating point per point of gap between his league level and yours, capped at ±${cap}. Positive = he already plays in a stronger league, negative = in a weaker one. 0 when either league is unknown.`,
       rating: 'His best rating over every in-possession role (same rating as the Scouting tab).',
       clubLevel: 'Level of his club: mean best rating of its best players (stands in for reputation, which the save does not give).',
       league: 'His club\'s league, read from the save (unknown for leagues the game has not loaded).',
       leagueLevel: 'Level of his league: mean level of its clubs.',
       fee: 'Estimated fee: transfer value reduced according to the contract. Unknown when the game has not computed a value (0 €).',
-      score: 'Weighted sum of the four criteria (team boost, value for money, stats vs attributes, contract discount), in rating points.',
+      score: 'Weighted sum of the five criteria (team boost, value for money, stats vs attributes, contract discount, league bonus), in rating points.',
     },
     breakdown: 'Moneyball score',
     breakdownAt: (slot: string) => `At ${slot}`,
@@ -610,8 +613,8 @@ export const en = {
     search: 'League or nation…',
     yours: (league: string, level: string) => `Your league: ${league} · level ${level}`,
     noOwn: 'Your league is unknown: the factors are all 1.',
-    formula: (perPoint: string, min: string, max: string) =>
-      `Moneyball factor = 1 + ${perPoint} × (league level − yours), between ${min} and ${max}. In « Stats vs attributes », good output is multiplied by it and poor output divided by it. Change it in Settings › Rating method.`,
+    formula: (perPoint: string, min: string, max: string, tierPerPoint: string, tierCap: string) =>
+      `Factor = 1 + ${perPoint} × (league level − yours), between ${min} and ${max}: in « Stats vs attributes », good output is multiplied by it and poor output divided by it. Bonus = ${tierPerPoint} × (league level − yours), capped at ±${tierCap}: « League bonus » criterion of the Moneyball score (before its weight). Change them in Settings › Rating method.`,
     empty: 'No league in the database: refresh it from a recent save (Settings › Data).',
     unknownLevel: (min: number) => `Unknown level: fewer than ${min} clubs with a known level (factor 1).`,
     col: {
@@ -623,6 +626,7 @@ export const en = {
       level: 'Level',
       gap: 'Gap',
       factor: 'Factor',
+      bonus: 'Bonus',
       best: 'Strongest club',
     },
     help: {
@@ -631,6 +635,7 @@ export const en = {
       level: 'Mean level of its clubs (club level = mean best rating of its best players).',
       gap: 'League level minus yours.',
       factor: 'Weighting of « Stats vs attributes » in Moneyball for players of this league.',
+      bonus: '« League bonus » criterion of the Moneyball score for players of this league, in rating points (before its weight).',
     },
   },
   clubCompare: {
@@ -708,7 +713,7 @@ export const en = {
     },
     moneyball: {
       title: 'Moneyball',
-      method: 'Score = Σ weight × criterion. The four criteria are in rating points: Team boost (what he adds to your tactic), Value for money (rating above what his price usually buys), Stats vs attributes (season stats better or worse than his attributes predict) and Contract discount (rating gained thanks to a fee reduced by the contract end). The market curves and the output model are learnt again on the whole database whenever a setting they depend on changes.',
+      method: 'Score = Σ weight × criterion. The five criteria are in rating points: Team boost (what he adds to your tactic), Value for money (rating above what his price usually buys), Stats vs attributes (season stats better or worse than his attributes predict), Contract discount (rating gained thanks to a fee reduced by the contract end) and League bonus (his league stronger or weaker than yours). The market curves and the output model are learnt again on the whole database whenever a setting they depend on changes.',
       weights: 'Criterion weights',
       weightsHelp: 'Weight of each criterion in the score (0 = ignored). Also editable from the Weights menu of the Moneyball tab.',
       gain: 'Team boost',
@@ -741,6 +746,12 @@ export const en = {
       leagueFactorMinHelp: 'Floor of the factor, for leagues far weaker than yours.',
       leagueFactorMax: 'Highest factor',
       leagueFactorMaxHelp: 'Ceiling of the factor, for leagues far stronger than yours.',
+      tier: 'League bonus',
+      tierMethod: 'League bonus = « points per level point » × (his league level − yours), capped at ± the maximum below, then multiplied by its weight in the score. A player already playing in a stronger league gets a bonus, one from a weaker league a malus. 0 when either league is unknown. The Leagues tab lists the bonus of every league.',
+      tierPerPoint: 'Points per level point',
+      tierPerPointHelp: 'Rating points per point of league level gap (0 = no bonus; 0.25: a league 10 points weaker gives −2.5).',
+      tierCap: 'Maximum bonus',
+      tierCapHelp: 'Largest bonus or malus, in rating points.',
       outputWeights: 'Stat weights per position group',
       outputWeightsHelp: 'Weight of each stat in the output index (0 or empty = not counted).',
       groups: { gk: 'Goalkeepers', cb: 'Centre-backs', fb: 'Full-backs', dm: 'Defensive mids', mid: 'Midfielders', att: 'Attackers' },
