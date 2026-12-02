@@ -1,4 +1,5 @@
 import type { AttributeKey } from './attributes'
+import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
 import { findExisting, type ImportPlan } from './screen/squadImport'
 import type { Attributes, Club, Foot, NewPlayer, Player, PositionFamiliarity } from './types'
@@ -136,6 +137,22 @@ export function isoDate(d: GameDate): string {
 export function todayGameDate(now = new Date()): GameDate {
   const start = Date.UTC(now.getFullYear(), 0, 0)
   return { day: Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - start) / 86400000), year: now.getFullYear() }
+}
+
+/**
+ * Club de la sauvegarde à lire pour un club de l'application :
+ * 1. celui qui porte son nom (nom complet ou court) : une même partie sert à plusieurs clubs au fil de la carrière,
+ *    et une sauvegarde faite avant la prise de poste nomme encore l'ancien club géré ;
+ * 2. sinon celui retenu au dernier import (`linkedId`, ex. « Real Sociedad » lu comme « Real San Sebastián ») ;
+ * 3. sinon le club géré.
+ * Entre homonymes, on garde le club retenu, puis le club géré, puis le premier.
+ */
+export function pickSaveClub(summary: SaveSummary, appClubName: string, linkedId?: number | null): SaveClub | undefined {
+  const byId = (id: number | null | undefined, clubs = summary.clubs) => (id == null ? undefined : clubs.find((c) => c.id === id))
+  const name = normalizeText(appClubName)
+  const named = name ? summary.clubs.filter((c) => normalizeText(c.name) === name || normalizeText(c.shortName) === name) : []
+  if (named.length > 0) return byId(linkedId, named) ?? byId(summary.managedClubId, named) ?? named[0]
+  return byId(linkedId) ?? byId(summary.managedClubId)
 }
 
 /** Âge à la date du jeu. */

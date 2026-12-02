@@ -10,7 +10,7 @@ import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { saveYouth, scanSave } from '@/data/fmSave'
-import { saveFields, todayGameDate, youthTeamLabel, type GameDate, type YouthPlayer } from '@/domain/fmSave'
+import { pickSaveClub, saveFields, todayGameDate, youthTeamLabel, type GameDate, type YouthPlayer } from '@/domain/fmSave'
 import type { Position } from '@/domain/positions'
 import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
 import { SCOUT_PLAYS_AT } from '@/domain/scouting'
@@ -53,8 +53,8 @@ export function YouthPage() {
   // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const cacheKey = useMemo(
-    () => (link ? `${activeClub.id}|${link.path}|${link.saveClubId ?? ''}|${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}` : null),
-    [activeClub.id, link, bestRoles])
+    () => (link ? `${activeClub.id}|${activeClub.name}|${link.path}|${link.saveClubId ?? ''}|${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}` : null),
+    [activeClub.id, activeClub.name, link, bestRoles])
   const [rows, setRows] = useState<YouthRow[] | null>(() => (cacheKey ? getCachedYouth<YouthRow[]>(cacheKey) : null))
   const [loading, setLoading] = useState(() => !!link && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
@@ -70,8 +70,8 @@ export function YouthPage() {
     ;(async () => {
       try {
         const summary = await scanSave(link.path)
-        const clubId = link.saveClubId ?? summary.managedClubId
-        if (clubId === null) throw new Error('club introuvable dans la sauvegarde')
+        const clubId = pickSaveClub(summary, activeClub.name, link.saveClubId)?.id
+        if (clubId === undefined) throw new Error('club introuvable dans la sauvegarde')
         const today = summary.gameDate ?? todayGameDate()
         const youth = await saveYouth(link.path, clubId)
         if (cancelled) return

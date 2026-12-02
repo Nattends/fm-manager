@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ageAt, displayValue, FM_NATIONS, footFrom, isoDate, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, type SavePlayer,
+  ageAt, displayValue, FM_NATIONS, footFrom, isoDate, pickSaveClub, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, type SavePlayer,
 } from './fmSave'
 import { ALL_ATTRIBUTES } from './attributes'
 import type { Player } from './types'
@@ -141,5 +141,33 @@ describe('plan d’import depuis la sauvegarde', () => {
     expect(plan.actions[0].player.clubId).toBe(4)
     expect(plan.actions[0].player.value).toBe(29_831_000)
     expect(plan.missing.map((p) => p.id)).toEqual([12, 13])
+  })
+})
+
+describe('pickSaveClub', () => {
+  const club = (id: number, name: string, shortName = name) => ({ id, name, shortName, nation: 0, players: 25 })
+  // partie où l'on est passé de Qviding à Panevėžys : la sauvegarde d'avant la prise de poste nommait encore Qviding
+  const summary = {
+    manager: 'N', managedClubId: 1590, gameDate: null, totalPlayers: 0,
+    clubs: [club(1590, 'Qviding FIF'), club(27114, 'FK Panevėžys', 'Panevėžys'), club(800, 'Real San Sebastián', 'R. San Sebastián')],
+  }
+
+  it("préfère le club qui porte le nom du club de l'application", () => {
+    expect(pickSaveClub(summary, 'FK Panevėžys', 1590)?.id).toBe(27114)
+    expect(pickSaveClub(summary, 'panevezys', null)?.id).toBe(27114)
+  })
+
+  it('reprend sinon le club retenu, puis le club géré', () => {
+    expect(pickSaveClub(summary, 'Real Sociedad', 800)?.id).toBe(800)
+    expect(pickSaveClub(summary, 'Real Sociedad', null)?.id).toBe(1590)
+    expect(pickSaveClub(summary, 'Real Sociedad', 42)?.id).toBe(1590)
+    expect(pickSaveClub({ ...summary, managedClubId: null }, 'Real Sociedad')).toBeUndefined()
+  })
+
+  it('départage les homonymes par le club retenu puis le club géré', () => {
+    const twins = { ...summary, managedClubId: 2, clubs: [club(1, 'Nacional'), club(2, 'Nacional'), club(3, 'Nacional')] }
+    expect(pickSaveClub(twins, 'Nacional', 3)?.id).toBe(3)
+    expect(pickSaveClub(twins, 'Nacional', null)?.id).toBe(2)
+    expect(pickSaveClub({ ...twins, managedClubId: null }, 'Nacional')?.id).toBe(1)
   })
 })

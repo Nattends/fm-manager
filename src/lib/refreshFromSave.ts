@@ -1,5 +1,5 @@
 import { refreshScouting, savePlayers, scanSave } from '@/data/fmSave'
-import { planSaveImport, todayGameDate } from '@/domain/fmSave'
+import { pickSaveClub, planSaveImport, todayGameDate } from '@/domain/fmSave'
 import type { Club, NewPlayer, Player } from '@/domain/types'
 import { getSaveLink, lastSavePath, setSaveLink } from './saveLink'
 
@@ -32,7 +32,7 @@ export async function refreshFromSave(
   const path = link?.path ?? (await pick(lastSavePath()))
   if (!path) return null
   const summary = await scanSave(path)
-  const saveClub = summary.clubs.find((c) => c.id === link?.saveClubId) ?? summary.clubs.find((c) => c.id === summary.managedClubId)
+  const saveClub = pickSaveClub(summary, club.name, link?.saveClubId)
   if (!saveClub) throw new Error('club introuvable dans la sauvegarde')
   const plan = planSaveImport(await savePlayers(path, saveClub.id), players, club, summary.gameDate ?? todayGameDate())
   for (const a of plan.actions) await savePlayer(a.player)

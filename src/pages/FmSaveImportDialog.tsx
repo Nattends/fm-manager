@@ -11,11 +11,11 @@ import { LoanBadge, PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { refreshScouting, savePlayers, scanSave } from '@/data/fmSave'
 import {
-  FM_NATIONS, isoDate, planSaveImport, SAVE_POSITIONS, todayGameDate, type SaveClub, type SavePlayer, type SaveSummary,
+  FM_NATIONS, isoDate, pickSaveClub, planSaveImport, SAVE_POSITIONS, todayGameDate, type SaveClub, type SavePlayer, type SaveSummary,
 } from '@/domain/fmSave'
 import { normalizeText } from '@/domain/photoMatch'
 import type { Position } from '@/domain/positions'
-import { lastSavePath, setSaveLink } from '@/lib/saveLink'
+import { getSaveLink, lastSavePath, setSaveLink } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -99,7 +99,9 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
     try {
       const s = await scanSave(picked)
       setSummary(s)
-      const id = s.managedClubId ?? s.clubs[0]?.id
+      // club retenu au dernier import, seulement pour la même partie (les identifiants changent d'une partie à l'autre)
+      const link = getSaveLink(activeClub.id)
+      const id = (pickSaveClub(s, activeClub.name, link?.path === picked ? link.saveClubId : null) ?? s.clubs[0])?.id
       if (id !== undefined) await loadClub(picked, id)
     } catch (e) {
       toast.error(t.fmSave.readError(String(e)))
