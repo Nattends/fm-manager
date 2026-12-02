@@ -18,7 +18,7 @@ import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader } fro
 import { useFilterBar } from '@/lib/windowMode'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
-import { Ability, AbilityCapSelect, AvgRating } from '@/components/ui'
+import { Ability, AbilityMinSelect, AvgRating } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
 import { ratingParamsVersion } from '@/domain/rating'
@@ -192,8 +192,8 @@ export function MoneyballPage() {
   const [search, setSearch] = useState('')
   const [minAge, setMinAge] = useState('')
   const [maxAge, setMaxAge] = useState('')
-  const [maxCa, setMaxCa] = useState('')
-  const [maxPa, setMaxPa] = useState('')
+  const [minCa, setMinCa] = useState('')
+  const [minPa, setMinPa] = useState('')
   // indemnité en millions d'euros, salaire en milliers d'euros par semaine
   const [maxFee, setMaxFee] = useState('')
   const [maxWage, setMaxWage] = useState('')
@@ -217,9 +217,9 @@ export function MoneyballPage() {
   const colWidths = useColumnWidths(WIDTHS_KEY)
   useEffect(() => saveColumnLayout(COLUMNS_KEY, layout), [layout])
   const [filtersOpen, toggleFilters] = useFilterBar()
-  const activeFilterCount = [search, minAge, maxAge, maxCa, maxPa, maxFee, maxWage].filter((v) => v !== '').length + (hideLoaned ? 1 : 0) + (onlyShortlist ? 1 : 0) + (!realistic ? 1 : 0) + (!onlyGain ? 1 : 0)
+  const activeFilterCount = [search, minAge, maxAge, minCa, minPa, maxFee, maxWage].filter((v) => v !== '').length + (hideLoaned ? 1 : 0) + (onlyShortlist ? 1 : 0) + (!realistic ? 1 : 0) + (!onlyGain ? 1 : 0)
   const resetSecondaryFilters = () => {
-    setSearch(''); setMinAge(''); setMaxAge(''); setMaxCa(''); setMaxPa(''); setMaxFee(''); setMaxWage('')
+    setSearch(''); setMinAge(''); setMaxAge(''); setMinCa(''); setMinPa(''); setMaxFee(''); setMaxWage('')
     setHideLoaned(false); setOnlyShortlist(false); setRealistic(true); setOnlyGain(true)
   }
 
@@ -265,11 +265,11 @@ export function MoneyballPage() {
     }
     return {
       search, slotId: slotId === ALL_SLOTS ? null : slotId, minAge: num(minAge), maxAge: num(maxAge),
-      maxCa: num(maxCa), maxPa: num(maxPa),
+      minCa: num(minCa), minPa: num(minPa),
       maxFee: parseValueFilter(maxFee), maxWage: parseWageFilter(maxWage), hideLoaned, onlyGain, ownClub, reach: realistic ? reach : null,
       only: onlyShortlist ? shortlist.keys : null,
     }
-  }, [search, slotId, minAge, maxAge, maxCa, maxPa, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
+  }, [search, slotId, minAge, maxAge, minCa, minPa, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
   // partie lente (toute la base notée sur chaque poste) : mise en cache en mémoire tant que la sauvegarde n'est pas rafraîchie
   const evalCacheKey = useMemo(() => {
     const teamSig = team.map((s) => `${s.slotId}:${s.ip.role.id}:${s.oop.role.id}:${s.starter.toFixed(2)}:${s.backup.toFixed(2)}`).join('|')
@@ -497,8 +497,8 @@ export function MoneyballPage() {
         </div>
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.minAge} value={minAge} onChange={(e) => setMinAge(e.target.value)} />
         <Input className="h-8 w-20" type="number" min={14} max={45} placeholder={t.scouting.maxAge} value={maxAge} onChange={(e) => setMaxAge(e.target.value)} />
-        <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
-        <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
+        <AbilityMinSelect label={t.squad.col.ca} title={t.player.caTitle} value={minCa} onChange={setMinCa} />
+        <AbilityMinSelect label={t.squad.col.pa} title={t.player.paTitle} value={minPa} onChange={setMinPa} />
         <Input className="h-8 w-32" inputMode="decimal" placeholder={t.moneyball.maxFee} title={t.moneyball.maxFeeTitle} value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
         <Input className="h-8 w-36" inputMode="decimal" placeholder={t.moneyball.maxWage} title={t.moneyball.maxWageTitle} value={maxWage} onChange={(e) => setMaxWage(e.target.value)} />
         <label className="flex items-center gap-2 text-xs text-slate-300"

@@ -75,11 +75,11 @@ export function Ability({ value, kind, className }: { value: number | null | und
   )
 }
 
-const ABILITY_CAPS = [100, 110, 120, 130, 140, 150, 160, 170, 180, 190] as const
+const ABILITY_FLOORS = [60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190] as const
 const ALL_CAP = 'all'
 
-/** Sélecteur de plafond CA / PA par tranches de 10 (≤ 100 … ≤ 190). */
-export function AbilityCapSelect({ label, title, value, onChange, className }: {
+/** Sélecteur de minimum CA / PA par tranches de 10 (≥ 60 … ≥ 190). */
+export function AbilityMinSelect({ label, title, value, onChange, className }: {
   label: string
   title?: string
   value: string
@@ -93,8 +93,8 @@ export function AbilityCapSelect({ label, title, value, onChange, className }: {
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL_CAP}>{label}: All</SelectItem>
-        {ABILITY_CAPS.map((cap) => (
-          <SelectItem key={cap} value={String(cap)}>{label} ≤ {cap}</SelectItem>
+        {ABILITY_FLOORS.map((floor) => (
+          <SelectItem key={floor} value={String(floor)}>{label} ≥ {floor}</SelectItem>
         ))}
       </SelectContent>
     </Select>

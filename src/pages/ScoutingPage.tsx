@@ -20,7 +20,7 @@ import { ScoutStats } from '@/components/ScoutStats'
 import { formatStat, isSeasonStat, SEASON_STATS, seasonStat, type SeasonStat } from '@/domain/seasonStats'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { RoleSelect } from '@/components/RoleSelect'
-import { Ability, AbilityCapSelect, AvgRating, RatingBadge } from '@/components/ui'
+import { Ability, AbilityMinSelect, AvgRating, RatingBadge } from '@/components/ui'
 import { loadScouting, peekScouting, refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
 import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
@@ -380,12 +380,12 @@ export function ScoutingPage() {
         <RangeInputs label={t.scouting.wageRange} title={t.scouting.wageRangeTitle} min={minWage} max={maxWage} onMin={setMinWage} onMax={setMaxWage} />
         <RangeInputs label={t.scouting.valueRange} title={t.scouting.valueRangeTitle} min={minValue} max={maxValue} onMin={setMinValue} onMax={setMaxValue} />
         <div className="flex items-center gap-1" title={t.player.caTitle}>
-          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.ca} ${t.scouting.min}`} value={minCa} onChange={(e) => setMinCa(e.target.value)} />
-          <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
+          <AbilityMinSelect label={t.squad.col.ca} title={t.player.caTitle} value={minCa} onChange={setMinCa} />
+          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.ca} ${t.scouting.max}`} value={maxCa} onChange={(e) => setMaxCa(e.target.value)} />
         </div>
         <div className="flex items-center gap-1" title={t.player.paTitle}>
-          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.pa} ${t.scouting.min}`} value={minPa} onChange={(e) => setMinPa(e.target.value)} />
-          <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
+          <AbilityMinSelect label={t.squad.col.pa} title={t.player.paTitle} value={minPa} onChange={setMinPa} />
+          <Input className="h-8 w-16" inputMode="numeric" placeholder={`${t.squad.col.pa} ${t.scouting.max}`} value={maxPa} onChange={(e) => setMaxPa(e.target.value)} />
         </div>
         <NationalityPicker value={nationality} onChange={setNationality} className="h-8 w-44" />
         <Input className="h-8 w-36" placeholder={t.scouting.club} value={club} onChange={(e) => setClub(e.target.value)} />

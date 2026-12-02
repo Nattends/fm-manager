@@ -20,7 +20,7 @@ import { ColumnDnd, ReorderableTh } from '@/components/ReorderableColumns'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
-import { Ability, AbilityCapSelect, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import { Ability, AbilityMinSelect, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { ATTRIBUTE_GROUP_IDS, attributesOf, type AttributeGroup, type AttributeKey } from '@/domain/attributes'
 import { moveColumn } from '@/domain/columnLayout'
@@ -86,8 +86,8 @@ export function SquadPage({ view }: { view: SquadView }) {
   const [position, setPosition] = useState<Position | typeof ALL>(ALL)
   const [status, setStatus] = useState<PlayerStatus | typeof ALL>(ALL)
   const [ageMax, setAgeMax] = useState('')
-  const [maxCa, setMaxCa] = useState('')
-  const [maxPa, setMaxPa] = useState('')
+  const [minCa, setMinCa] = useState('')
+  const [minPa, setMinPa] = useState('')
   const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }])
   const [visibility, setVisibility] = useState<VisibilityState>(loadVisibility)
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => loadColumnOrder(ORDER_KEY, DEFAULT_ORDER))
@@ -111,31 +111,31 @@ export function SquadPage({ view }: { view: SquadView }) {
   }, [visibility])
   useEffect(() => saveColumnOrder(ORDER_KEY, columnOrder), [columnOrder])
 
-  const activeFilterCount = (position !== ALL ? 1 : 0) + (status !== ALL ? 1 : 0) + (ageMax !== '' ? 1 : 0) + (maxCa !== '' ? 1 : 0) + (maxPa !== '' ? 1 : 0)
+  const activeFilterCount = (position !== ALL ? 1 : 0) + (status !== ALL ? 1 : 0) + (ageMax !== '' ? 1 : 0) + (minCa !== '' ? 1 : 0) + (minPa !== '' ? 1 : 0)
   const filtered = search !== '' || activeFilterCount > 0
   const resetFilters = () => {
     setSearch('')
     setPosition(ALL)
     setStatus(ALL)
     setAgeMax('')
-    setMaxCa('')
-    setMaxPa('')
+    setMinCa('')
+    setMinPa('')
   }
 
   const rows = useMemo<Row[]>(() => {
     const max = Number(ageMax)
-    const caCap = maxCa ? Number(maxCa) : null
-    const paCap = maxPa ? Number(maxPa) : null
+    const caMin = minCa ? Number(minCa) : null
+    const paMin = minPa ? Number(minPa) : null
     return players
       .filter((p) => (view === 'loaned' ? p.onLoan : includeLoaned || !p.onLoan))
       .filter((p) => matchesSearch(search, p.name, nationalityLabel(p.nationality, lang), p.club))
       .filter((p) => position === ALL || (p.positions[position] ?? 0) >= PLAYS_AT)
       .filter((p) => status === ALL || p.status === status)
       .filter((p) => !ageMax || p.age <= max)
-      .filter((p) => caCap === null || (p.ca != null && p.ca <= caCap))
-      .filter((p) => paCap === null || (p.pa != null && p.pa <= paCap))
+      .filter((p) => caMin === null || (p.ca != null && p.ca >= caMin))
+      .filter((p) => paMin === null || (p.pa != null && p.pa >= paMin))
       .map((player) => ({ player, best: bestRole(player, roles) }))
-  }, [players, roles, view, includeLoaned, lang, search, position, status, ageMax, maxCa, maxPa])
+  }, [players, roles, view, includeLoaned, lang, search, position, status, ageMax, minCa, minPa])
 
   const columns = useMemo(() => [
     col.accessor((r) => r.player.name, {
@@ -333,8 +333,8 @@ export function SquadPage({ view }: { view: SquadView }) {
         </Select>
         <Input className="h-8 w-24" type="number" min={14} max={45} placeholder={t.squad.maxAge} value={ageMax}
           onChange={(e) => setAgeMax(e.target.value)} />
-        <AbilityCapSelect label={t.squad.col.ca} title={t.player.caTitle} value={maxCa} onChange={setMaxCa} />
-        <AbilityCapSelect label={t.squad.col.pa} title={t.player.paTitle} value={maxPa} onChange={setMaxPa} />
+        <AbilityMinSelect label={t.squad.col.ca} title={t.player.caTitle} value={minCa} onChange={setMinCa} />
+        <AbilityMinSelect label={t.squad.col.pa} title={t.player.paTitle} value={minPa} onChange={setMinPa} />
         {view === 'squad' && loanedCount > 0 && (
           <label className="flex items-center gap-2 text-xs text-slate-300">
             <Switch checked={includeLoaned} onCheckedChange={changeIncludeLoaned} />{t.squad.includeLoaned(loanedCount)}
