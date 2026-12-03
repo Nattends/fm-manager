@@ -191,11 +191,10 @@ describe('évaluation', () => {
     clubLeagues: Int32Array.from([0, -1]),
     leagueLabels: ['First', 'Second'],
   }
-  const scorers = new Map([['st@ST', () => 60]])
 
   it('additionne gain, surplus et contrat', () => {
     // 1 M€ de valeur → note attendue 40, surplus 20
-    const r = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES)
+    const r = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], [60], TODAY, ONES)
     expect(r.slot?.slotId).toBe('a')
     expect(r.slotRating).toBe(60)
     expect(r.gain).toBeCloseTo(10 + DEPTH_SHARE * 20)
@@ -205,7 +204,7 @@ describe('évaluation', () => {
     expect(r.score).toBeCloseTo(r.gain + 20)
     expect(r.perf).toBeNull() // pas de stats
     expect(r).toMatchObject({ league: 0, leagueLabel: 'First', leagueLevel: 68 })
-    expect(evaluate(scout({ club: 1 }), 26, model, [slot], scorers, TODAY, ONES)).toMatchObject({ league: -1, leagueLabel: '', leagueLevel: null })
+    expect(evaluate(scout({ club: 1 }), 26, model, [slot], [60], TODAY, ONES)).toMatchObject({ league: -1, leagueLabel: '', leagueLevel: null })
   })
 
   it('applique la pondération inter-ligues au rendement', () => {
@@ -218,10 +217,10 @@ describe('évaluation', () => {
     const withOutput = { ...model, output }
     const params = { ...ONES, outputPointsPerSd: 5, outputPriorMinutes: 0 }
     const p = scout({ stats: stats({ minutes: 900, xg: 10 }) })
-    const same = evaluate(p, 26, withOutput, [slot], scorers, TODAY, params, 68)
+    const same = evaluate(p, 26, withOutput, [slot], [60], TODAY, params, 68)
     expect(same).toMatchObject({ perfRaw: 5, perf: 5, perfFactor: 1 })
     // notre championnat est plus fort de 10 points : × 0,6
-    const weaker = evaluate(p, 26, withOutput, [slot], scorers, TODAY, params, 78)
+    const weaker = evaluate(p, 26, withOutput, [slot], [60], TODAY, params, 78)
     expect(weaker.perfFactor).toBeCloseTo(0.6)
     expect(weaker.perf).toBe(3)
     // rendement −2, championnat 10 points plus faible : −2,5
@@ -239,8 +238,8 @@ describe('évaluation', () => {
     expect(leagueTier(60, NaN)).toBeNull()
     expect(leagueTier(60, 70, { ...DEFAULT_MONEYBALL_PARAMS, tierPerPoint: 0 })).toBe(0)
     // championnat inconnu : compte 0, poids nul : ignoré
-    const known = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES, 60)
-    const unknown = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES)
+    const known = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], [60], TODAY, ONES, 60)
+    const unknown = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], [60], TODAY, ONES)
     expect(known.tier).toBe(2)
     expect(unknown.tier).toBeNull()
     expect(known.score).toBeCloseTo(unknown.score + 2)
@@ -249,7 +248,7 @@ describe('évaluation', () => {
 
   it('recompose les lignes renvoyées par le worker', () => {
     const p = scout({ value: 1_000_000, wage: 0 })
-    const row = evaluate(p, 26, model, [slot], scorers, TODAY, ONES)
+    const row = evaluate(p, 26, model, [slot], [60], TODAY, ONES)
     const db = { players: [p] } as unknown as ScoutDb
     const [back] = hydrateRows(db, [slot], structuredClone(compactRows([row])))
     expect(back).toEqual(row)
@@ -258,7 +257,7 @@ describe('évaluation', () => {
   })
 
   it('donne un bonus de contrat quand l\'indemnité baisse', () => {
-    const r = evaluate(scout({ value: 100_000_000, wage: 0, contractEnd: { day: 300, year: 2026 } }), 26, model, [slot], scorers, TODAY, ONES)
+    const r = evaluate(scout({ value: 100_000_000, wage: 0, contractEnd: { day: 300, year: 2026 } }), 26, model, [slot], [60], TODAY, ONES)
     expect(r.surplus).toBe(-20)
     expect(r.fee).toBe(35_000_000)
     // 35 M€ : log10 ≈ 7.54 → ≈ 70.9 ; bonus ≈ 9.1
@@ -266,19 +265,19 @@ describe('évaluation', () => {
   })
 
   it('poids nuls : le score ne compte que les critères gardés', () => {
-    const r = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, { ...ONES, weights: { ...ONES.weights, gain: 0 } })
+    const r = evaluate(scout({ value: 1_000_000, wage: 0 }), 26, model, [slot], [60], TODAY, { ...ONES, weights: { ...ONES.weights, gain: 0 } })
     expect(r.score).toBe(20)
   })
 
   it('applique les réglages : part de la doublure et réduction de contrat', () => {
     const params = { ...ONES, depthShare: 0, fee: { ...ONES.fee, short: 0.5 } }
-    const r = evaluate(scout({ value: 100_000_000, wage: 0, contractEnd: { day: 300, year: 2026 } }), 26, model, [slot], scorers, TODAY, params)
+    const r = evaluate(scout({ value: 100_000_000, wage: 0, contractEnd: { day: 300, year: 2026 } }), 26, model, [slot], [60], TODAY, params)
     expect(r.gain).toBe(10)
     expect(r.fee).toBe(50_000_000)
   })
 
   it('classe sans réévaluer : poids et tri appliqués aux lignes déjà notées', () => {
-    const a = evaluate(scout({ index: 0, name: 'B', value: 1_000_000, wage: 0 }), 26, model, [slot], scorers, TODAY, ONES)
+    const a = evaluate(scout({ index: 0, name: 'B', value: 1_000_000, wage: 0 }), 26, model, [slot], [60], TODAY, ONES)
     const b = { ...a, player: { ...a.player, index: 1, name: 'A' }, surplus: null }
     const byScore = rankMoneyball([b, a], { weights: ONES.weights, sort: 'score', limit: 10 })
     expect(byScore.rows.map((r) => r.player.name)).toEqual(['B', 'A'])
@@ -302,7 +301,7 @@ describe('évaluation', () => {
   })
 
   it('valeur à 0 € : inconnue (non calculée par le jeu), pas gratuite', () => {
-    const r = evaluate(scout({ value: 0 }), 26, model, [slot], scorers, TODAY, ONES)
+    const r = evaluate(scout({ value: 0 }), 26, model, [slot], [60], TODAY, ONES)
     expect(r.fee).toBeNull()
     expect(r.surplus).toBeNull()
     expect(r.contract).toBe(0)

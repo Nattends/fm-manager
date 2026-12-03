@@ -3,7 +3,7 @@ import { clubLeagueLevel, leagueLabel, leagueLevels } from './leagues'
 import { clearEleven, computeLineup } from './lineup'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
-import { bestScores, scoutKey, scoutScorer, type ScoutDb, type ScoutPlayer } from './scouting'
+import { bestScores, scoutAges, scoutKey, scoutRater, type ScoutDb, type ScoutPlayer } from './scouting'
 import { seasonStat } from './seasonStats'
 import type { Player, RoleDefinition, TacticSlot } from './types'
 
@@ -62,12 +62,13 @@ function ageBand(age: number, bands: readonly number[]): number {
 export function primaryPosition(p: ScoutPlayer): Position | null {
   let best: Position | null = null
   let fam = 1
-  SAVE_POSITIONS.forEach((pos, i) => {
+  for (let i = 0; i < SAVE_POSITIONS.length; i++) {
+    const pos = SAVE_POSITIONS[i]
     if (pos && p.positions[i] > fam) {
       fam = p.positions[i]
       best = pos
     }
-  })
+  }
   return best
 }
 
@@ -835,17 +836,18 @@ export function weightedScore(r: Pick<MoneyballRow, 'gain' | 'surplus' | 'perf' 
 }
 
 /**
- * Note un joueur pour l'équipe et le marché (score calculé avec `params.weights`) ; `ownLeague` = niveau de notre
- * championnat (NaN si inconnu), pour la pondération inter-ligues du rendement.
+ * Note un joueur pour l'équipe et le marché (score calculé avec `params.weights`) ; `ratings[i]` = sa note globale
+ * sur `slots[i]` (moyenne avec et sans ballon, voir `slotRater`) ; `ownLeague` = niveau de notre championnat
+ * (NaN si inconnu), pour la pondération inter-ligues du rendement.
  */
 export function evaluate(
-  p: ScoutPlayer, age: number, model: MoneyballModel, slots: TeamSlot[], scorers: Map<string, (p: ScoutPlayer) => number>,
+  p: ScoutPlayer, age: number, model: MoneyballModel, slots: TeamSlot[], ratings: ArrayLike<number>,
   today: GameDate, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS, ownLeague = NaN,
 ): MoneyballRow {
-  const rate = (r: RoleDefinition, pos: Position) => scorers.get(`${r.id}@${pos}`)!(p)
   let best: { slot: TeamSlot | null; rating: number; gain: number } = { slot: null, rating: 0, gain: -1 }
-  for (const s of slots) {
-    const rating = (rate(s.ip.role, s.ip.position) + rate(s.oop.role, s.oop.position)) / 2
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i]
+    const rating = ratings[i]
     const gain = slotGain(rating, s, params.depthShare)
     if (gain > best.gain || (gain === best.gain && rating > best.rating)) best = { slot: s, rating, gain }
   }
@@ -883,16 +885,19 @@ export function evaluate(
   return row
 }
 
-/** Notes rapides de tous les couples rôle / poste de la tactique. */
-export function slotScorers(slots: TeamSlot[]): Map<string, (p: ScoutPlayer) => number> {
-  const scorers = new Map<string, (p: ScoutPlayer) => number>()
-  for (const s of slots) {
-    for (const { role, position } of [s.ip, s.oop]) {
-      const key = `${role.id}@${position}`
-      if (!scorers.has(key)) scorers.set(key, scoutScorer(role, position))
-    }
+/**
+ * Notes rapides d'un joueur de la base sur chaque poste de la tactique : `rate(p)` renvoie un tableau (réutilisé
+ * d'un appel à l'autre) dont la case i est la note globale sur `slots[i]` (moyenne avec et sans ballon).
+ */
+export function slotRater(db: ScoutDb, slots: TeamSlot[]): (p: ScoutPlayer) => Float64Array {
+  const rate = scoutRater(db, slots.flatMap((s) => [s.ip, s.oop]))
+  const parts = new Float64Array(slots.length * 2)
+  const ratings = new Float64Array(slots.length)
+  return (p) => {
+    rate(p, parts)
+    for (let i = 0; i < slots.length; i++) ratings[i] = (parts[2 * i] + parts[2 * i + 1]) / 2
+    return ratings
   }
-  return scorers
 }
 
 /**
@@ -904,7 +909,8 @@ export function evaluateMoneyball(
 ): MoneyballRow[] {
   const slots = f.slotId ? team.filter((s) => s.slotId === f.slotId) : team
   if (!slots.length) return []
-  const scorers = slotScorers(slots)
+  const rate = slotRater(db, slots)
+  const ages = scoutAges(db, today)
   const q = normalizeText(f.search)
   const ownLeague = leagueOfClub(model, f.ownClub).level
   const found: MoneyballRow[] = []
@@ -914,13 +920,13 @@ export function evaluateMoneyball(
     if (f.only && !f.only.has(scoutKey(p))) continue
     if (f.maxWage !== null && p.wage !== null && p.wage > f.maxWage) continue
     if (model.scores[p.index] <= 0) continue
-    const age = ageAt(p.birth, today)
+    const age = ages[p.index]
     if (f.minAge !== null && age < f.minAge) continue
     if (f.maxAge !== null && age > f.maxAge) continue
     if (f.minCa != null && (p.ca === null || p.ca < f.minCa)) continue
     if (f.minPa != null && (p.pa === null || p.pa < f.minPa)) continue
     if (q && !normalizeText(p.name).includes(q)) continue
-    const row = evaluate(p, age, model, slots, scorers, today, params, ownLeague)
+    const row = evaluate(p, age, model, slots, rate(p), today, params, ownLeague)
     if (f.maxFee !== null && (row.fee === null || row.fee > f.maxFee)) continue
     if (f.onlyGain && row.gain < params.minGain) continue
     if (f.reach && !withinReach(f.reach, row, model)) continue

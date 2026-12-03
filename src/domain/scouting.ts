@@ -399,8 +399,8 @@ export const SCOUT_PLAYS_AT = 14
 const searchNames = new WeakMap<ScoutDb, string[]>()
 const agesCache = new WeakMap<ScoutDb, { key: string; ages: Int16Array }>()
 
-/** Âges de tous les joueurs à une date (calculés une fois par base et par date). */
-function agesAt(db: ScoutDb, today: GameDate): Int16Array {
+/** Âges de tous les joueurs à une date, par `index` (calculés une fois par base et par date). */
+export function scoutAges(db: ScoutDb, today: GameDate): Int16Array {
   const key = `${today.year}-${today.day}`
   let entry = agesCache.get(db)
   if (entry?.key !== key) {
@@ -410,11 +410,49 @@ function agesAt(db: ScoutDb, today: GameDate): Int16Array {
   return entry.ages
 }
 
+/*
+ * Notes rapides : la base compte plus de 100 000 joueurs, notés sur des dizaines de rôles. Tout est calculé sur des
+ * tableaux typés (attributs affichés de toute la base à la suite, facteurs de familiarité tabulés), avec les mêmes
+ * opérations dans le même ordre que `rateWith` : les notes sont identiques à celles de `rateScout`.
+ */
+
+const VALUE_COUNT = SAVE_VALUES.length
+/** Attribut affiché (1-20) de chaque valeur brute (0-255). */
+const DISPLAYED = Uint8Array.from({ length: 256 }, (_, v) => displayValue(v))
+const displayedCache = new WeakMap<ScoutDb, Uint8Array>()
+
+/** Attributs affichés de tous les joueurs, `VALUE_COUNT` par joueur dans l'ordre des index (calculés une fois par base). */
+function displayedValues(db: ScoutDb): Uint8Array {
+  let all = displayedCache.get(db)
+  if (!all) {
+    all = new Uint8Array(db.players.length * VALUE_COUNT)
+    for (const p of db.players) {
+      const base = p.index * VALUE_COUNT
+      for (let k = 0; k < VALUE_COUNT; k++) all[base + k] = DISPLAYED[p.values[k]]
+    }
+    displayedCache.set(db, all)
+  }
+  return all
+}
+
+let familiarityTable: { version: number; table: Float64Array } | null = null
+
+/** Facteur de familiarité de chaque familiarité brute (0-255 ; 0 et 1 = jamais joué), selon les paramètres en vigueur. */
+function familiarityFactors(): Float64Array {
+  if (familiarityTable?.version !== ratingParamsVersion()) {
+    familiarityTable = {
+      version: ratingParamsVersion(),
+      table: Float64Array.from({ length: 256 }, (_, f) => familiarityFactor(f > 1 ? f : undefined)),
+    }
+  }
+  return familiarityTable.table
+}
+
 /** Rôle préparé pour noter des dizaines de milliers de joueurs : index des valeurs brutes et des postes. */
 interface CompiledRole {
   role: RoleDefinition
-  values: number[]
-  weights: number[]
+  values: Int32Array
+  weights: Float64Array
   total: number
   positions: number[]
 }
@@ -423,32 +461,50 @@ function compileRole(role: RoleDefinition): CompiledRole {
   const list = ratingWeights(role)
   return {
     role,
-    values: list.map(([a]) => VALUE_INDEX[a]),
-    weights: list.map(([, w]) => w),
+    values: Int32Array.from(list, ([a]) => VALUE_INDEX[a]),
+    weights: Float64Array.from(list, ([, w]) => w),
     total: list.reduce((s, [, w]) => s + w, 0),
     positions: role.positions.map((p) => POSITION_INDEX[p]),
   }
 }
 
-/** Même note que `rateScout` (sans le détail), calculée directement sur les valeurs brutes. */
-function fastScore(p: ScoutPlayer, c: CompiledRole): number {
-  if (!c.total) return 0
+/** Moyenne pondérée des attributs affichés d'un joueur (`base` = son index × `VALUE_COUNT`) pour un rôle. */
+function roleAverage(shown: Uint8Array, base: number, c: CompiledRole): number {
+  const { values, weights } = c
   let sum = 0
-  for (let i = 0; i < c.values.length; i++) sum += displayValue(p.values[c.values[i]]) * c.weights[i]
+  for (let k = 0; k < values.length; k++) sum += shown[base + values[k]] * weights[k]
+  return sum / c.total
+}
+
+/** Meilleure familiarité brute du joueur parmi des postes (0 si aucun). */
+function bestFamiliarity(p: ScoutPlayer, positions: readonly number[]): number {
   let fam = 0
-  for (const i of c.positions) if (p.positions[i] > fam) fam = p.positions[i]
-  return Math.round(scoreFromAverage(sum / c.total) * familiarityFactor(fam > 1 ? fam : undefined) * 10) / 10
+  for (let k = 0; k < positions.length; k++) if (p.positions[positions[k]] > fam) fam = p.positions[positions[k]]
+  return fam
+}
+
+const scoreOf = (average: number, factor: number) => Math.round(scoreFromAverage(average) * factor * 10) / 10
+
+/** Même note que `rateScout` (sans le détail), calculée directement sur les valeurs brutes. */
+function fastScore(p: ScoutPlayer, c: CompiledRole, shown: Uint8Array, fams: Float64Array): number {
+  if (!c.total) return 0
+  return scoreOf(roleAverage(shown, p.index * VALUE_COUNT, c), fams[bestFamiliarity(p, c.positions)])
 }
 
 /** Meilleure note parmi des rôles, en ne gardant que ceux dont le joueur connaît au moins un poste. */
-function bestOf(p: ScoutPlayer, roles: CompiledRole[]): { score: number; role: number } {
-  let best = { score: 0, role: -1 }
+function bestOf(p: ScoutPlayer, roles: CompiledRole[], shown: Uint8Array, fams: Float64Array): { score: number; role: number } {
+  let score = 0
+  let role = -1
   for (let r = 0; r < roles.length; r++) {
-    if (!roles[r].positions.some((i) => p.positions[i] > 1)) continue
-    const score = fastScore(p, roles[r])
-    if (score > best.score) best = { score, role: r }
+    const fam = bestFamiliarity(p, roles[r].positions)
+    if (fam <= 1 || !roles[r].total) continue
+    const s = scoreOf(roleAverage(shown, p.index * VALUE_COUNT, roles[r]), fams[fam])
+    if (s > score) {
+      score = s
+      role = r
+    }
   }
-  return best
+  return { score, role }
 }
 
 const bestCache = new WeakMap<ScoutDb, { roles: RoleDefinition[]; version: number; scores: Float32Array; best: Int16Array }>()
@@ -459,8 +515,10 @@ function bestAll(db: ScoutDb, roles: RoleDefinition[], compiled: CompiledRole[])
   if (entry?.roles !== roles || entry.version !== ratingParamsVersion()) {
     const scores = new Float32Array(db.players.length)
     const best = new Int16Array(db.players.length)
+    const shown = displayedValues(db)
+    const fams = familiarityFactors()
     for (const p of db.players) {
-      const b = bestOf(p, compiled)
+      const b = bestOf(p, compiled, shown, fams)
       scores[p.index] = b.score
       best[p.index] = b.role
     }
@@ -476,11 +534,56 @@ export function bestScores(db: ScoutDb, roles: RoleDefinition[]): { scores: Floa
   return entry?.roles === roles && entry.version === ratingParamsVersion() ? entry : bestAll(db, roles, roles.map(compileRole))
 }
 
-/** Note rapide d'un rôle, avec la familiarité au poste donné (sinon au meilleur poste du rôle), pour noter toute la base. */
-export function scoutScorer(role: RoleDefinition, position?: Position): (p: ScoutPlayer) => number {
-  const c = compileRole(role)
-  if (position) c.positions = [POSITION_INDEX[position]]
-  return (p) => fastScore(p, c)
+/** Couple rôle / poste à noter (familiarité au poste donné, sinon au meilleur poste du rôle). */
+export interface RolePart {
+  role: RoleDefinition
+  position?: Position
+}
+
+/**
+ * Notes rapides de plusieurs couples rôle / poste pour des joueurs de la base : `rate(p, out)` écrit dans `out[j]`
+ * la note du couple j. La moyenne d'attributs d'un rôle présent dans plusieurs couples n'est calculée qu'une fois.
+ */
+export function scoutRater(db: ScoutDb, parts: readonly RolePart[]): (p: ScoutPlayer, out: Float64Array) => void {
+  const shown = displayedValues(db)
+  const fams = familiarityFactors()
+  const roles: CompiledRole[] = []
+  const indexOfRole = new Map<string, number>()
+  const roleOf = parts.map(({ role }) => {
+    if (!indexOfRole.has(role.id)) indexOfRole.set(role.id, roles.push(compileRole(role)) - 1)
+    return indexOfRole.get(role.id)!
+  })
+  const positions = parts.map(({ role, position }) => (position ? [POSITION_INDEX[position]] : role.positions.map((x) => POSITION_INDEX[x])))
+  // note sur 100 avant familiarité, par rôle
+  const bases = new Float64Array(roles.length)
+  return (p, out) => {
+    const at = p.index * VALUE_COUNT
+    for (let r = 0; r < roles.length; r++) bases[r] = roles[r].total ? scoreFromAverage(roleAverage(shown, at, roles[r])) : 0
+    for (let j = 0; j < parts.length; j++) {
+      const r = roleOf[j]
+      out[j] = roles[r].total ? Math.round(bases[r] * fams[bestFamiliarity(p, positions[j])] * 10) / 10 : 0
+    }
+  }
+}
+
+/** Comparaison de textes de `localeCompare` (mêmes réglages), bien plus rapide sur des centaines de milliers de paires. */
+const collator = new Intl.Collator()
+const nameRanksCache = new WeakMap<ScoutDb, Int32Array>()
+
+/** Rang alphabétique du nom de chaque joueur (noms égaux = même rang), calculé une fois par base. */
+function nameRanks(db: ScoutDb): Int32Array {
+  let ranks = nameRanksCache.get(db)
+  if (!ranks) {
+    const order = db.players.map((p) => p.index).sort((a, b) => collator.compare(db.players[a].name, db.players[b].name))
+    ranks = new Int32Array(db.players.length)
+    let rank = 0
+    for (let i = 0; i < order.length; i++) {
+      if (i > 0 && collator.compare(db.players[order[i - 1]].name, db.players[order[i]].name) !== 0) rank = i
+      ranks[order[i]] = rank
+    }
+    nameRanksCache.set(db, ranks)
+  }
+  return ranks
 }
 
 /** Montant entre deux bornes facultatives ; un montant inconnu ne passe que s'il n'y a aucune borne. */
@@ -500,13 +603,15 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
   const clubQ = normalizeText(f.club)
   const free = normalizeText(freeLabel)
   const clubMatch = db.clubs.map((c) => !clubQ || normalizeText(c.name).includes(clubQ))
-  const ages = agesAt(db, today)
+  const ages = scoutAges(db, today)
   const positionIdx = f.positions.map((p) => POSITION_INDEX[p])
   // meilleure note : sur tous les rôles (gardée en mémoire), ou sur ceux des postes choisis
   const allRoles = f.roles.map(compileRole)
   const cache = !f.role && !f.positions.length ? bestAll(db, f.roles, allRoles) : null
   const roleSubset = f.positions.length ? allRoles.filter((c) => c.role.positions.some((p) => f.positions.includes(p))) : allRoles
   const chosen = f.role ? compileRole(f.role) : null
+  const shown = displayedValues(db)
+  const fams = familiarityFactors()
 
   const found: { player: ScoutPlayer; age: number; score: number; role: RoleDefinition | null }[] = []
   for (const p of db.players) {
@@ -526,17 +631,18 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     if (!inRange(p.wage, f.minWage, f.maxWage) || !inRange(p.value, f.minValue, f.maxValue)) continue
     if (!inRange(p.ca, f.minCa ?? null, f.maxCa ?? null) || !inRange(p.pa, f.minPa ?? null, f.maxPa ?? null)) continue
     if (q && !names?.[p.index].includes(q)) continue
-    if (chosen) found.push({ player: p, age, score: fastScore(p, chosen), role: chosen.role })
+    if (chosen) found.push({ player: p, age, score: fastScore(p, chosen, shown, fams), role: chosen.role })
     else if (cache) {
       const r = cache.best[p.index]
       found.push({ player: p, age, score: cache.scores[p.index], role: r >= 0 ? f.roles[r] : null })
     } else {
-      const b = bestOf(p, roleSubset)
+      const b = bestOf(p, roleSubset, shown, fams)
       found.push({ player: p, age, score: b.score, role: b.role >= 0 ? roleSubset[b.role].role : null })
     }
   }
   type Found = (typeof found)[number]
-  const byName = (a: Found, b: Found) => a.player.name.localeCompare(b.player.name)
+  const ranks = f.sort === 'name' ? nameRanks(db) : null
+  const byName = (a: Found, b: Found) => collator.compare(a.player.name, b.player.name)
   // libellé puis pays : deux « Premier » de pays différents ne se mélangent pas
   const leagueLabels = f.sort === 'league' ? db.leagues.map((l) => `${leagueLabel(l)} ${l.nation}`) : []
   // valeur de tri de chaque colonne ; null = inconnue (toujours classée en dernier, quel que soit le sens)
@@ -546,7 +652,7 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     ca: (r) => r.player.ca,
     pa: (r) => r.player.pa,
     age: (r) => r.age,
-    name: (r) => r.player.name,
+    name: (r) => ranks![r.player.index],
     club: (r) => (r.player.club >= 0 ? clubName(db, r.player.club) : null),
     league: (r) => leagueLabels[clubLeague(db, r.player.club)] || null,
     foot: (r) => scoutFoot(r.player),
@@ -557,20 +663,24 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
   const stat = f.sort
   const key = isSeasonStat(stat) ? (r: Found) => seasonStat(r.player, stat) : sortKey[stat]
   const dir = (f.desc ?? defaultDescending(f.sort)) ? -1 : 1
-  found.sort((a, b) => {
-    const x = key(a)
-    const y = key(b)
-    if (x === null || y === null) {
-      if (x !== y) return x === null ? 1 : -1
-    } else if (x !== y) {
-      return (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)) * dir
-    }
-    // à égalité : le plus de matchs notés d'abord (note moyenne), puis le nom
-    if (f.sort === 'avgRating' && a.player.ratedMatches !== b.player.ratedMatches) return b.player.ratedMatches - a.player.ratedMatches
-    return byName(a, b)
-  })
+  // clés calculées une fois (le tri compare des centaines de milliers de paires)
+  const keyed = found.map((r) => ({ r, k: key(r) }))
+  const byKey = ({ k: x }: { k: number | string | null }, { k: y }: { k: number | string | null }) => {
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
+    if (x === y) return 0
+    return (typeof x === 'string' ? collator.compare(x, String(y)) : x - Number(y)) * dir
+  }
+  // à égalité : le plus de matchs notés d'abord (note moyenne), puis le nom
+  const full = (a: (typeof keyed)[number], b: (typeof keyed)[number]) => byKey(a, b)
+    || (f.sort === 'avgRating' && a.r.player.ratedMatches !== b.r.player.ratedMatches ? b.r.player.ratedMatches - a.r.player.ratedMatches : 0)
+    || byName(a.r, b.r)
+  // tri par clé seule (rapide), puis départage complet des seules lignes affichées et de celles à égalité avec la dernière
+  keyed.sort(byKey)
+  let end = Math.min(f.limit, keyed.length)
+  while (end > 0 && end < keyed.length && byKey(keyed[end - 1], keyed[end]) === 0) end++
+  const head = keyed.slice(0, end).sort(full)
   // note détaillée (badge) seulement pour les lignes affichées
-  const rows = found.slice(0, f.limit).map(({ player, age, role }): ScoutRow => ({
+  const rows = head.slice(0, f.limit).map(({ r: { player, age, role } }): ScoutRow => ({
     player, age, ratedRole: role, rating: role ? rateScout(player, role) : null,
   }))
   return { rows, total: found.length }

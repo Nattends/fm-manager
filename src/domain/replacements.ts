@@ -3,7 +3,7 @@ import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
 import { rateRole, type RoleRating } from './rating'
 import { ageAt, type GameDate } from './fmSave'
-import { rateScout, scoutScorer, type ScoutDb, type ScoutPlayer } from './scouting'
+import { rateScout, scoutRater, type ScoutDb, type ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition, Tactic } from './types'
 
 /**
@@ -117,11 +117,13 @@ export function scoutReplacements(
 ): { rows: ScoutReplacement[]; total: number } {
   const target = shown(rateTarget(player, parts).score)
   const inSquad = new Set([player, ...squad].map(identity))
-  const scorers = parts.map((p) => scoutScorer(p.role, p.position))
+  const rate = scoutRater(db, parts)
+  const scores = new Float64Array(parts.length)
   const found: { player: ScoutPlayer; age: number; score: number }[] = []
   for (const p of db.players) {
     if (opts.hideLoaned && p.owner >= 0) continue
-    const s = mean(scorers.map((score) => score(p)))
+    rate(p, scores)
+    const s = mean([...scores])
     if (shown(s) < target) continue
     const age = ageAt(p.birth, today)
     if (opts.maxAge !== null && age > opts.maxAge) continue
