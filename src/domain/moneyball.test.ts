@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AGE_BANDS, buildOutput, contractDays, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, leagueTier, outputPoints,
+  AGE_BANDS, buildOutput, compactRows, contractDays, hydrateRows, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, leagueTier, outputPoints,
   primaryPosition, reachOf, normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress, slotGain, squadClubIndex, statValue, withinReach,
   type MoneyballModel, type TeamSlot,
 } from './moneyball'
@@ -245,6 +245,16 @@ describe('évaluation', () => {
     expect(unknown.tier).toBeNull()
     expect(known.score).toBeCloseTo(unknown.score + 2)
     expect(rankMoneyball([known], { weights: { ...ONES.weights, tier: 0 }, sort: 'score', limit: 1 }).rows[0].score).toBeCloseTo(unknown.score)
+  })
+
+  it('recompose les lignes renvoyées par le worker', () => {
+    const p = scout({ value: 1_000_000, wage: 0 })
+    const row = evaluate(p, 26, model, [slot], scorers, TODAY, ONES)
+    const db = { players: [p] } as unknown as ScoutDb
+    const [back] = hydrateRows(db, [slot], structuredClone(compactRows([row])))
+    expect(back).toEqual(row)
+    expect(back.player).toBe(p)
+    expect(back.slot).toBe(slot)
   })
 
   it('donne un bonus de contrat quand l\'indemnité baisse', () => {

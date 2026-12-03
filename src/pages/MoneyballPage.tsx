@@ -25,8 +25,9 @@ import { ratingParamsVersion } from '@/domain/rating'
 import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballModel, setCachedMoneyballRows } from '@/lib/moneyballCache'
 import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
+import { computeModel, computeRows } from '@/lib/moneyballWorker'
 import {
-  buildModel, DEFAULT_WEIGHTS, evaluateMoneyball, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition,
+  DEFAULT_WEIGHTS, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition,
   rankMoneyball, reachOf,
   statValue, squadClubIndex, teamSlots,
   type MoneyballModel, type MoneyballParams, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type OutputStat, type TeamSlot,
@@ -242,16 +243,19 @@ export function MoneyballPage() {
   // cache mémoire : instantané au retour sur l'onglet, vidé uniquement quand la sauvegarde est rafraîchie
   const cachedModel = db ? getCachedMoneyballModel(db, modelKey) : null
   const model = cachedModel ?? (builtModel && builtModel.db === db && builtModel.key === modelKey ? builtModel.model : null)
-  // apprentissage du marché (≈ 1 s sur une base complète) : seulement si absent du cache
+  const modelArgs = useMemo(() => ({ modelKey, roles: bestRoles, params: modelParams }), [modelKey, bestRoles, modelParams])
+  // apprentissage du marché (≈ 1 s sur une base complète, dans le worker) : seulement si absent du cache
   useEffect(() => {
     if (!db || !today || model) return
-    const timer = setTimeout(() => {
-      const m = buildModel(db, bestRoles, today, modelParams)
-      setCachedMoneyballModel(db, modelKey, m)
-      setBuiltModel({ db, key: modelKey, model: m })
-    }, 30)
-    return () => clearTimeout(timer)
-  }, [db, today, model, bestRoles, modelParams, modelKey])
+    let cancelled = false
+    computeModel(db, today, modelArgs)
+      .then((m) => {
+        setCachedMoneyballModel(db, modelArgs.modelKey, m)
+        if (!cancelled) setBuiltModel({ db, key: modelArgs.modelKey, model: m })
+      })
+      .catch((e) => { if (!cancelled) toast.error(String(e)) })
+    return () => { cancelled = true }
+  }, [db, today, model, modelArgs])
 
   const tactic = tactics.find((tc) => tc.id === tacticId) ?? tactics[0] ?? null
   const team = useMemo(() => (tactic ? teamSlots(tactic.slots, players, roles) : []), [tactic, players, roles])
@@ -278,14 +282,22 @@ export function MoneyballPage() {
     const filterSig = JSON.stringify({ ...filters, only: onlySig })
     return `${modelKey}|${activeClub.id}|${tactic?.id ?? ''}|${teamSig}|${filterSig}|${JSON.stringify({ ...evalParams, weights: null })}`
   }, [modelKey, activeClub.id, tactic?.id, team, filters, evalParams])
-  const rows = useMemo(() => {
-    if (!db || !model || !today || !team.length) return null
-    const hit = getCachedMoneyballRows(db, evalCacheKey)
-    if (hit) return hit
-    const computed = evaluateMoneyball(db, model, team, filters, today, evalParams)
-    setCachedMoneyballRows(db, evalCacheKey, computed)
-    return computed
-  }, [db, model, today, team, filters, evalParams, evalCacheKey])
+  // évaluation dans le worker ; l'ancien résultat reste affiché (atténué) pendant le calcul
+  const [evaluated, setEvaluated] = useState<{ key: string; rows: MoneyballRow[] } | null>(null)
+  const cachedRows = db ? getCachedMoneyballRows(db, evalCacheKey) : null
+  useEffect(() => {
+    if (!db || !model || !today || !team.length || cachedRows) return
+    let cancelled = false
+    computeRows(db, model, modelArgs, team, filters, today, evalParams)
+      .then((computed) => {
+        setCachedMoneyballRows(db, evalCacheKey, computed)
+        if (!cancelled) setEvaluated({ key: evalCacheKey, rows: computed })
+      })
+      .catch((e) => { if (!cancelled) toast.error(String(e)) })
+    return () => { cancelled = true }
+  }, [db, model, today, team, filters, evalParams, evalCacheKey, cachedRows, modelArgs])
+  const rows = !team.length ? null : cachedRows ?? evaluated?.rows ?? null
+  const stale = !cachedRows && evaluated !== null && evaluated.key !== evalCacheKey
   // tri et poids : classement des lignes déjà évaluées (quelques millisecondes)
   const rank = useDeferredValue(useMemo(() => ({ weights, sort, desc, limit: LIMIT }), [weights, sort, desc]))
   const result = useMemo(() => (rows ? rankMoneyball(rows, rank) : null), [rows, rank])
@@ -520,7 +532,12 @@ export function MoneyballPage() {
       </FilterBar>
 
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+        <div className={cn('min-h-0 min-w-0 flex-1 overflow-auto transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
+          {stale && (
+            <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/90 px-2 py-1 text-xs text-muted-foreground ring-1 ring-border">
+              <Loader2Icon className="size-3.5 animate-spin" />{t.moneyball.computing}
+            </div>
+          )}
           {!result ? (
             <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.moneyball.computing}</div>
           ) : (

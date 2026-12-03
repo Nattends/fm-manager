@@ -929,6 +929,19 @@ export function evaluateMoneyball(
   return found
 }
 
+/** Ligne évaluée sans ses objets (joueur, poste) : ce que renvoie le worker, recomposé par `hydrateRows`. */
+export type CompactRow = Omit<MoneyballRow, 'player' | 'slot'> & { index: number; slotId: string | null }
+
+export function compactRows(rows: MoneyballRow[]): CompactRow[] {
+  return rows.map(({ player, slot, ...rest }) => ({ ...rest, index: player.index, slotId: slot?.slotId ?? null }))
+}
+
+/** Lignes complètes d'après la base et les postes de l'équipe de ce côté-ci. */
+export function hydrateRows(db: ScoutDb, team: TeamSlot[], rows: CompactRow[]): MoneyballRow[] {
+  const slots = new Map(team.map((s) => [s.slotId, s]))
+  return rows.map(({ index, slotId, ...rest }) => ({ ...rest, player: db.players[index], slot: slotId === null ? null : slots.get(slotId) ?? null }))
+}
+
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
 
 /** Valeur triée de chaque colonne ; null = inconnue (toujours en dernier). */

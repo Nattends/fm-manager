@@ -20,6 +20,13 @@ export function saveYouth(path: string, clubId: number): Promise<YouthPlayer[]> 
 
 let scouting: Promise<ScoutDb | null> | null = null
 let scoutingResolved: ScoutDb | null | undefined = undefined
+/** Octets bruts de chaque base décodée (le calcul Moneyball les décode à nouveau dans un worker). */
+const scoutingBytes = new WeakMap<ScoutDb, Uint8Array>()
+
+/** Octets bruts d'une base chargée par `loadScouting`. */
+export function rawScouting(db: ScoutDb): Uint8Array | undefined {
+  return scoutingBytes.get(db)
+}
 
 /** Enregistre tous les joueurs de la sauvegarde comme base de scouting ; renvoie leur nombre. */
 export async function refreshScouting(path: string): Promise<number> {
@@ -38,7 +45,12 @@ export function peekScouting(): ScoutDb | null | undefined {
 /** Base de scouting enregistrée (null si elle n'a jamais été créée), gardée en mémoire entre les pages. */
 export function loadScouting(): Promise<ScoutDb | null> {
   scouting ??= invoke<ArrayBuffer>('fm_scout_data')
-    .then((buf) => decodeScouting(new Uint8Array(buf)))
+    .then((buf) => {
+      const bytes = new Uint8Array(buf)
+      const db = decodeScouting(bytes)
+      if (db) scoutingBytes.set(db, bytes)
+      return db
+    })
     .then((db) => {
       scoutingResolved = db
       return db
