@@ -166,6 +166,20 @@ async fn fm_save_youth(path: String, club_id: u32) -> Result<Vec<fm_save::YouthP
     .map_err(|e| e.to_string())?
 }
 
+/// Taille et date de modification (ms) d'un fichier, pour voir qu'une sauvegarde a été réécrite ; None s'il n'existe pas.
+#[derive(serde::Serialize)]
+struct FileStamp {
+  size: u64,
+  modified: u64,
+}
+
+#[tauri::command]
+fn fm_save_stamp(path: String) -> Option<FileStamp> {
+  let meta = std::fs::metadata(&path).ok()?;
+  let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+  Some(FileStamp { size: meta.len(), modified })
+}
+
 /// Fichier de la base de scouting, dans le dossier de données de l'appli.
 fn scouting_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
   use tauri::Manager;
@@ -258,6 +272,7 @@ pub fn run() {
       fm_save_scan,
       fm_save_players,
       fm_save_youth,
+      fm_save_stamp,
       fm_scout_refresh,
       fm_scout_data,
       fm_scout_archive,

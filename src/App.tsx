@@ -1,6 +1,7 @@
 import { LayoutGridIcon, Loader2Icon, RadarIcon, RefreshCwIcon, SettingsIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
+import { useSaveWatch } from '@/lib/useSaveWatch'
 import { cn } from '@/lib/utils'
 import { checkForUpdate } from '@/lib/updates'
 import { restoreWindow, trackWindow } from '@/lib/windowMode'
@@ -86,9 +87,11 @@ export default function App() {
   // Rafraîchissement rapide : la page est remontée ensuite (scouting et jeunes relisent leurs données).
   const { refreshing, refresh } = useSaveRefresh()
   const [refreshCount, setRefreshCount] = useState(0)
-  const quickRefresh = async () => {
-    if (await refresh()) setRefreshCount((n) => n + 1)
+  const quickRefresh = async (auto = false) => {
+    if (await refresh(false, auto)) setRefreshCount((n) => n + 1)
   }
+  // relecture automatique quand le jeu réécrit la sauvegarde liée au club
+  useSaveWatch(loading || error ? undefined : activeClub?.id, () => quickRefresh(true))
   const setPage = (next: PageRef) => {
     setPageState(next)
     try {
@@ -167,7 +170,7 @@ export default function App() {
               </span>
             )}
             {!loading && !error && (
-              <button onClick={quickRefresh} disabled={refreshing} title={t.nav.quickRefreshTitle}
+              <button onClick={() => void quickRefresh()} disabled={refreshing} title={t.nav.quickRefreshTitle}
                 className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-slate-100 disabled:opacity-60">
                 <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
                 <span className="max-xl:hidden">{refreshing ? t.settings.refreshing : t.nav.quickRefresh}</span>

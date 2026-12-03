@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { savePlayers, scanSave } from '@/data/fmSave'
+import { savePlayers, saveStamp, scanSave } from '@/data/fmSave'
 import { pickSaveClub, todayGameDate } from '@/domain/fmSave'
 import { historyDate, oldSaveEntries } from '@/domain/history'
 import { useI18n } from '@/i18n'
@@ -10,7 +10,7 @@ import { askConfirm } from './confirm'
 import { recordSaveImport } from './history'
 import { archiveOldSave } from './scoutArchive'
 import { refreshFromSave } from './refreshFromSave'
-import { lastSavePath, setSaveLink, getSaveLink } from './saveLink'
+import { lastSavePath, setSaveLink, getSaveLink, setSaveStamp } from './saveLink'
 
 /**
  * Rafraîchissement depuis la sauvegarde liée au club actif (bouton de l'en-tête et Réglages) :
@@ -26,8 +26,11 @@ export function useSaveRefresh() {
     return typeof picked === 'string' ? picked : null
   }
 
-  /** Avec `choose`, demande d'abord une autre sauvegarde, qui devient celle du club. */
-  const refresh = async (choose = false): Promise<boolean> => {
+  /**
+   * Avec `choose`, demande d'abord une autre sauvegarde, qui devient celle du club ; `auto` : relecture lancée par la
+   * surveillance du fichier (`useSaveWatch`).
+   */
+  const refresh = async (choose = false, auto = false): Promise<boolean> => {
     if (refreshing) return false
     setRefreshing(true)
     try {
@@ -39,11 +42,14 @@ export function useSaveRefresh() {
       const r = await refreshFromSave(activeClub, players, savePlayer, pickSave, deletePlayer,
         (gone) => askConfirm(t.settings.refreshRemoveConfirm(gone.map((p) => p.name).join('\n'), gone.length)))
       if (!r) return false
+      // état du fichier relu : la surveillance ne le relira pas une seconde fois
+      await saveStamp(r.path).then((s) => s && setSaveStamp(activeClub.id, r.path, s)).catch(() => undefined)
       const recorded = await recordSaveImport({
         clubId: activeClub.id, clubName: activeClub.name, gameDate: r.gameDate, imported: r.imported, shortlist,
         withScouting: true, recordHistory, unshortlist,
       }).catch((e) => { console.warn('Historique non enregistré', e); return null })
       const notes = [
+        auto && t.settings.autoRefreshed,
         r.removed > 0 && t.settings.refreshRemoved(r.removed), r.missing > 0 && t.settings.refreshMissing(r.missing),
         recorded && recorded.recruited.length > 0 && t.settings.refreshRecruited(recorded.recruited.join(', ')),
       ].filter(Boolean).join(' ')

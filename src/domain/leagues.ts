@@ -33,10 +33,13 @@ export function leagueName(rule: string): string {
   return name || rule
 }
 
-/** Nom affiché d'un championnat, avec le numéro du groupe quand la division en a plusieurs ; '' si inconnu. */
+/**
+ * Nom affiché d'un championnat : nom complet du jeu, sinon nom tiré de la règle ; avec le numéro du groupe quand
+ * plusieurs groupes ont le même nom ; '' si inconnu.
+ */
 export function leagueLabel(league: ScoutLeague | undefined): string {
   if (!league) return ''
-  const name = leagueName(league.rule)
+  const name = league.fullName || leagueName(league.rule)
   return league.group ? `${name} (${league.group})` : name
 }
 

@@ -6,7 +6,9 @@ import { toast } from 'sonner'
 import { askConfirm } from '@/lib/confirm'
 import { changeAttrThreshold, resetAttrThresholds, useAttrThresholds } from '@/lib/attrThresholds'
 import { LOGO_STYLES, setLogoStyle, useLogoStyle } from '@/lib/logoStyle'
-import { getSaveLink } from '@/lib/saveLink'
+import { getSaveLink, setAutoRefresh } from '@/lib/saveLink'
+import { useAutoRefresh } from '@/lib/useSaveWatch'
+import { Switch } from '@/components/ui/switch'
 import { archiveInfo, clearArchives, type ArchiveInfo } from '@/lib/scoutArchive'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { appVersion, checkForUpdate } from '@/lib/updates'
@@ -74,6 +76,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const [version, setVersion] = useState('')
   const [checking, setChecking] = useState(false)
   const { refreshing, refresh: runRefresh, addOldSave } = useSaveRefresh()
+  const autoRefresh = useAutoRefresh()
   const [saveLink, setSaveLinkState] = useState(() => getSaveLink(activeClub.id))
   useEffect(() => {
     appVersion().then(setVersion).catch(() => setVersion('?'))
@@ -249,6 +252,13 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 <HistoryIcon />{t.history.addOldSave}
               </Button>
             </div>
+            <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-[13px]">
+              <Switch className="mt-0.5" checked={autoRefresh} onCheckedChange={setAutoRefresh} />
+              <span>
+                <span className="text-slate-200">{t.settings.autoRefresh}</span>
+                <span className="block text-xs text-muted-foreground">{t.settings.autoRefreshText}</span>
+              </span>
+            </label>
           </Panel>
 
           <ArchivePanel clubId={activeClub.id} busy={refreshing} />

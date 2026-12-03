@@ -26,7 +26,13 @@ export interface ScoutClub {
 export interface ScoutLeague {
   rule: string
   nation: string
-  /** Numéro du groupe (1, 2…) quand la même règle sert à plusieurs groupes d'une division, 0 sinon. */
+  /**
+   * Nom complet et nom court affichés par le jeu (« Sky Bet Championship », « EFL Championship »), lus dans les matchs
+   * à venir (base FMS9) ; absents ou vides si inconnus (championnat pas encore commencé, base plus ancienne).
+   */
+  fullName?: string
+  shortName?: string
+  /** Numéro du groupe (1, 2…) quand plusieurs groupes d'une division ont le même nom, 0 sinon. */
   group: number
 }
 
@@ -107,10 +113,11 @@ export interface ScoutDb {
  * après la valeur, FMS5 les stats de la saison après la note (minutes u16, 5 × u8, 9 × u16 : voir SeasonStats),
  * FMS6 les stats étendues après xA (7 × u16 : fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis ;
  * 2 × u8 : arrêts, buts encaissés), FMS7 le CA et le PA (2 × u8, 0 = inconnu) avant le nom, FMS8 les championnats
- * (table [u16 n] × (nation u16, règle [u16 + texte]) avant les clubs, puis championnat u16 de chaque club, FFFF = inconnu) ;
+ * (table [u16 n] × (nation u16, règle [u16 + texte]) avant les clubs, puis championnat u16 de chaque club, FFFF = inconnu),
+ * FMS9 le nom complet et le nom court de chaque championnat après sa règle ([u16 + texte], vides si inconnus) ;
  * FMS2 (bases plus anciennes) n'a rien de tout ça.
  */
-const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8']
+const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8', 'FMS9']
 const NONE = 0xffffffff
 
 /** Champs présents selon la version du format. */
@@ -121,6 +128,7 @@ interface Format {
   extended: boolean
   withAbility: boolean
   withLeagues: boolean
+  withLeagueNames: boolean
 }
 
 function formatOf(magic: string): Format {
@@ -131,6 +139,7 @@ function formatOf(magic: string): Format {
     extended: magic >= 'FMS6',
     withAbility: magic >= 'FMS7',
     withLeagues: magic >= 'FMS8',
+    withLeagueNames: magic >= 'FMS9',
   }
 }
 
@@ -209,16 +218,23 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
   if (f.withLeagues) {
     for (let n = r.u16(), i = 0; i < n; i++) {
       const nation = FM_NATIONS[r.u16()] ?? ''
-      leagues.push({ rule: r.text(r.u16()), nation, group: 0 })
+      const rule = r.text(r.u16())
+      const league: ScoutLeague = { rule, nation, group: 0 }
+      if (f.withLeagueNames) {
+        league.fullName = r.text(r.u16())
+        league.shortName = r.text(r.u16())
+      }
+      leagues.push(league)
     }
-    // groupes d'une même division : numérotés dans l'ordre de la sauvegarde
+    // groupes d'une même division sans nom distinct (« Serie C Girone A » en a un) : numérotés dans l'ordre de la sauvegarde
+    const key = (l: ScoutLeague) => `${l.rule}\n${l.fullName ?? ''}`
     const count = new Map<string, number>()
-    for (const l of leagues) count.set(l.rule, (count.get(l.rule) ?? 0) + 1)
+    for (const l of leagues) count.set(key(l), (count.get(key(l)) ?? 0) + 1)
     const seen = new Map<string, number>()
     for (const l of leagues) {
-      if (count.get(l.rule)! < 2) continue
-      l.group = (seen.get(l.rule) ?? 0) + 1
-      seen.set(l.rule, l.group)
+      if (count.get(key(l))! < 2) continue
+      l.group = (seen.get(key(l)) ?? 0) + 1
+      seen.set(key(l), l.group)
     }
   }
   const clubs: ScoutClub[] = []

@@ -28,6 +28,8 @@ L'effectif s'importe **directement depuis une sauvegarde FM27** (fichier `.fm`),
 - **Shortlist** enregistrée par club (base SQLite) ; un joueur qui arrive dans l'effectif en est retiré automatiquement à la lecture suivante.
 - **Moneyball** calculé dans un Web Worker : l'interface reste fluide pendant l'évaluation.
 - **Réglages › Rafraîchir les données** : relit la sauvegarde liée au club actif (retenue lors de l'import), met à jour l'effectif (nouvelles recrues créées) et la base de scouting. « Changer de sauvegarde… » pour en lier une autre.
+- **Rafraîchissement automatique** (activé par défaut, Réglages › Données) : quand le jeu réécrit la sauvegarde liée, l'appli la relit dès que l'écriture est terminée.
+- **Championnats** : chaque club est relié à son championnat, avec le nom complet affiché par le jeu (« Sky Bet Championship », « Serie A Enilive »), lu dans les matchs à venir ; à défaut (championnat pas encore commencé), un nom tiré de la règle du jeu.
 
 ### Notes par rôle
 - Les 68 rôles FM26/FM27 (40 avec ballon, 28 sans ballon), avec leurs attributs clés (poids 3) et préférés (poids 1), plus les attributs physiques de la ligne (poids 5). Chaque poste a un rôle avec ballon et un rôle sans ballon par défaut ; dans la tactique, le choix du rôle propose d'abord ceux du poste et de la phase affichée.

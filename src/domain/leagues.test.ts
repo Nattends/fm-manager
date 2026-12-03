@@ -22,6 +22,10 @@ describe('championnats', () => {
     expect(leagueLabel({ rule: 'ita_c_division', nation: 'it', group: 2 })).toBe('C Division (2)')
     expect(leagueLabel({ rule: 'ita_a', nation: 'it', group: 0 })).toBe('A')
     expect(leagueLabel(undefined)).toBe('')
+    // nom complet du jeu quand il est connu
+    expect(leagueLabel({ rule: 'ita_a', nation: 'it', fullName: 'Serie A Enilive', shortName: 'Serie A', group: 0 })).toBe('Serie A Enilive')
+    expect(leagueLabel({ rule: 'swe_prem', nation: 'se', fullName: '', shortName: '', group: 0 })).toBe('Premier')
+    expect(leagueLabel({ rule: 'x_y', nation: 'it', fullName: 'Same', group: 2 })).toBe('Same (2)')
   })
 
   it('niveau = moyenne des niveaux de ses clubs connus', () => {

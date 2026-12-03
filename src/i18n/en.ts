@@ -423,6 +423,9 @@ export const en = {
     refreshRemoveConfirm: (names: string, n: number) =>
       `${n} player(s) are no longer in the save's squad (sold, released…):\n\n${names}\n\nRemove them from the app? Their notes and photo will be lost.`,
     refreshFailed: (m: string) => `Refresh failed: ${m}`,
+    autoRefresh: 'Refresh automatically when the game saves',
+    autoRefreshText: 'Checks the linked save every few seconds and re-reads it once the game has finished writing it.',
+    autoRefreshed: 'The save was updated by the game.',
   },
   youth: {
     title: 'Youth & reserves',

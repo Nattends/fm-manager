@@ -677,21 +677,30 @@ fn season_stats(d: &[u8]) -> HashMap<u32, SeasonStats> {
 /// Distance maximale entre une fiche club et sa liste d'équipes.
 const TEAM_LIST_MAX: usize = 60_000;
 
+/// Borne des identifiants de nation (249 au plus dans `FM_NATIONS`, src/domain/fmSave.ts).
+const MAX_NATION: u32 = 400;
+
 /// Fiches club : `[id u32][uid u32][uid u32][0][nation u32][FFFFFFFF][nation][nation][u32][? ? ? 10 ? ?][nom][nom court]`,
 /// puis plus loin `00 FF 00 n` suivi des n équipes du club.
 fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
   let mut clubs: Vec<(usize, RawClub)> = Vec::new();
   let mut i = 0;
   while i + 64 < d.len() {
-    // les octets autour du 0x10 sont des drapeaux (variables) : la nation répétée trois fois rend le motif sûr.
-    // Le 0x10 lui-même porte des bits de drapeau : 0x11 (Blackburn), 0x12 (Manchester United, Milan, Naples),
-    // 0x14 (Marseille, Francfort)… ~320 clubs ; les autres valeurs ne donnent que des noms illisibles (écartés plus bas).
-    if !(0x10..0x20).contains(&d[i + 36])
+    // les octets autour du 0x10 sont des drapeaux (variables). Le 0x10 lui-même porte des bits de drapeau :
+    // 0x11 (Blackburn), 0x12 (Manchester United, Milan, Naples), 0x14 (Marseille, Francfort)… ~320 clubs ;
+    // il vaut 0 pour les équipes B inscrites comme clubs (Atlético B, Benfica B, Stuttgart II).
+    // Les autres valeurs ne donnent que des noms illisibles (écartés plus bas).
+    let nation = |o: usize| u32_at(d, i + o);
+    if !(d[i + 36] == 0 || (0x10..0x20).contains(&d[i + 36]))
       || u32_at(d, i + 4) != u32_at(d, i + 8)
       || d[i + 12] != 0
       || u32_at(d, i + 17) != NONE
-      || u32_at(d, i + 13) != u32_at(d, i + 21)
-      || u32_at(d, i + 13) != u32_at(d, i + 25)
+      // nation du championnat (@13) et du club (@21, @25) : elles diffèrent pour un club gallois en Angleterre
+      // (Swansea), canadien en MLS (Montréal) ; @13 est vide pour un club hors championnat (Augnablik)
+      || (nation(13) >= MAX_NATION && nation(13) != NONE)
+      || nation(21) >= MAX_NATION
+      || nation(25) >= MAX_NATION
+      || (nation(13) != nation(25) && nation(21) != nation(25) && nation(13) != NONE)
     {
       i += 1;
       continue;
@@ -716,7 +725,7 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
       id: u32_at(d, i),
       name: String::from_utf8_lossy(&d[i + 43..i + 43 + len]).into_owned(),
       short_name: short,
-      nation: u32_at(d, i + 13),
+      nation: if u32_at(d, i + 13) == NONE { u32_at(d, i + 25) } else { u32_at(d, i + 13) },
       teams: Vec::new(),
       women: false,
     };
@@ -739,7 +748,8 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
         return None;
       }
       let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
-      teams.iter().all(|&t| t < 1_000_000).then_some((teams, d[q + 2] == 1))
+      // une fausse liste `00 FF 01 01 [0]` précède parfois la vraie (U.S. Lecce)
+      teams.iter().all(|&t| t > 0 && t < 1_000_000).then_some((teams, d[q + 2] == 1))
     });
     if let Some((teams, women)) = list {
       clubs[k].1.teams = teams;
@@ -749,11 +759,89 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
   clubs.into_iter().map(|(_, c)| c).collect()
 }
 
-/// Championnat : nom du fichier de règles (« eng_prem », « esp_second_b_group »…), nation de ses clubs.
+/// Championnat : nom du fichier de règles (« eng_prem », « esp_second_b_group »…), nation de ses clubs, nom complet
+/// et nom court tels que le jeu les affiche (« Premier League », « Sky Bet Championship » / « EFL Championship » ;
+/// vides si aucun match du championnat n'est dans la sauvegarde, voir `match_competitions`).
 /// Une même règle sert à chaque groupe d'une division à poules (un objet par groupe).
 pub struct League {
   name: String,
   nation: u32,
+  full_name: String,
+  short_name: String,
+}
+
+/// Fiche de match, après le nom court de la compétition : `02 FF×22 00×8 02`.
+const MATCH_KEY: [u8; 31] = {
+  let mut k = [0u8; 31];
+  let mut i = 0;
+  while i < 22 {
+    k[i] = 0xff;
+    i += 1;
+  }
+  k[30] = 2;
+  k
+};
+
+/// Texte `[u32 longueur][texte]` qui finit à `end` (longueur de 1 à `max`), lisible.
+fn text_ending_at(d: &[u8], end: usize, max: usize) -> Option<(usize, String)> {
+  (1..=max.min(end.saturating_sub(4))).find_map(|len| {
+    let start = end - len;
+    if u32_at(d, start - 4) as usize != len {
+      return None;
+    }
+    let s = std::str::from_utf8(&d[start..end]).ok()?;
+    (!s.chars().any(char::is_control)).then(|| (start - 4, s.to_string()))
+  })
+}
+
+/// Match du calendrier : noms de la compétition, équipe à l'extérieur.
+struct Fixture {
+  name: String,
+  short: String,
+  away: u32,
+}
+
+/// Matchs à venir de la sauvegarde, par équipe à domicile : `[nom][nom court] 02 FF×22 00×8 02 [u32][u32][stade]
+/// 03 02 [équipe à domicile u32] 02 [u32] 00 00 01 [u32][u32] 00 03 02 [équipe à l'extérieur u32]`.
+fn match_competitions(d: &[u8]) -> HashMap<u32, Vec<Fixture>> {
+  let mut out: HashMap<u32, Vec<Fixture>> = HashMap::new();
+  let mut p = 0;
+  while let Some(m) = find(d, &MATCH_KEY, p) {
+    p = m + MATCH_KEY.len();
+    if m < 16 || d[m - 1] != 2 || m + 60 > d.len() {
+      continue;
+    }
+    let Some((s, short)) = text_ending_at(d, m - 1, 60) else { continue };
+    let Some((_, name)) = text_ending_at(d, s, 100) else { continue };
+    let stadium = m + 39;
+    let len = u32_at(d, stadium) as usize;
+    let t = stadium + 4 + len;
+    if len > 120 || t + 29 > d.len() || d[t..t + 2] != [3, 2] || d[t + 23..t + 25] != [3, 2] {
+      continue;
+    }
+    out.entry(u32_at(d, t + 2)).or_default().push(Fixture { name, short, away: u32_at(d, t + 25) });
+  }
+  out
+}
+
+/// Mots des noms de coupes et de matchs amicaux (avant le début d'un championnat, ses équipes ne jouent qu'eux).
+const CUP_WORDS: [&str; 10] = ["friendly", "cup", "copa", "coupe", "coppa", "pokal", "bikar", "beker", "taça", "kupa"];
+
+/// Nom complet et nom court d'un championnat : la compétition des matchs entre deux équipes de la liste qui en réunit
+/// le plus à domicile, s'il y en a au moins la moitié et que ce n'est pas une coupe (`CUP_WORDS`).
+fn league_title(teams: &[u32], matches: &HashMap<u32, Vec<Fixture>>) -> Option<(String, String)> {
+  let set: HashSet<u32> = teams.iter().copied().collect();
+  let mut by_name: HashMap<(&str, &str), HashSet<u32>> = HashMap::new();
+  for t in teams {
+    for m in matches.get(t).into_iter().flatten() {
+      let lower = m.name.to_lowercase();
+      if set.contains(&m.away) && !CUP_WORDS.iter().any(|w| lower.contains(w)) {
+        by_name.entry((&m.name, &m.short)).or_default().insert(*t);
+      }
+    }
+  }
+  let ((name, short), hosts) = by_name.into_iter().max_by(|a, b| a.1.len().cmp(&b.1.len()).then_with(|| b.0.cmp(&a.0)))?;
+  (hosts.len() * 2 >= teams.len()).then(|| (name.to_string(), short.to_string()))
 }
 
 /// Clé du fichier de règles d'une compétition : « file » à l'envers, chaîne `01 1A [u32 longueur][texte]`.
@@ -828,9 +916,9 @@ fn competition_teams(d: &[u8], s: usize, known: &HashMap<u32, usize>) -> Option<
 const NOT_NATION: [&str; 8] = ["eur", "afr", "asi", "sam", "nam", "oce", "int", "wmn"];
 /// Mots d'une règle qui n'est pas un championnat d'équipes premières : coupes, supercoupes, barrages, matchs de gala,
 /// équipes réserves, de jeunes ou féminines.
-const NOT_LEAGUE: [&str; 17] = [
-  "cup", "charity", "trophy", "shield", "playoff", "champs", "stars", "interport", "toto", "youth", "res", "reserve",
-  "reserves", "future", "intermediate", "wmn", "comp",
+const NOT_LEAGUE: [&str; 18] = [
+  "cup", "copa", "charity", "trophy", "shield", "playoff", "champs", "stars", "interport", "toto", "youth", "res",
+  "reserve", "reserves", "future", "intermediate", "wmn", "comp",
 ];
 
 /// Règle d'un championnat national : `[nation sur 3 lettres]_…`, sans mot de coupe ni catégorie de jeunes (u19…).
@@ -839,7 +927,9 @@ const NOT_LEAGUE: [&str; 17] = [
 fn is_league_rule(name: &str) -> bool {
   let mut words = name.split('_');
   let Some(nation) = words.next() else { return false };
-  if nation.len() != 3 || !nation.bytes().all(|b| b.is_ascii_lowercase()) || NOT_NATION.contains(&nation) {
+  // coupe régionale du Nordeste (« bra_north_east_regional_champ ») : les clubs de Série D y prendraient le pas sur
+  // leur championnat d'État
+  if nation.len() != 3 || !nation.bytes().all(|b| b.is_ascii_lowercase()) || NOT_NATION.contains(&nation) || name.contains("regional_champ") {
     return false;
   }
   words.all(|w| {
@@ -848,9 +938,9 @@ fn is_league_rule(name: &str) -> bool {
   })
 }
 
-/// Championnat secondaire d'un club qui en joue deux (championnats d'État brésiliens, tournoi régional du Nordeste).
+/// Championnat secondaire d'un club qui en joue deux (championnats d'État brésiliens).
 fn is_side_league(name: &str) -> bool {
-  name.split('_').any(|w| w == "state") || name.contains("regional_champ")
+  name.split('_').any(|w| w == "state")
 }
 
 /// Championnat de chaque club (par index dans `clubs`) : celui qui contient son équipe A.
@@ -905,7 +995,8 @@ fn parse_leagues(d: &[u8], clubs: &[RawClub]) -> (Vec<League>, Vec<Option<usize>
       *nations.entry(clubs[c].nation).or_default() += 1;
     }
     let nation = nations.into_iter().max_by_key(|&(n, count)| (count, std::cmp::Reverse(n))).map_or(0, |(n, _)| n);
-    leagues.push((League { name: name.to_string(), nation }, teams));
+    let league = League { name: name.to_string(), nation, full_name: String::new(), short_name: String::new() };
+    leagues.push((league, teams));
   }
   // championnat principal d'abord, puis le plus grand ; à égalité, le premier du fichier
   let rank = |l: usize| (!is_side_league(&leagues[l].0.name), leagues[l].1.len());
@@ -929,10 +1020,15 @@ fn parse_leagues(d: &[u8], clubs: &[RawClub]) -> (Vec<League>, Vec<Option<usize>
   for &l in of_club.iter().flatten() {
     used[l] = Some(0);
   }
+  let matches = match_competitions(d);
   let mut kept = Vec::new();
-  for (l, (league, _)) in leagues.into_iter().enumerate() {
+  for (l, (mut league, teams)) in leagues.into_iter().enumerate() {
     if used[l].is_some() {
       used[l] = Some(kept.len());
+      if let Some((full, short)) = league_title(&teams, &matches) {
+        league.full_name = full;
+        league.short_name = short;
+      }
       kept.push(league);
     }
   }
@@ -1122,8 +1218,8 @@ impl ParsedSave {
 
   /// Base de scouting : tous les joueurs, en binaire compact (décodé par src/domain/scouting.ts).
   ///
-  /// `FMS8`, horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
-  /// championnats [u16 n] × (nation u16, règle [u16 + texte]),
+  /// `FMS9`, horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
+  /// championnats [u16 n] × (nation u16, règle, nom complet, nom court [u16 + texte] ; noms vides si inconnus),
   /// clubs [u32 n] × (nation u16, championnat u16 (FFFF si inconnu), nom [u16 + texte]),
   /// joueurs [u32 n] × (15 postes, 54 valeurs, naissance jour/année u16,
   /// nation u16, club u32, club propriétaire u32 (FFFFFFFF si aucun), fin de contrat jour/année u16, salaire hebdomadaire u32 (£),
@@ -1131,7 +1227,7 @@ impl ParsedSave {
   /// stats de la saison : minutes u16, titularisations, entrées, buts, passes D, homme du match (u8), passes tentées,
   /// réussies, tacles tentés, gagnés, dribbles, tirs, cadrés, xG×100, xA×100 (u16), fautes commises, subies, duels aériens,
   /// gagnés, hors-jeu, centres, réussis (u16), arrêts, buts encaissés (u8), CA, PA (u8, 0 si inconnus), nom [u8 + texte]).
-  /// `FMS7` : sans championnats (ni la table, ni le u16 des clubs) ; `FMS6` : sans CA ni PA ; `FMS5` : sans les stats après xA ; `FMS4` : sans les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
+  /// `FMS8` : championnats sans leurs noms ; `FMS7` : sans championnats (ni la table, ni le u16 des clubs) ; `FMS6` : sans CA ni PA ; `FMS5` : sans les stats après xA ; `FMS4` : sans les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
   pub fn scouting_snapshot(&self, path: &str, refreshed_at: u64) -> Vec<u8> {
     fn text16(out: &mut Vec<u8>, s: &str) {
       let b = &s.as_bytes()[..s.len().min(u16::MAX as usize)];
@@ -1140,18 +1236,20 @@ impl ParsedSave {
     }
     let owner = self.team_owner();
     let mut out = Vec::with_capacity(self.players.len() * 136 + self.clubs.len() * 24);
-    out.extend_from_slice(b"FMS8");
+    out.extend_from_slice(b"FMS9");
     out.extend_from_slice(&refreshed_at.to_le_bytes());
     text16(&mut out, path);
     let date = self.game_date.unwrap_or(GameDate { day: 0, year: 0 });
     out.extend_from_slice(&date.day.to_le_bytes());
     out.extend_from_slice(&date.year.to_le_bytes());
-    // FMS8 : championnats
+    // FMS8 : championnats ; FMS9 : avec leurs noms complet et court
     let leagues = &self.leagues[..self.leagues.len().min(u16::MAX as usize)];
     out.extend_from_slice(&(leagues.len() as u16).to_le_bytes());
     for l in leagues {
       out.extend_from_slice(&(l.nation as u16).to_le_bytes());
       text16(&mut out, &l.name);
+      text16(&mut out, &l.full_name);
+      text16(&mut out, &l.short_name);
     }
     out.extend_from_slice(&(self.clubs.len() as u32).to_le_bytes());
     for (i, c) in self.clubs.iter().enumerate() {
@@ -1424,6 +1522,201 @@ mod tests {
         if near * 2 >= ids.len() - 1 {
           println!("équipe {} @{k} ({near}/{} voisines) avant : {}", ids[0], ids.len() - 1, hex(k.saturating_sub(64), 64));
           println!("    après : {}", hex(k, 96));
+        }
+      }
+    }
+  }
+
+  /// Recherche : occurrences du texte `FM_TEXT` (octets avant en hexadécimal, texte autour).
+  #[test]
+  #[ignore]
+  fn find_text() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let text = std::env::var("FM_TEXT").expect("FM_TEXT");
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    let mut p = 0;
+    let mut n = 0;
+    while let Some(k) = find(&d, text.as_bytes(), p) {
+      p = k + 1;
+      n += 1;
+      if n > 40 {
+        continue;
+      }
+      let a = k.saturating_sub(std::env::var("FM_BEFORE").ok().and_then(|s| s.parse().ok()).unwrap_or(48));
+      let hex: Vec<String> = d[a..k].iter().map(|b| format!("{b:02x}")).collect();
+      let around = String::from_utf8_lossy(&d[k.saturating_sub(120)..(k + 160).min(d.len())]).replace(|c: char| c.is_control(), ".");
+      let after: usize = std::env::var("FM_AFTER").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+      let hex_after: Vec<String> = d[k..(k + after).min(d.len())].iter().map(|b| format!("{b:02x}")).collect();
+      println!("@{k}\n  {}\n  {around}\n  après : {}", hex.join(" "), hex_after.join(" "));
+    }
+    println!("{n} occurrences");
+  }
+
+  /// Recherche : clés `eman` (name) proches d'une clé `elif` (règle) dont le nom contient `FM_RULE`.
+  #[test]
+  #[ignore]
+  fn rule_names() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let rule = std::env::var("FM_RULE").expect("FM_RULE");
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    let text = |k: usize| {
+      let len = u32_at(&d, k + 6) as usize;
+      (len <= 200 && k + 10 + len <= d.len()).then(|| String::from_utf8_lossy(&d[k + 10..k + 10 + len]).into_owned())
+    };
+    let mut p = 0;
+    while let Some(k) = find(&d, &RULES_KEY, p) {
+      p = k + 1;
+      let Some(name) = text(k) else { continue };
+      if !name.contains(&rule) {
+        continue;
+      }
+      // chaînes `xxxx 01 1A [len][texte]` à ±3000 octets
+      let mut keys = Vec::new();
+      let mut q = k.saturating_sub(3000);
+      while q < (k + 3000).min(d.len() - 10) {
+        if d[q + 4] == 1 && d[q + 5] == 0x1a && d[q..q + 4].iter().all(u8::is_ascii_alphanumeric) {
+          if let Some(s) = text(q) {
+            keys.push(format!("{}={s:?}@{}", String::from_utf8_lossy(&d[q..q + 4]), q as isize - k as isize));
+          }
+        }
+        q += 1;
+      }
+      println!("{name} @{k}: {}", keys.join(" "));
+    }
+  }
+
+  /// Recherche : équipes de chaque objet de la règle `FM_RULE` (club, équipe A ou non, championnat retenu) et chaînes
+  /// lisibles `[u32 longueur][texte]` à moins de `FM_SPAN` octets (nom complet du championnat ?).
+  #[test]
+  #[ignore]
+  fn league_detail() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let rule = std::env::var("FM_RULE").expect("FM_RULE");
+    let span: usize = std::env::var("FM_SPAN").ok().and_then(|s| s.parse().ok()).unwrap_or(1500);
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    let save = load(&path).unwrap();
+    let owner = save.team_owner();
+    let mut key = RULES_KEY.to_vec();
+    key.extend_from_slice(&(rule.len() as u32).to_le_bytes());
+    key.extend_from_slice(rule.as_bytes());
+    let strings = |from: usize, to: usize| {
+      let mut out = Vec::new();
+      let mut q = from;
+      while q + 4 < to {
+        let len = u32_at(&d, q) as usize;
+        if (4..=60).contains(&len) && q + 4 + len <= d.len() {
+          if let Ok(s) = std::str::from_utf8(&d[q + 4..q + 4 + len]) {
+            if s.chars().all(|c| !c.is_control()) && s.chars().filter(|c| c.is_alphabetic()).count() * 2 > len {
+              out.push(format!("{}@{}", s, q as isize - from as isize));
+              q += 4 + len;
+              continue;
+            }
+          }
+        }
+        q += 1;
+      }
+      out
+    };
+    if rule == "*" {
+      // tous les championnats retenus : équipes sans club, ou dont le club a un autre championnat
+      let mut p = 0;
+      let mut total = 0;
+      while let Some(k) = find(&d, &RULES_KEY, p) {
+        p = k + 1;
+        let len = u32_at(&d, k + 6) as usize;
+        if !(3..=80).contains(&len) || k + 10 + len > d.len() {
+          continue;
+        }
+        let Ok(name) = std::str::from_utf8(&d[k + 10..k + 10 + len]) else { continue };
+        if !is_league_rule(name) || !save.leagues.iter().any(|l| l.name == name) {
+          continue;
+        }
+        let Some(teams) = competition_teams(&d, k + 10 + len, &owner) else { continue };
+        let orphans: Vec<u32> = teams.iter().copied().filter(|t| !owner.contains_key(t)).collect();
+        let other: Vec<String> = teams.iter().filter_map(|t| owner.get(t)).filter(|&&c| save.club_league[c].is_none_or(|l| save.leagues[l].name != name)).map(|&c| format!("{}→{}", save.clubs[c].short_name, save.club_league[c].map_or("-", |l| save.leagues[l].name.as_str()))).collect();
+        if !orphans.is_empty() || !other.is_empty() {
+          total += orphans.len();
+          println!("{name} @{k} ({} équipes) orphelines {orphans:?} ailleurs {other:?}", teams.len());
+        }
+      }
+      println!("équipes orphelines : {total}");
+      let mut counts = vec![0usize; save.leagues.len()];
+      for &l in save.club_league.iter().flatten() {
+        counts[l] += 1;
+      }
+      for (l, league) in save.leagues.iter().enumerate() {
+        println!("ligue {} {} « {} » « {} »", league.name, counts[l], league.full_name, league.short_name);
+      }
+      return;
+    }
+    let mut p = 0;
+    while let Some(k) = find(&d, &key, p) {
+      p = k + 1;
+      let s = k + key.len();
+      match competition_teams(&d, s, &owner) {
+        None => println!("{rule} @{k} : pas de liste"),
+        Some(teams) => {
+          println!("{rule} @{k} : {} équipes", teams.len());
+          for t in &teams {
+            match owner.get(t) {
+              Some(&c) => {
+                let cl = &save.clubs[c];
+                let league = save.club_league[c].map(|l| save.leagues[l].name.as_str()).unwrap_or("-");
+                println!("  {t} {} (équipe A {}) -> {league}", cl.short_name, cl.teams.first() == Some(t));
+              }
+              None => println!("  {t} ??? (équipe inconnue)"),
+            }
+          }
+        }
+      }
+      println!("  chaînes avant : {:?}", strings(k.saturating_sub(span), k));
+      println!("  chaînes après : {:?}", strings(s, (s + span).min(d.len())));
+    }
+  }
+
+  /// Recherche : fiche club d'une équipe orpheline `FM_TEAM` : listes `00 FF 0x n` qui la contiennent, et en remontant,
+  /// les débuts `[id][uid][uid] 00` les plus proches avec ce qui manque au motif de `parse_clubs`.
+  #[test]
+  #[ignore]
+  fn orphan_team() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let team: u32 = std::env::var("FM_TEAM").expect("FM_TEAM").parse().unwrap();
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    if let Ok(name) = std::env::var("FM_NAME") {
+      for c in parse_clubs(&d).iter().filter(|c| c.name.contains(&name)) {
+        println!("club {} id {} nation {} équipes {:?} féminin {}", c.name, c.id, c.nation, c.teams, c.women);
+      }
+    }
+    let hex = |a: usize, n: usize| d[a..(a + n).min(d.len())].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+    let mut p = 0;
+    while let Some(k) = find(&d, &team.to_le_bytes(), p) {
+      p = k + 1;
+      // début de liste : `00 FF 0x n` à 4·j octets avant
+      let Some(q) = (0..12usize).map(|j| k.wrapping_sub(4 + 4 * j)).find(|&q| q < d.len() && d[q] == 0 && d[q + 1] == 0xff && d[q + 2] <= 1 && (d[q + 3] as usize) > (k - q - 4) / 4) else { continue };
+      println!("liste @{q} : {}", hex(q, 4 + 4 * d[q + 3] as usize));
+      // fiches candidates : [id][uid][uid] 00 ... nom lisible à +43
+      let lo = q.saturating_sub(TEAM_LIST_MAX);
+      let mut shown = 0;
+      for i in (lo..q).rev() {
+        if u32_at(&d, i + 4) != u32_at(&d, i + 8) || u32_at(&d, i + 4) == 0 || u32_at(&d, i + 4) == NONE || d[i + 12] != 0 {
+          continue;
+        }
+        let len = u32_at(&d, i + 39) as usize;
+        let name = (1..=120).contains(&len).then(|| String::from_utf8_lossy(&d[i + 43..(i + 43 + len).min(d.len())]).into_owned());
+        let checks = [
+          ("0x10..0x20 @36", (0x10..0x20).contains(&d[i + 36])),
+          ("FFFFFFFF @17", u32_at(&d, i + 17) == NONE),
+          ("nation @13=@21", u32_at(&d, i + 13) == u32_at(&d, i + 21)),
+          ("nation @13=@25", u32_at(&d, i + 13) == u32_at(&d, i + 25)),
+        ];
+        let failed: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        if failed.len() <= 2 {
+          println!("  fiche @{i} (−{}) nom {name:?} échecs {failed:?}", q - i);
+          println!("    {}", hex(i, 64));
+          shown += 1;
+          if shown >= 4 {
+            break;
+          }
         }
       }
     }
@@ -1888,12 +2181,49 @@ mod tests {
     assert_eq!(ids(unique_identities(&d, vec![raw(20, 0, 3500), raw(21, 2000, 3500), raw(22, 3000, 3500)])), [22]);
   }
 
+  /// Fiche de match : noms, `MATCH_KEY`, deux u32, stade, équipes à domicile et à l'extérieur.
+  fn fixture(d: &mut Vec<u8>, name: &str, short: &str, home: u32, away: u32) {
+    d.extend_from_slice(&[0x77; 20]);
+    for s in [name, short] {
+      d.extend_from_slice(&(s.len() as u32).to_le_bytes());
+      d.extend_from_slice(s.as_bytes());
+    }
+    d.push(2);
+    d.extend_from_slice(&MATCH_KEY);
+    d.extend_from_slice(&[0x5b, 0, 0, 0, 0xbd, 2, 0, 0]);
+    d.extend_from_slice(&5u32.to_le_bytes());
+    d.extend_from_slice(b"Stade");
+    d.extend_from_slice(&[3, 2]);
+    d.extend_from_slice(&home.to_le_bytes());
+    d.extend_from_slice(&[2, 0xbd, 2, 0, 0, 0, 0, 1, 0xca, 1, 0, 0, 0xbd, 2, 0, 0, 0, 3, 2]);
+    d.extend_from_slice(&away.to_le_bytes());
+    d.extend_from_slice(&[0x66; 40]);
+  }
+
+  #[test]
+  fn names_leagues_from_fixtures() {
+    let mut d = Vec::new();
+    fixture(&mut d, "Sky Bet Championship", "EFL Championship", 584, 496);
+    fixture(&mut d, "Sky Bet Championship", "EFL Championship", 591, 604);
+    // amical et coupe : écartés ; match contre une équipe d'un autre championnat : ignoré
+    fixture(&mut d, "Friendly", "Friendly", 584, 591);
+    fixture(&mut d, "Emirates FA Cup", "FA Cup", 496, 604);
+    fixture(&mut d, "Premier League", "Premier League", 604, 1);
+    let matches = match_competitions(&d);
+    assert_eq!(matches.values().map(Vec::len).sum::<usize>(), 5);
+    assert_eq!(matches[&591][0].away, 604);
+    let title = league_title(&[584, 496, 591, 604], &matches);
+    assert_eq!(title, Some(("Sky Bet Championship".to_string(), "EFL Championship".to_string())));
+    // moins de la moitié des équipes reçoivent un match du championnat : nom inconnu
+    assert_eq!(league_title(&[584, 496, 591, 604, 1, 2, 3, 4, 5], &matches), None);
+  }
+
   #[test]
   fn tells_league_rules() {
     for name in ["eng_prem", "esp_second_b_group", "fra_national_2_region", "aut_first_16_teams", "tur_super_league", "ned_first_no_relegation"] {
       assert!(is_league_rule(name), "{name}");
     }
-    for name in ["eng_fa_cup", "eur_champions_cup_2024", "ger_u19_first", "wmn_eng_prem", "eng_charity", "rus_reserve_m_league_a", "usa_all_stars", "wc_qualifying"] {
+    for name in ["eng_fa_cup", "eur_champions_cup_2024", "ger_u19_first", "wmn_eng_prem", "eng_charity", "rus_reserve_m_league_a", "usa_all_stars", "wc_qualifying", "bra_copa_verde", "bra_north_east_regional_champ"] {
       assert!(!is_league_rule(name), "{name}");
     }
   }

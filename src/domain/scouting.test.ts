@@ -26,13 +26,15 @@ interface Fake {
 }
 
 /**
- * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS7` = sans championnats, `FMS6` = sans CA ni PA,
- * `FMS5` = sans les stats étendues, `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
+ * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS8` = championnats sans leurs noms,
+ * `FMS7` = sans championnats, `FMS6` = sans CA ni PA, `FMS5` = sans les stats étendues, `FMS4` = sans les stats,
+ * `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
  * Clubs : nom, nation, championnat (index dans `leagues`, absent = inconnu).
+ * Championnats : règle, nation, nom complet et nom court (vides par défaut).
  */
 function encode(
-  clubs: [string, number, number?][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' | 'FMS8' = 'FMS8',
-  leagues: [string, number][] = LEAGUES,
+  clubs: [string, number, number?][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' | 'FMS8' | 'FMS9' = 'FMS9',
+  leagues: [string, number, string?, string?][] = LEAGUES,
 ): Uint8Array {
   const out: number[] = []
   const u16 = (v: number) => out.push(v & 255, (v >> 8) & 255)
@@ -44,7 +46,10 @@ function encode(
   u16(228); u16(2026)
   if (magic >= 'FMS8') {
     u16(leagues.length)
-    for (const [rule, nation] of leagues) { u16(nation); text16(rule) }
+    for (const [rule, nation, full, short] of leagues) {
+      u16(nation); text16(rule)
+      if (magic >= 'FMS9') { text16(full ?? ''); text16(short ?? '') }
+    }
   }
   u32(clubs.length)
   for (const [name, nation, league] of clubs) {
@@ -103,7 +108,7 @@ describe('base de scouting', () => {
   it('décode clubs et joueurs', () => {
     expect(db.gameDate).toEqual({ day: 228, year: 2026 })
     expect(db.savePath).toBe('C:/save.fm')
-    expect(db.leagues).toEqual([{ rule: 'esp_first', nation: 'es', group: 0 }, { rule: 'ned_prm_euro_teams', nation: 'nl', group: 0 }])
+    expect(db.leagues).toMatchObject([{ rule: 'esp_first', nation: 'es', group: 0, fullName: '' }, { rule: 'ned_prm_euro_teams', nation: 'nl', group: 0 }])
     expect(db.clubs).toEqual([{ name: 'Real Sociedad', nation: 'es', league: 0 }, { name: 'Feyenoord', nation: 'nl', league: 1 }])
     expect(db.players).toHaveLength(5)
     const javi = db.players[3]
@@ -237,6 +242,20 @@ describe('base de scouting', () => {
     expect(multi.leagues.map((l) => l.group)).toEqual([0, 1, 2])
     expect(multi.clubs.map((c) => c.league)).toEqual([0, 2, -1])
     expect(multi.players[3].name).toBe('Javi López')
+    // FMS9 : noms du jeu ; les groupes aux noms distincts ne sont pas numérotés
+    const named: [string, number, string?, string?][] = [
+      ['esp_first', 170, 'LaLiga EA Sports', 'LaLiga'],
+      ['esp_second_b_group', 170, 'Segunda Federación 1', 'Segunda Federación 1'],
+      ['esp_second_b_group', 170, 'Segunda Federación 2', 'Segunda Federación 2'],
+      ['esp_third_group', 170], ['esp_third_group', 170],
+    ]
+    const withNames = decodeScouting(encode([['Real Sociedad', 170, 0]], FAKES, 'FMS9', named))!
+    expect(withNames.leagues[0]).toEqual({ rule: 'esp_first', nation: 'es', fullName: 'LaLiga EA Sports', shortName: 'LaLiga', group: 0 })
+    expect(withNames.leagues.map((l) => l.group)).toEqual([0, 0, 0, 1, 2])
+    expect(withNames.players[3].name).toBe('Javi López')
+    // base de la v0.31 (FMS8) : championnats sans noms
+    const unnamed = decodeScouting(encode([['Real Sociedad', 170, 0]], FAKES, 'FMS8', leagues))!
+    expect(unnamed.leagues[0]).toEqual({ rule: 'esp_first', nation: 'es', group: 0 })
     // base de la v0.26 (FMS7) : sans championnats
     const old = decodeScouting(encode(CLUBS, FAKES, 'FMS7'))!
     expect(old.leagues).toEqual([])

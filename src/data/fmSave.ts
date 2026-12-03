@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { clearMoneyballCache } from '../lib/moneyballCache'
 import { clearArchiveCache } from '../lib/scoutArchive'
 import type { SavePlayer, SaveSummary, YouthPlayer } from '../domain/fmSave'
+import type { FileStamp } from '../domain/saveWatch'
 import { decodeScouting, type ScoutDb } from '../domain/scouting'
 
 /** Lit une sauvegarde FM27 (quelques secondes) : manager, club géré, date du jeu et liste des clubs. */
@@ -10,6 +11,11 @@ export function scanSave(path: string): Promise<SaveSummary> {
 }
 
 /** Équipe première et joueurs prêtés d'un club de la sauvegarde (relue depuis la mémoire si possible). */
+/** Taille et date de modification du fichier, null s'il n'existe pas. */
+export function saveStamp(path: string): Promise<FileStamp | null> {
+  return invoke<FileStamp | null>('fm_save_stamp', { path })
+}
+
 export function savePlayers(path: string, clubId: number): Promise<SavePlayer[]> {
   return invoke<SavePlayer[]>('fm_save_players', { path, clubId })
 }

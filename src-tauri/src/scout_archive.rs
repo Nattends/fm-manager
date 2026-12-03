@@ -1,4 +1,4 @@
-//! Archives de la base de scouting : une copie compressée (zstd) de chaque base `FMS8` par club de l'appli et par
+//! Archives de la base de scouting : une copie compressée (zstd) de chaque base `FMS8` / `FMS9` par club de l'appli et par
 //! date de jeu, pour suivre la progression de n'importe quel joueur de la partie d'une sauvegarde à l'autre.
 //! Fichiers `scouting-history/<club>/<année>-<jour>.fma` dans le dossier de données de l'appli (format : `write`).
 
@@ -68,15 +68,29 @@ impl<'a> Reader<'a> {
   }
 }
 
-/// Position du nombre de joueurs dans une base `FMS8` (après l'en-tête, les championnats et les clubs).
-fn players_at(d: &[u8]) -> Option<usize> {
+/// Base `FMS8` ou `FMS9` (championnats avec leurs noms), seuls formats archivés.
+fn is_archived_format(d: &[u8]) -> bool {
+  matches!(d.get(..4), Some(b"FMS8" | b"FMS9"))
+}
+
+/// Position du nombre de clubs dans une base `FMS8` / `FMS9` (après l'en-tête et les championnats).
+fn clubs_at(d: &[u8]) -> Option<usize> {
+  let names = if d.get(..4)? == b"FMS9" { 3 } else { 1 };
   let mut r = Reader { d, p: 12 };
   r.text16()?;
   r.take(4)?;
   for _ in 0..r.u16()? {
     r.take(2)?;
-    r.text16()?;
+    for _ in 0..names {
+      r.text16()?;
+    }
   }
+  Some(r.p)
+}
+
+/// Position du nombre de joueurs dans une base `FMS8` / `FMS9` (après l'en-tête, les championnats et les clubs).
+fn players_at(d: &[u8]) -> Option<usize> {
+  let mut r = Reader { d, p: clubs_at(d)? };
   for _ in 0..r.u32()? {
     r.take(4)?;
     r.text16()?;
@@ -130,7 +144,7 @@ fn from_columns(c: &[u8]) -> Option<Vec<u8>> {
 
 /// Date du jeu d'une base `FMS8` (None si autre format ou date inconnue).
 fn header_date(d: &[u8]) -> Option<(u16, u16)> {
-  if d.get(..4)? != b"FMS8" {
+  if !is_archived_format(d) {
     return None;
   }
   let mut r = Reader { d, p: 12 };
@@ -336,13 +350,7 @@ fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
   let u32_at = |i: usize, k: usize| u32::from_le_bytes([byte(i, k), byte(i + 1, k), byte(i + 2, k), byte(i + 3, k)]);
   // noms des clubs, pour le club actuel et le club propriétaire
   let mut clubs: Vec<&[u8]> = Vec::new();
-  let mut h = Reader { d: c, p: 12 };
-  h.text16()?;
-  h.take(4)?;
-  for _ in 0..h.u16()? {
-    h.take(2)?;
-    h.text16()?;
-  }
+  let mut h = Reader { d: c, p: clubs_at(c)? };
   for _ in 0..h.u32()? {
     h.take(4)?;
     clubs.push(h.text16()?);
@@ -380,7 +388,12 @@ mod tests {
   use super::*;
 
   fn snapshot(day: u16, year: u16, players: &[(&str, u16, u16, u32)]) -> Vec<u8> {
-    let mut d = b"FMS8".to_vec();
+    snapshot_as(b"FMS8", day, year, players)
+  }
+
+  /// `FMS9` : le championnat a en plus un nom complet et un nom court.
+  fn snapshot_as(magic: &[u8; 4], day: u16, year: u16, players: &[(&str, u16, u16, u32)]) -> Vec<u8> {
+    let mut d = magic.to_vec();
     d.extend_from_slice(&0u64.to_le_bytes());
     d.extend_from_slice(&4u16.to_le_bytes());
     d.extend_from_slice(b"a.fm");
@@ -391,6 +404,12 @@ mod tests {
     d.extend_from_slice(&7u16.to_le_bytes());
     d.extend_from_slice(&8u16.to_le_bytes());
     d.extend_from_slice(b"eng_prem");
+    if magic == b"FMS9" {
+      for name in ["Premier League", "PL"] {
+        d.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        d.extend_from_slice(name.as_bytes());
+      }
+    }
     d.extend_from_slice(&2u32.to_le_bytes());
     for name in ["Club A", "Club B"] {
       d.extend_from_slice(&[0, 0, 0, 0]);
@@ -414,6 +433,8 @@ mod tests {
   #[test]
   fn columns_roundtrip() {
     let s = snapshot(1, 2027, &[("Jean", 10, 2004, 1), ("Paul", 5, 2001, 0), ("", 1, 1990, NONE)]);
+    assert_eq!(from_columns(&to_columns(&s).unwrap()).unwrap(), s);
+    let s = snapshot_as(b"FMS9", 1, 2027, &[("Jean", 10, 2004, 1)]);
     assert_eq!(from_columns(&to_columns(&s).unwrap()).unwrap(), s);
   }
 
@@ -440,8 +461,8 @@ mod tests {
     let dir = std::env::temp_dir().join(format!("fm27-archive-test-{}", std::process::id()));
     clear(&dir).unwrap();
     write(&dir, &snapshot(200, 2027, &[("Jean", 10, 2004, 1), ("Paul", 5, 2001, 0)])).unwrap();
-    // compressée par rapport à la précédente
-    write(&dir, &snapshot(30, 2028, &[("Paul", 5, 2001, NONE), ("Jean", 10, 2004, 0)])).unwrap();
+    // compressée par rapport à la précédente (au format suivant, avec les noms des championnats)
+    write(&dir, &snapshot_as(b"FMS9", 30, 2028, &[("Paul", 5, 2001, NONE), ("Jean", 10, 2004, 0)])).unwrap();
     // même date : gardée telle quelle (une autre archive peut s'y référer)
     write(&dir, &snapshot(30, 2028, &[("Jean", 10, 2004, 1)])).unwrap();
     // plus ancienne, ajoutée après coup
