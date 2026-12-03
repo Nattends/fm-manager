@@ -4,7 +4,9 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
+import { DetailPane, EmptyState, PageHeader, SectionTitle } from '@/components/layout'
+import { HistoryPanel } from '@/components/HistoryPanel'
+import { historyDate, historyOf, saveSubject, snapshotFromSave } from '@/domain/history'
 import { PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
@@ -24,6 +26,8 @@ import { CompareDialog } from './CompareDialog'
 interface YouthRow {
   /** Équipe (« U19 », « B »…). */
   team: string
+  /** Identité pour l'historique (saveSubject). */
+  subject: string
   player: Player
   best: ReturnType<typeof rolesForPlayer>[number] | null
 }
@@ -48,7 +52,7 @@ function asPlayer(y: YouthPlayer, index: number, team: string, today: GameDate):
 /** Équipes de jeunes (U19…) et affiliées (B, C…) du club actif, lues dans la sauvegarde liée. */
 export function YouthPage() {
   const { t, roleName } = useI18n()
-  const { roles, activeClub } = useStore()
+  const { roles, activeClub, history, recordHistory } = useStore()
   const link = getSaveLink(activeClub.id)
   // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
@@ -59,6 +63,10 @@ export function YouthPage() {
   const [loading, setLoading] = useState(() => !!link && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
   const [selected, setSelected] = useState<Player | null>(null)
+  const selectedHistory = useMemo(() => {
+    const subject = rows?.find((r) => r.player.id === selected?.id)?.subject
+    return subject ? historyOf(history, { subject }) : []
+  }, [rows, selected, history])
   const [comparing, setComparing] = useState<Player | null>(null)
 
   const [reloads, setReloads] = useState(0)
@@ -78,10 +86,15 @@ export function YouthPage() {
         const computed = youth.map((y, i) => {
           const label = youthTeamLabel(y.kind, y.rank)
           const player = asPlayer(y, i, label, today)
-          return { team: label, player, best: rolesForPlayer(player, bestRoles)[0] ?? null }
+          return { team: label, subject: saveSubject(y), player, best: rolesForPlayer(player, bestRoles)[0] ?? null }
         })
         setCachedYouth(cacheKey, computed)
         setRows(computed)
+        // instantané des jeunes : leur progression se suit dans l'historique
+        const date = historyDate(today)
+        recordHistory(activeClub.id, youth.map((y, i) => ({
+          subject: computed[i].subject, playerId: null, gameDate: date, data: snapshotFromSave(y, today, computed[i].team),
+        }))).catch((e) => console.warn('Historique des jeunes', e))
       } catch (e) {
         if (cancelled) return
         toast.error(t.youth.readFailed(String(e)))
@@ -181,7 +194,8 @@ export function YouthPage() {
             </table>
           </div>
           <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}>
-            {selected && <PlayerDetail player={selected} roles={bestRoles} onCompare={setComparing} />}
+            {selected && <PlayerDetail player={selected} roles={bestRoles} onCompare={setComparing}
+              extra={selectedHistory.length > 1 ? <div className="border-b border-border p-4"><SectionTitle>{t.history.tab}</SectionTitle><HistoryPanel history={selectedHistory} roles={bestRoles} compact /></div> : undefined} />}
           </DetailPane>
         </div>
       )}

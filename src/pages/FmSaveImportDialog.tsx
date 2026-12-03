@@ -15,6 +15,7 @@ import {
 } from '@/domain/fmSave'
 import { normalizeText } from '@/domain/photoMatch'
 import type { Position } from '@/domain/positions'
+import { recordSaveImport, type ImportedPlayer } from '@/lib/history'
 import { getSaveLink, lastSavePath, setSaveLink } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -81,7 +82,7 @@ function mainPositions(p: SavePlayer) {
 
 export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const { t, lang } = useI18n()
-  const { players, activeClub, savePlayer } = useStore()
+  const { players, activeClub, savePlayer, shortlist, recordHistory, unshortlist } = useStore()
   const [path, setPath] = useState<string | null>(null)
   const [summary, setSummary] = useState<SaveSummary | null>(null)
   const [clubId, setClubId] = useState<number | null>(null)
@@ -131,16 +132,24 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
     try {
       let created = 0
       let updated = 0
+      const imported: ImportedPlayer[] = []
       for (const a of plan.actions) {
-        await savePlayer(a.player)
+        imported.push({ source: a.source, playerId: (await savePlayer(a.player)).id })
         if (a.kind === 'create') created++
         else updated++
       }
       toast.success(t.fmImport.done(created, updated))
+      const record = (withScouting: boolean) => recordSaveImport({
+        clubId: activeClub.id, clubName: activeClub.name, gameDate: today, imported, shortlist, withScouting, recordHistory, unshortlist,
+      })
       if (path) {
         // le club de l'appli est désormais lié à cette sauvegarde (Réglages › Rafraîchir), et la base de scouting suit
         setSaveLink(activeClub.id, { path, saveClubId: clubId })
-        refreshScouting(path).catch((e) => console.warn('Base de scouting', e))
+        refreshScouting(path)
+          .then(() => record(true), (e) => { console.warn('Base de scouting', e); return record(false) })
+          .catch((e) => console.warn('Historique', e))
+      } else {
+        record(false).catch((e) => console.warn('Historique', e))
       }
       onClose()
     } catch (e) {

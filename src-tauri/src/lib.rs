@@ -69,6 +69,12 @@ fn migrations() -> Vec<Migration> {
       sql: include_str!("../migrations/009_player_ability.sql"),
       kind: MigrationKind::Up,
     },
+    Migration {
+      version: 10,
+      description: "historique des joueurs et shortlist",
+      sql: include_str!("../migrations/010_history_shortlist.sql"),
+      kind: MigrationKind::Up,
+    },
   ];
   list.into_iter().map(|m| Migration { sql: lf(m.sql), ..m }).collect()
 }

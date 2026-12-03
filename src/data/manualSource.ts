@@ -1,6 +1,7 @@
 import Database from '@tauri-apps/plugin-sql'
 import { isAttributeKey } from '../domain/attributes'
 import { isRoleList } from '../domain/defaultRoles'
+import { parseSnapshot, type HistoryEntry, type Snapshot } from '../domain/history'
 import { narrowHalfSpaceGrid, normalizeTacticSlots } from '../domain/lineup'
 import { HALF_SPACE_GRID, PITCH_COLS } from '../domain/pitch'
 import type { Attributes, Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic, TacticSlot } from '../domain/types'
@@ -115,6 +116,8 @@ export class ManualSource implements DataSource {
     await d.execute('DELETE FROM player_attributes WHERE player_id IN (SELECT id FROM players WHERE club_id = $1)', [id])
     await d.execute('DELETE FROM players WHERE club_id = $1', [id])
     await d.execute('DELETE FROM tactics WHERE club_id = $1', [id])
+    await d.execute('DELETE FROM player_history WHERE club_id = $1', [id])
+    await d.execute('DELETE FROM shortlist WHERE club_id = $1', [id])
     await d.execute('DELETE FROM clubs WHERE id = $1', [id])
   }
 
@@ -272,6 +275,46 @@ export class ManualSource implements DataSource {
     await d.execute('DELETE FROM tactics WHERE id = $1', [id])
   }
 
+  async listHistory(clubId: number): Promise<HistoryEntry[]> {
+    const d = await db()
+    const rows = await d.select<{ subject: string; player_id: number | null; game_date: string; data: string }[]>(
+      'SELECT subject, player_id, game_date, data FROM player_history WHERE club_id = $1 ORDER BY game_date', [clubId],
+    )
+    return rows.flatMap((r) => {
+      let data: Snapshot | null = null
+      try { data = parseSnapshot(JSON.parse(r.data)) } catch { /* instantané illisible : ignoré */ }
+      return data ? [{ subject: r.subject, playerId: r.player_id, gameDate: r.game_date, data }] : []
+    })
+  }
+
+  async saveHistory(clubId: number, entries: HistoryEntry[]): Promise<void> {
+    const d = await db()
+    for (const e of entries) {
+      await d.execute(
+        `INSERT INTO player_history (club_id, subject, game_date, player_id, data) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT(club_id, subject, game_date) DO UPDATE SET player_id = COALESCE(excluded.player_id, player_id),
+           data = excluded.data, taken_at = datetime('now')`,
+        [clubId, e.subject, e.gameDate, e.playerId, JSON.stringify(e.data)],
+      )
+    }
+  }
+
+  async listShortlist(clubId: number): Promise<string[]> {
+    const d = await db()
+    const rows = await d.select<{ scout_key: string }[]>('SELECT scout_key FROM shortlist WHERE club_id = $1 ORDER BY added_at', [clubId])
+    return rows.map((r) => r.scout_key)
+  }
+
+  async setShortlisted(clubId: number, keys: string[], on: boolean): Promise<void> {
+    const d = await db()
+    for (const key of keys) {
+      await d.execute(
+        on ? 'INSERT OR IGNORE INTO shortlist (club_id, scout_key) VALUES ($1, $2)' : 'DELETE FROM shortlist WHERE club_id = $1 AND scout_key = $2',
+        [clubId, key],
+      )
+    }
+  }
+
   async getRoles(): Promise<RoleDefinition[] | null> {
     const d = await db()
     const rows = await d.select<{ value: string }[]>("SELECT value FROM settings WHERE key = 'roles'")
@@ -295,25 +338,36 @@ export class ManualSource implements DataSource {
   }
 
   async exportAll(): Promise<Backup> {
+    const clubs = await this.listClubs()
+    const history: NonNullable<Backup['history']> = []
+    const shortlist: NonNullable<Backup['shortlist']> = []
+    for (const c of clubs) {
+      for (const e of await this.listHistory(c.id)) history.push({ ...e, clubId: c.id })
+      for (const key of await this.listShortlist(c.id)) shortlist.push({ clubId: c.id, key })
+    }
     return {
       app: 'fm27-manager',
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
-      clubs: await this.listClubs(),
+      clubs,
       players: await this.listPlayers(),
       tactics: await this.listTactics(),
       roles: await this.getRoles(),
+      history,
+      shortlist,
     }
   }
 
   async importAll(backup: Backup): Promise<void> {
-    if (backup.app !== 'fm27-manager' || ![1, 2, 3, 4].includes(backup.version)) {
+    if (backup.app !== 'fm27-manager' || ![1, 2, 3, 4, 5].includes(backup.version)) {
       throw new Error(INVALID_BACKUP)
     }
     const d = await db()
     await d.execute('DELETE FROM player_attributes')
     await d.execute('DELETE FROM players')
     await d.execute('DELETE FROM tactics')
+    await d.execute('DELETE FROM player_history')
+    await d.execute('DELETE FROM shortlist')
     await d.execute('DELETE FROM clubs')
 
     // Version 1 : un seul club. Les identifiants changent : on remappe clubs, joueurs et verrous.
@@ -341,6 +395,12 @@ export class ManualSource implements DataSource {
         excludedPlayerIds: (t.excludedPlayerIds ?? []).flatMap((id) => idMap.get(id) ?? []),
       })
     }
+    for (const e of backup.history ?? []) {
+      const data = parseSnapshot(e.data)
+      if (!data) continue
+      await this.saveHistory(clubOf(e.clubId), [{ ...e, data, playerId: e.playerId === null ? null : idMap.get(e.playerId) ?? null }])
+    }
+    for (const s of backup.shortlist ?? []) await this.setShortlisted(clubOf(s.clubId), [s.key], true)
     await this.saveRoles(isRoleList(backup.roles) ? backup.roles : null)
   }
 }

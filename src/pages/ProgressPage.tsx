@@ -1,0 +1,154 @@
+import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { LoanBadge } from '@/components/chips'
+import { Delta } from '@/components/HistoryPanel'
+import { EmptyState, PageHeader } from '@/components/layout'
+import { Flag } from '@/components/Nationality'
+import { Ability } from '@/components/ui'
+import { historyDates, squadProgress, type ProgressFrom, type SquadProgressRow } from '@/domain/history'
+import { useI18n } from '@/i18n'
+import { useStore } from '@/store'
+import { PlayerSheet } from './PlayerSheet'
+
+type SortKey = 'name' | 'age' | 'ca' | 'caDelta' | 'pa' | 'paDelta' | 'rating' | 'ratingDelta' | 'attributes' | 'valueDelta'
+
+const SORT: Record<SortKey, (r: SquadProgressRow) => number | string | null> = {
+  name: (r) => r.player.name,
+  age: (r) => r.player.age,
+  ca: (r) => r.last?.data.ca ?? null,
+  caDelta: (r) => r.ca,
+  pa: (r) => r.last?.data.pa ?? null,
+  paDelta: (r) => r.pa,
+  rating: (r) => (r.last ? r.rating : null),
+  ratingDelta: (r) => r.ratingDelta,
+  attributes: (r) => r.attributes,
+  valueDelta: (r) => r.value,
+}
+
+/** Progression de l'effectif d'une sauvegarde à l'autre (instantanés pris à chaque lecture). */
+export function ProgressPage() {
+  const { t, money, date } = useI18n()
+  const { players, roles, history } = useStore()
+  const [from, setFrom] = useState<ProgressFrom>('first')
+  const [sort, setSort] = useState<SortKey>('caDelta')
+  const [desc, setDesc] = useState(true)
+  const [withLoaned, setWithLoaned] = useState(true)
+  const [openId, setOpenId] = useState<number | null>(null)
+  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const dates = useMemo(() => historyDates(history), [history])
+  const rows = useMemo(() => {
+    const list = squadProgress(history, players.filter((p) => withLoaned || !p.onLoan), bestRoles, from)
+    const key = SORT[sort]
+    const dir = desc ? -1 : 1
+    return list.sort((a, b) => {
+      const x = key(a)
+      const y = key(b)
+      if (x === null || y === null) return x === y ? a.player.name.localeCompare(b.player.name) : x === null ? 1 : -1
+      if (x !== y) return (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)) * dir
+      return a.player.name.localeCompare(b.player.name)
+    })
+  }, [history, players, bestRoles, from, sort, desc, withLoaned])
+
+  const sortBy = (k: SortKey) => {
+    if (k === sort) setDesc(!desc)
+    else {
+      setSort(k)
+      setDesc(k !== 'name' && k !== 'age')
+    }
+  }
+  const th = (k: SortKey, label: string, right = true) => (
+    <th onClick={() => sortBy(k)} className={cn('cursor-pointer px-2.5 py-2 hover:text-slate-200', right && 'text-right', sort === k && 'text-slate-200')}>
+      <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
+        {label}{sort === k && (desc ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+      </span>
+    </th>
+  )
+
+  return (
+    <div className="flex h-full flex-col">
+      <PageHeader title={t.history.progressTitle} count={t.history.progressCount(rows.length)}>
+        {dates.length > 1 && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            {t.history.from}
+            <Select value={from} onValueChange={setFrom}>
+              <SelectTrigger size="sm" className="h-8 w-48"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="first">{t.history.fromFirst}</SelectItem>
+                <SelectItem value="previous">{t.history.fromPrevious}</SelectItem>
+                {dates.slice(0, -1).map((d) => <SelectItem key={d} value={d}>{date(d)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </label>
+        )}
+        <label className="flex items-center gap-2 text-xs text-slate-300">
+          <Switch checked={withLoaned} onCheckedChange={setWithLoaned} />{t.nav.sub.loaned}
+        </label>
+      </PageHeader>
+      {dates.length === 0 ? (
+        <EmptyState message={t.history.noHistory} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto">
+          {dates.length === 1 && <p className="px-5 py-3 text-xs text-muted-foreground">{t.history.oneSnapshot(date(dates[0]))}</p>}
+          <table className="w-full text-[13px]">
+            <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
+              <tr className="border-b border-border">
+                {th('name', t.fmImport.nameCol, false)}
+                {th('age', t.squad.col.age)}
+                {th('ca', t.history.col.ca)}
+                {th('caDelta', t.history.col.caDelta)}
+                {th('pa', t.history.col.pa)}
+                {th('paDelta', t.history.col.paDelta)}
+                {th('rating', t.history.col.rating)}
+                {th('ratingDelta', t.history.col.ratingDelta)}
+                {th('attributes', t.history.col.attributes)}
+                <th className="px-2.5 py-2">{t.history.col.top}</th>
+                {th('valueDelta', t.history.col.valueDelta)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)} className="cursor-pointer border-b border-border/50 hover:bg-secondary/40"
+                  title={r.base ? t.history.since(date(r.base.gameDate)) : undefined}>
+                  <td className="px-2.5 py-1.5 font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.player.nationality && <Flag code={r.player.nationality} />}{r.player.name}
+                      {r.player.onLoan && <LoanBadge club={r.player.club} />}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{r.player.age}</td>
+                  <td className="px-2.5 py-1.5 text-right"><Ability value={r.last?.data.ca ?? null} kind="ca" className="text-xs" /></td>
+                  <td className="px-2.5 py-1.5 text-right"><Delta value={r.ca} /></td>
+                  <td className="px-2.5 py-1.5 text-right"><Ability value={r.last?.data.pa ?? null} kind="pa" className="text-xs" /></td>
+                  <td className="px-2.5 py-1.5 text-right"><Delta value={r.pa} /></td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">{r.last && r.rating ? r.rating.toFixed(0) : '–'}</td>
+                  <td className="px-2.5 py-1.5 text-right"><Delta value={r.ratingDelta} digits={1} /></td>
+                  <td className="px-2.5 py-1.5 text-right"><Delta value={r.attributes} /></td>
+                  <td className="px-2.5 py-1.5">
+                    <span className="flex max-w-80 flex-wrap gap-1">
+                      {r.changes.slice(0, 4).map((c) => (
+                        <span key={c.attr} className={cn('rounded px-1 text-[11px] tabular-nums', c.to > c.from ? 'text-emerald-300' : 'text-rose-300')}>
+                          {t.attributes[c.attr]} {c.to > c.from ? '+' : '−'}{Math.abs(c.to - c.from)}
+                        </span>
+                      ))}
+                    </span>
+                  </td>
+                  <td className="px-2.5 py-1.5 text-right tabular-nums">
+                    {r.value === null ? <span className="text-slate-600">–</span> : (
+                      <span className={r.value > 0 ? 'text-emerald-300' : r.value < 0 ? 'text-rose-300' : 'text-slate-500'}>
+                        {r.value > 0 ? '+' : r.value < 0 ? '−' : ''}{money(Math.abs(r.value))}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {openId !== null && <PlayerSheet playerId={openId} onClose={() => setOpenId(null)} />}
+    </div>
+  )
+}

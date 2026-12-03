@@ -1,3 +1,4 @@
+import type { HistoryEntry } from '../domain/history'
 import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic } from '../domain/types'
 
 /** Contenu complet d'une sauvegarde (export / import JSON). */
@@ -5,12 +6,15 @@ export interface Backup {
   app: 'fm27-manager'
   /**
    * 1 : un seul club (avant la v0.2), 2 : plusieurs clubs, 3 : grille avec demi-espaces (9 colonnes),
-   * 4 : retour aux 5 couloirs de FM (même grille que les versions 1 et 2).
+   * 4 : retour aux 5 couloirs de FM (même grille que les versions 1 et 2), 5 : historique et shortlist.
    */
-  version: 1 | 2 | 3 | 4
+  version: 1 | 2 | 3 | 4 | 5
   exportedAt: string
   /** Absent des sauvegardes version 1. */
   clubs?: Club[]
+  /** Absents avant la version 5 (identifiants de club et de joueur de la sauvegarde exportée). */
+  history?: (HistoryEntry & { clubId: number })[]
+  shortlist?: { clubId: number; key: string }[]
   players: Player[]
   tactics: Tactic[]
   roles: RoleDefinition[] | null
@@ -46,6 +50,15 @@ export interface DataSource {
   listTactics(): Promise<Tactic[]>
   saveTactic(tactic: NewTactic): Promise<Tactic>
   deleteTactic(id: number): Promise<void>
+
+  /** Historique des joueurs d'un club (instantanés pris à chaque lecture de sauvegarde). */
+  listHistory(clubId: number): Promise<HistoryEntry[]>
+  /** Ajoute ou remplace des instantanés (un par joueur et par date de jeu). */
+  saveHistory(clubId: number, entries: HistoryEntry[]): Promise<void>
+
+  /** Shortlist du scouting d'un club (clés `scoutKey`). */
+  listShortlist(clubId: number): Promise<string[]>
+  setShortlisted(clubId: number, keys: string[], on: boolean): Promise<void>
 
   /** Rôles personnalisés (communs à tous les clubs), ou null pour les rôles par défaut. */
   getRoles(): Promise<RoleDefinition[] | null>

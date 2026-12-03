@@ -5,6 +5,7 @@ import { findClubLogo, findTransfermarktPhoto } from './data/transfermarkt'
 import { clubLogoKey } from './domain/clubMatch'
 import { photoCacheKey } from './domain/photoMatch'
 import { cleanStoredRoles, DEFAULT_ROLES } from './domain/defaultRoles'
+import type { HistoryEntry } from './domain/history'
 import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic } from './domain/types'
 
 interface Store {
@@ -39,6 +40,15 @@ interface Store {
   saveTactic(t: NewTactic): Promise<Tactic>
   deleteTactic(id: number): Promise<void>
   saveRoles(roles: RoleDefinition[] | null): Promise<void>
+  /** Shortlist du scouting du club actif (clés `scoutKey`). */
+  shortlist: ReadonlySet<string>
+  toggleShortlist(key: string): void
+  /** Retire des joueurs de la shortlist (par exemple après leur arrivée dans l'effectif). */
+  unshortlist(keys: string[]): Promise<void>
+  /** Historique des joueurs du club actif (vide tant qu'il n'est pas chargé). */
+  history: HistoryEntry[]
+  /** Enregistre des instantanés pour un club (celui d'une sauvegarde lue). */
+  recordHistory(clubId: number, entries: HistoryEntry[]): Promise<void>
   exportAll(): Promise<Backup>
   importAll(b: Backup): Promise<void>
 }
@@ -176,6 +186,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => clubs.find((c) => c.id === activeClubId) ?? clubs[0] ?? { id: 0, name: '' },
     [clubs, activeClubId],
   )
+  // shortlist et historique du club actif, rechargés au changement de club
+  const [clubData, setClubData] = useState<{ clubId: number; shortlist: ReadonlySet<string>; history: HistoryEntry[] } | null>(null)
+  const [clubDataTick, setClubDataTick] = useState(0)
+  useEffect(() => {
+    if (loading || !activeClub.id) return
+    let cancelled = false
+    const clubId = activeClub.id
+    void (async () => {
+      try {
+        // shortlist enregistrée dans localStorage avant la v0.30 : déplacée en base
+        const legacyKey = `scouting.shortlist.${clubId}`
+        let legacy: string[] = []
+        try {
+          const raw: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? '[]')
+          if (Array.isArray(raw)) legacy = raw.filter((k): k is string => typeof k === 'string')
+        } catch { /* stockage indisponible */ }
+        if (legacy.length) {
+          await source.setShortlisted(clubId, legacy, true)
+          try { localStorage.removeItem(legacyKey) } catch { /* ignoré */ }
+        }
+        const [keys, history] = await Promise.all([source.listShortlist(clubId), source.listHistory(clubId)])
+        if (!cancelled) setClubData({ clubId, shortlist: new Set(keys), history })
+      } catch (e) {
+        console.warn('Shortlist / historique illisibles', e)
+        if (!cancelled) setClubData({ clubId, shortlist: new Set(), history: [] })
+      }
+    })()
+    return () => { cancelled = true }
+  }, [loading, activeClub.id, clubDataTick])
+  const current = clubData?.clubId === activeClub.id ? clubData : null
+  const shortlist = useMemo(() => current?.shortlist ?? new Set<string>(), [current])
+  const history = useMemo(() => current?.history ?? [], [current])
+
   const players = useMemo(() => allPlayers.filter((p) => p.clubId === activeClub.id), [allPlayers, activeClub.id])
   const tactics = useMemo(() => allTactics.filter((t) => t.clubId === activeClub.id), [allTactics, activeClub.id])
 
@@ -260,13 +303,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await source.saveRoles(roles)
         setCustom(roles)
       },
+      shortlist,
+      toggleShortlist(key) {
+        const clubId = activeClub.id
+        const on = !shortlist.has(key)
+        setClubData((d) => {
+          if (d?.clubId !== clubId) return d
+          const next = new Set(d.shortlist)
+          if (on) next.add(key)
+          else next.delete(key)
+          return { ...d, shortlist: next }
+        })
+        source.setShortlisted(clubId, [key], on).catch((e) => console.warn('Shortlist non enregistrée', e))
+      },
+      async unshortlist(keys) {
+        if (!keys.length) return
+        const clubId = activeClub.id
+        await source.setShortlisted(clubId, keys, false)
+        setClubData((d) => {
+          if (d?.clubId !== clubId) return d
+          const next = new Set(d.shortlist)
+          for (const k of keys) next.delete(k)
+          return { ...d, shortlist: next }
+        })
+      },
+      history,
+      async recordHistory(clubId, entries) {
+        if (!entries.length) return
+        await source.saveHistory(clubId, entries)
+        if (clubId === activeClub.id) setClubDataTick((n) => n + 1)
+      },
       exportAll: () => source.exportAll(),
       async importAll(b) {
         await source.importAll(b)
         await reload()
+        setClubDataTick((n) => n + 1)
       },
     }),
-    [loading, error, clubs, activeClub, logos, logoSearching, players, tactics, allPlayers, custom, reload, photoSearching],
+    [loading, error, clubs, activeClub, logos, logoSearching, players, tactics, allPlayers, custom, reload, photoSearching, shortlist, history],
   )
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>

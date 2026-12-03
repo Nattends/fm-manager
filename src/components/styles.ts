@@ -153,6 +153,13 @@ export const STATUS_STYLES: Record<PlayerStatus, string> = {
 /** Joueur prêté (hors effectif). */
 export const LOAN_STYLE = 'bg-cyan-500/15 text-cyan-300 ring-cyan-500/30'
 
+/** Couverture d'un poste dans la planification de l'effectif. */
+export const RISK_STYLES: Record<'ok' | 'thin' | 'gap', string> = {
+  ok: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/30',
+  thin: 'bg-amber-500/10 text-amber-300 ring-amber-500/30',
+  gap: 'bg-rose-500/15 text-rose-300 ring-rose-500/40',
+}
+
 /** Bouton de poids d'attribut dans l'écran Rôles (×5 / ×3 / ×1 / ×0). */
 export function weightStyle(weight: number): string {
   // teintes franches pour repérer d'un coup d'œil : essentiel (ambre) > clé (vert) > préféré (bleu) > non compté (effacé)

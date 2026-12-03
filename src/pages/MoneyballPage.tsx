@@ -213,7 +213,7 @@ export function MoneyballPage() {
   const [desc, setDesc] = useState<boolean | null>(null)
   const [selected, setSelected] = useState<MoneyballRow | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
-  const shortlist = useShortlist(activeClub.id)
+  const shortlist = useShortlist()
   const valueText = useValueFormat()
   const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, MONEYBALL_COLUMNS, HIDDEN_COLUMNS))
   const colWidths = useColumnWidths(WIDTHS_KEY)

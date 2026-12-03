@@ -1,7 +1,7 @@
 // Navigation de l'appli : 4 onglets, chacun avec ses sous-onglets.
 
 export const NAV = {
-  squad: ['first', 'loaned', 'youth'],
+  squad: ['first', 'loaned', 'youth', 'progress', 'planning'],
   tactic: ['lineup', 'roles'],
   recruit: ['scouting', 'moneyball', 'clubs', 'leagues'],
   settings: ['general', 'data', 'rating'],

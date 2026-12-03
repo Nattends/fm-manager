@@ -15,7 +15,9 @@ import { LoanBadge, PositionChip, StatusBadge } from '@/components/chips'
 import { PlayerClub } from '@/components/ClubLogo'
 import { Nationality } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
+import { HistoryPanel } from '@/components/HistoryPanel'
 import { EmptyState, SectionTitle } from '@/components/layout'
+import { historyOf } from '@/domain/history'
 import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars, StatBar } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
@@ -30,7 +32,7 @@ import { PlayerForm } from './PlayerForm'
 import { ReplacementsTab } from './ReplacementsTab'
 
 export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: () => void }) {
-  const { players, roles, deletePlayer, resetPhoto } = useStore()
+  const { players, roles, deletePlayer, resetPhoto, history } = useStore()
   const { t, roleName, money, date } = useI18n()
   const [editing, setEditing] = useState(false)
   // comparaison ouverte : avec un joueur et un rôle déjà choisis (onglet Remplaçants) ou à choisir
@@ -147,7 +149,12 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             <TabsTrigger value="roles" className="flex-none px-3">{t.player.tabRoles}</TabsTrigger>
             <TabsTrigger value="replacements" className="flex-none px-3">{t.player.tabReplacements}</TabsTrigger>
             <TabsTrigger value="contract" className="flex-none px-3">{t.player.tabContract}</TabsTrigger>
+            <TabsTrigger value="history" className="flex-none px-3">{t.history.tab}</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="history" className="min-h-0 overflow-y-auto p-4 xl:p-5">
+            <HistoryPanel history={historyOf(history, { playerId: player.id })} roles={roles} />
+          </TabsContent>
 
           <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-4 xl:p-5">
             {hasAttrs ? (

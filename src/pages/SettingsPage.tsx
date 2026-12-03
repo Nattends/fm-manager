@@ -1,6 +1,6 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
-import { DatabaseIcon, DicesIcon, DownloadIcon, Loader2Icon, RefreshCwIcon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
+import { DatabaseIcon, DicesIcon, DownloadIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { askConfirm } from '@/lib/confirm'
@@ -35,7 +35,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const [demoBusy, setDemoBusy] = useState(false)
   const [version, setVersion] = useState('')
   const [checking, setChecking] = useState(false)
-  const { refreshing, refresh: runRefresh } = useSaveRefresh()
+  const { refreshing, refresh: runRefresh, addOldSave } = useSaveRefresh()
   const [saveLink, setSaveLinkState] = useState(() => getSaveLink(activeClub.id))
   useEffect(() => {
     appVersion().then(setVersion).catch(() => setVersion('?'))
@@ -207,6 +207,9 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 {refreshing ? t.settings.refreshing : t.settings.refresh}
               </Button>
               <Button variant="outline" onClick={() => void refresh(true)} disabled={refreshing}>{t.settings.changeSave}</Button>
+              <Button variant="outline" onClick={() => void addOldSave()} disabled={refreshing} title={t.history.addOldSaveTitle}>
+                <HistoryIcon />{t.history.addOldSave}
+              </Button>
             </div>
           </Panel>
 

@@ -14,6 +14,8 @@ import { ClubComparePage } from './pages/ClubComparePage'
 import { LeaguesPage } from './pages/LeaguesPage'
 import { MoneyballPage } from './pages/MoneyballPage'
 import { RolesPage } from './pages/RolesPage'
+import { PlanningPage } from './pages/PlanningPage'
+import { ProgressPage } from './pages/ProgressPage'
 import { ScoutingPage } from './pages/ScoutingPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SquadPage } from './pages/SquadPage'
@@ -26,6 +28,8 @@ const PAGES: Record<SubPage, () => ReactNode> = {
   first: () => <SquadPage view="squad" />,
   loaned: () => <SquadPage view="loaned" />,
   youth: () => <YouthPage />,
+  progress: () => <ProgressPage />,
+  planning: () => <PlanningPage />,
   lineup: () => <TacticPage />,
   roles: () => <RolesPage />,
   scouting: () => <ScoutingPage />,
