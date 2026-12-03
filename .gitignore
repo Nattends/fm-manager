@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Sauvegardes FM et captures de recherche (centaines de Mo, données personnelles)
+*.fm
+img-samples/
+research/
