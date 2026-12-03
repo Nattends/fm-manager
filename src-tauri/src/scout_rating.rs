@@ -14,15 +14,64 @@ const RECORD_FIXED: usize = 141;
 const POSITIONS: usize = 15;
 const VALUES: usize = 54;
 
-/// Postes et attributs affichés de tous les joueurs d'une base, dans l'ordre des index.
+/// Base de scouting décodée : postes et attributs affichés de tous les joueurs (dans l'ordre des index), leurs autres
+/// champs utiles aux calculs, et le championnat de chaque club.
 pub struct Matrix {
   /// Date d'enregistrement de la base (ms, en-tête) et nombre de joueurs : identité de la base côté front.
-  refreshed_at: u64,
-  count: usize,
+  pub(crate) refreshed_at: u64,
+  pub(crate) count: usize,
   /// Familiarité brute (1-20), `POSITIONS` par joueur.
-  positions: Vec<u8>,
+  pub(crate) positions: Vec<u8>,
   /// Attribut affiché (1-20), `VALUES` par joueur.
   shown: Vec<u8>,
+  pub(crate) players: Vec<Player>,
+  /// Championnat de chaque club (-1 = inconnu), nombre de championnats.
+  pub(crate) club_league: Vec<i32>,
+  pub(crate) leagues: usize,
+}
+
+/// Date du jeu (jour de l'année, année).
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub struct GameDate {
+  pub day: u16,
+  pub year: u16,
+}
+
+/// Stats de la saison (comme `SeasonStats` côté front ; xG et xA déjà divisés par 100).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stats {
+  pub minutes: f64,
+  pub goals: f64,
+  pub passes: f64,
+  pub passes_done: f64,
+  pub tackles_won: f64,
+  pub dribbles: f64,
+  pub shots: f64,
+  pub shots_on_target: f64,
+  pub xg: f64,
+  pub xa: f64,
+  pub aerials: f64,
+  pub aerials_won: f64,
+  pub crosses: f64,
+  pub crosses_done: f64,
+  pub saves: f64,
+  pub conceded: f64,
+}
+
+/// Champs d'un joueur utilisés par les calculs (comme `ScoutPlayer`, mêmes conversions que `readPlayer`).
+#[derive(Clone, Debug)]
+pub struct Player {
+  pub birth: GameDate,
+  pub club: i32,
+  pub owner: i32,
+  pub contract_end: Option<GameDate>,
+  pub wage: Option<f64>,
+  pub value: Option<f64>,
+  pub avg_rating: Option<f64>,
+  /// None sans minute jouée.
+  pub stats: Option<Stats>,
+  pub ca: Option<u8>,
+  pub pa: Option<u8>,
 }
 
 static CACHE: Mutex<Option<Arc<Matrix>>> = Mutex::new(None);
@@ -32,24 +81,104 @@ fn displayed(raw: u8) -> u8 {
   (raw as f64 / 5.0).round().clamp(1.0, 20.0) as u8
 }
 
+/// `Math.round` de JavaScript : au plus proche, les demis vers +∞ (-2,5 → -2), contrairement à `f64::round`.
+pub fn js_round(x: f64) -> f64 {
+  let f = x.floor();
+  if x - f >= 0.5 { f + 1.0 } else { f }
+}
+
+/// Euros pour une livre (`EUR_PER_GBP`).
+const EUR_PER_GBP: f64 = 1.1641;
+const NONE: u32 = u32::MAX;
+
+fn u16_at(r: &[u8], at: usize) -> u16 {
+  u16::from_le_bytes([r[at], r[at + 1]])
+}
+fn u32_at(r: &[u8], at: usize) -> u32 {
+  u32::from_le_bytes([r[at], r[at + 1], r[at + 2], r[at + 3]])
+}
+fn date_at(r: &[u8], at: usize) -> Option<GameDate> {
+  let (day, year) = (u16_at(r, at), u16_at(r, at + 2));
+  (year != 0).then_some(GameDate { day, year })
+}
+
+/// Fiche fixe d'un joueur `FMS8` (voir `readPlayer`).
+fn read_player(r: &[u8]) -> Player {
+  let at = POSITIONS + VALUES;
+  let index = |v: u32| if v == NONE { -1 } else { v as i32 };
+  // [naissance 4][nation 2][club 4][propriétaire 4][fin de contrat 4][salaire 4][valeur 4][notes 2 + 1][stats…]
+  let wage = u32_at(r, at + 18) as f64;
+  let raw_value = u32_at(r, at + 22);
+  let rating_sum = u16_at(r, at + 26) as f64;
+  let rated = r[at + 28] as f64;
+  let s = at + 29;
+  let minutes = u16_at(r, s);
+  let u = |k: usize| u16_at(r, s + 7 + 2 * k) as f64;
+  let stats = (minutes != 0).then(|| Stats {
+    minutes: minutes as f64,
+    goals: r[s + 4] as f64,
+    passes: u(0),
+    passes_done: u(1),
+    tackles_won: u(3),
+    dribbles: u(4),
+    shots: u(5),
+    shots_on_target: u(6),
+    xg: u(7) / 100.0,
+    xa: u(8) / 100.0,
+    aerials: u(11),
+    aerials_won: u(12),
+    crosses: u(14),
+    crosses_done: u(15),
+    saves: r[s + 39] as f64,
+    conceded: r[s + 40] as f64,
+  });
+  Player {
+    birth: date_at(r, at).unwrap_or(GameDate { day: 1, year: 2000 }),
+    club: index(u32_at(r, at + 6)),
+    owner: index(u32_at(r, at + 10)),
+    contract_end: date_at(r, at + 14),
+    wage: (wage > 0.0).then(|| js_round(wage * EUR_PER_GBP / 100.0) * 100.0),
+    value: (raw_value != NONE).then(|| js_round(raw_value as f64 * EUR_PER_GBP / 1000.0) * 1000.0),
+    avg_rating: (rated > 0.0).then(|| js_round(rating_sum / rated / 10.0 * 100.0) / 100.0),
+    stats,
+    ca: Some(r[s + 41]).filter(|&v| v != 0),
+    pa: Some(r[s + 42]).filter(|&v| v != 0),
+  }
+}
+
 /// Lit une base `FMS8` / `FMS9` ; None pour un autre format (le front calcule alors lui-même).
 pub fn matrix(d: &[u8]) -> Option<Matrix> {
   if !matches!(d.get(..4), Some(b"FMS8" | b"FMS9")) {
     return None;
   }
   let refreshed_at = u64::from_le_bytes(d.get(4..12)?.try_into().ok()?);
-  let mut p = crate::scout_archive::players_at(d)?;
+  let leagues = {
+    // championnats : juste avant les clubs, après l'en-tête [chemin][date]
+    let at = 12 + 2 + u16::from_le_bytes(d.get(12..14)?.try_into().ok()?) as usize + 4;
+    u16::from_le_bytes(d.get(at..at + 2)?.try_into().ok()?) as usize
+  };
+  let mut p = crate::scout_archive::clubs_at(d)?;
+  let clubs = u32::from_le_bytes(d.get(p..p + 4)?.try_into().ok()?) as usize;
+  p += 4;
+  let mut club_league = Vec::with_capacity(clubs);
+  for _ in 0..clubs {
+    let league = u16::from_le_bytes(d.get(p + 2..p + 4)?.try_into().ok()?) as usize;
+    club_league.push(if league < leagues { league as i32 } else { -1 });
+    p += 6 + u16::from_le_bytes(d.get(p + 4..p + 6)?.try_into().ok()?) as usize;
+  }
   let count = u32::from_le_bytes(d.get(p..p + 4)?.try_into().ok()?) as usize;
   p += 4;
   let mut positions = Vec::with_capacity(count * POSITIONS);
   let mut shown = Vec::with_capacity(count * VALUES);
+  let mut players = Vec::with_capacity(count);
   for _ in 0..count {
     let record = d.get(p..p + RECORD_FIXED + 1)?;
     positions.extend_from_slice(&record[..POSITIONS]);
     shown.extend(record[POSITIONS..POSITIONS + VALUES].iter().map(|&v| displayed(v)));
+    players.push(read_player(record));
     p += RECORD_FIXED + 1 + record[RECORD_FIXED] as usize;
   }
-  (p <= d.len()).then_some(Matrix { refreshed_at, count, positions, shown })
+  (p <= d.len()).then_some(Matrix { refreshed_at, count, positions, shown, players, club_league, leagues })
 }
 
 /// Garde en mémoire la base qui vient d'être lue (appelé quand le front la charge).
@@ -84,8 +213,8 @@ pub struct Role {
 /// Couple rôle (index dans `roles`) / postes dont on prend la meilleure familiarité.
 #[derive(Deserialize)]
 pub struct Part {
-  role: u32,
-  positions: Vec<u32>,
+  pub(crate) role: u32,
+  pub(crate) positions: Vec<u32>,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +222,7 @@ pub struct Part {
 pub struct Request {
   refreshed_at: u64,
   count: u32,
-  roles: Vec<Role>,
+  pub(crate) roles: Vec<Role>,
   /// Moyenne d'attributs (1-20) → note sur 100.
   curve: Vec<(f64, f64)>,
   /// Facteur de familiarité de chaque familiarité brute (0-255).
@@ -176,8 +305,21 @@ fn parallel<T: Send + Default + Clone>(count: usize, per_player: usize, f: impl 
 /// Meilleure note de chaque joueur sur les rôles dont il connaît un poste (comme `bestOf`) : pour chaque joueur,
 /// la note (f32, petit-boutiste) puis, après tous les joueurs, l'index du rôle (i16, -1 = aucun).
 pub fn best(m: &Matrix, req: &Request) -> Result<Vec<u8>, String> {
+  let results = best_scores(m, req)?;
+  let mut bytes = Vec::with_capacity(m.count * 6);
+  for (s, _) in &results {
+    bytes.extend_from_slice(&s.to_le_bytes());
+  }
+  for (_, r) in &results {
+    bytes.extend_from_slice(&r.to_le_bytes());
+  }
+  Ok(bytes)
+}
+
+/// Meilleure note (f32, comme le `Float32Array` du front) et rôle de chaque joueur.
+pub fn best_scores(m: &Matrix, req: &Request) -> Result<Vec<(f32, i16)>, String> {
   req.check(m)?;
-  let results: Vec<(f32, i16)> = parallel(m.count, 1, |first, out| {
+  Ok(parallel(m.count, 1, |first, out| {
     for (k, slot) in out.iter_mut().enumerate() {
       let i = first + k;
       let positions = &m.positions[i * POSITIONS..(i + 1) * POSITIONS];
@@ -197,20 +339,17 @@ pub fn best(m: &Matrix, req: &Request) -> Result<Vec<u8>, String> {
       }
       *slot = (score as f32, role);
     }
-  });
-  let mut bytes = Vec::with_capacity(m.count * 6);
-  for (s, _) in &results {
-    bytes.extend_from_slice(&s.to_le_bytes());
-  }
-  for (_, r) in &results {
-    bytes.extend_from_slice(&r.to_le_bytes());
-  }
-  Ok(bytes)
+  }))
 }
 
 /// Note de chaque joueur sur chaque couple rôle / postes (comme `scoutRater`), en dixièmes (u16, petit-boutiste),
 /// `parts.len()` valeurs par joueur.
 pub fn parts(m: &Matrix, req: &Request, parts: &[Part]) -> Result<Vec<u8>, String> {
+  Ok(part_tenths(m, req, parts)?.iter().flat_map(|v| v.to_le_bytes()).collect())
+}
+
+/// Notes en dixièmes de chaque joueur sur chaque couple, `parts.len()` par joueur.
+pub fn part_tenths(m: &Matrix, req: &Request, parts: &[Part]) -> Result<Vec<u16>, String> {
   req.check(m)?;
   if parts.iter().any(|p| p.role as usize >= req.roles.len() || p.positions.iter().any(|&x| x as usize >= POSITIONS)) {
     return Err("poste invalide".into());
@@ -232,7 +371,7 @@ pub fn parts(m: &Matrix, req: &Request, parts: &[Part]) -> Result<Vec<u8>, Strin
       }
     }
   });
-  Ok(values.iter().flat_map(|v| v.to_le_bytes()).collect())
+  Ok(values)
 }
 
 #[cfg(test)]

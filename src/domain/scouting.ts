@@ -178,18 +178,23 @@ function readPlayer(r: Reader, f: Format, index: number): ScoutPlayer {
   const ratedMatches = f.withRating ? r.u8() : 0
   let stats: SeasonStats | null = null
   if (f.withStats) {
+    // taille fixe : 2 + 5 + 9 × 2 (+ 7 × 2 + 2 étendues) octets ; sans minute, rien à lire
     const minutes = r.u16()
-    const [starts, subs, goals, assists, pom] = r.take(5)
-    const [passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget, xg, xa] = Array.from({ length: 9 }, () => r.u16())
-    const [fouls, fouled, aerials, aerialsWon, offsides, crosses, crossesDone] = Array.from({ length: f.extended ? 7 : 0 }, () => r.u16())
-    const [saves, conceded] = f.extended ? [r.u8(), r.u8()] : []
-    if (minutes) {
+    const size = 5 + 18 + (f.extended ? 16 : 0)
+    if (!minutes) r.p += size
+    else {
+      const b = r.p
+      const u8 = (k: number) => r.bytes[b + k]
+      const u16 = (k: number) => r.bytes[b + 5 + 2 * k] | (r.bytes[b + 6 + 2 * k] << 8)
       stats = {
-        minutes, starts, subs, goals, assists, pom, passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget,
-        xg: xg / 100, xa: xa / 100, extended: f.extended,
-        fouls: fouls ?? 0, fouled: fouled ?? 0, aerials: aerials ?? 0, aerialsWon: aerialsWon ?? 0, offsides: offsides ?? 0,
-        crosses: crosses ?? 0, crossesDone: crossesDone ?? 0, saves: saves ?? 0, conceded: conceded ?? 0,
+        minutes, starts: u8(0), subs: u8(1), goals: u8(2), assists: u8(3), pom: u8(4),
+        passes: u16(0), passesDone: u16(1), tackles: u16(2), tacklesWon: u16(3), dribbles: u16(4), shots: u16(5), shotsOnTarget: u16(6),
+        xg: u16(7) / 100, xa: u16(8) / 100, extended: f.extended,
+        fouls: f.extended ? u16(9) : 0, fouled: f.extended ? u16(10) : 0, aerials: f.extended ? u16(11) : 0,
+        aerialsWon: f.extended ? u16(12) : 0, offsides: f.extended ? u16(13) : 0, crosses: f.extended ? u16(14) : 0,
+        crossesDone: f.extended ? u16(15) : 0, saves: f.extended ? u8(37) : 0, conceded: f.extended ? u8(38) : 0,
       }
+      r.p += size
     }
   }
   const ca = f.withAbility ? r.u8() : 0
@@ -397,6 +402,17 @@ export interface ScoutRow {
 export const SCOUT_PLAYS_AT = 14
 
 const searchNames = new WeakMap<ScoutDb, string[]>()
+
+/** Noms de tous les joueurs passés par `normalizeText`, par `index` (calculés une fois par base). */
+export function normalizedNames(db: ScoutDb): string[] {
+  let names = searchNames.get(db)
+  if (!names) {
+    names = db.players.map((p) => normalizeText(p.name))
+    searchNames.set(db, names)
+  }
+  return names
+}
+
 const agesCache = new WeakMap<ScoutDb, { key: string; ages: Int16Array }>()
 
 /** Âges de tous les joueurs à une date, par `index` (calculés une fois par base et par date). */
@@ -672,11 +688,7 @@ function inRange(v: number | null, min: number | null, max: number | null): bool
 /** Joueurs qui passent les filtres, classés, au plus `limit` ; `total` compte tous ceux qui passent. */
 export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, freeLabel = ''): { rows: ScoutRow[]; total: number } {
   const q = normalizeText(f.search)
-  let names = searchNames.get(db)
-  if (q && !names) {
-    names = db.players.map((p) => normalizeText(p.name))
-    searchNames.set(db, names)
-  }
+  const names = q ? normalizedNames(db) : null
   const clubQ = normalizeText(f.club)
   const free = normalizeText(freeLabel)
   const clubMatch = db.clubs.map((c) => !clubQ || normalizeText(c.name).includes(clubQ))

@@ -12,6 +12,7 @@ import { RoleSelect } from '@/components/RoleSelect'
 import { PlayerAvatar, RatingBadge } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
 import { loadScouting } from '@/data/fmSave'
+import { computePartScores } from '@/lib/fastRating'
 import { allRoleRatings } from '@/domain/rating'
 import {
   defaultTarget, rateTarget, scoutReplacements, squadReplacements, tacticTargets, targetParts,
@@ -75,11 +76,20 @@ export function ReplacementsTab({ player, onCompare }: { player: Player; onCompa
   const own = parts ? rateTarget(player, parts) : null
   const squadRows = useMemo(() => (parts ? squadReplacements(player, players, parts) : []), [player, players, parts])
   const age = maxAge.trim() === '' ? null : Number(maxAge)
+  // notes de toute la base sur la cible, calculées en Rust (null : échec, calcul TypeScript)
+  const [rated, setRated] = useState<{ db: ScoutDb; parts: TargetPart[]; tenths: Uint16Array | null } | null>(null)
+  useEffect(() => {
+    if (!db || !parts) return
+    let cancelled = false
+    void computePartScores(db, parts).then((tenths) => { if (!cancelled) setRated({ db, parts, tenths }) })
+    return () => { cancelled = true }
+  }, [db, parts])
+  const ratedReady = !!db && rated?.db === db && rated.parts === parts
   const dbResult = useMemo(
-    () => (parts && db ? scoutReplacements(player, players, db, parts, scoutToday(db), {
+    () => (parts && db && rated && ratedReady ? scoutReplacements(player, players, db, parts, scoutToday(db), {
       maxAge: age !== null && Number.isFinite(age) ? age : null, hideLoaned, limit: DB_LIMIT,
-    }) : null),
-    [player, players, db, parts, age, hideLoaned],
+    }, rated.tenths) : null),
+    [player, players, db, parts, age, hideLoaned, ratedReady, rated],
   )
 
   if (!parts || !compareRole || !own?.parts.every((p) => p.rated)) {
@@ -139,7 +149,7 @@ export function ReplacementsTab({ player, onCompare }: { player: Player; onCompa
           <SectionTitle>
             {dbResult ? t.replacements.database(dbResult.total, Math.min(dbResult.total, DB_LIMIT)) : t.compare.database}
           </SectionTitle>
-          {db === undefined
+          {db === undefined || (db && !ratedReady)
             ? <p className="flex items-center gap-2 px-2 text-sm text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</p>
             : !db || !dbResult
               ? <p className="px-2 text-sm text-muted-foreground">{t.compare.noDatabase}</p>

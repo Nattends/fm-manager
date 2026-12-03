@@ -1,17 +1,18 @@
+import { invoke } from '@tauri-apps/api/core'
 import { rawScouting } from '@/data/fmSave'
 import type { GameDate } from '@/domain/fmSave'
 import { computeBestScores, computePartScores } from '@/lib/fastRating'
 import {
-  buildModel, evaluatedSlots, evaluateMoneyball, hydrateRows, slotParts, type CompactRow, type MoneyballFilters, type MoneyballModel, type MoneyballParams,
-  type MoneyballRow, type TeamSlot,
+  buildModel, evalRequest, evaluatedSlots, evaluateMoneyball, hydrateRows, modelFromView, modelRequest, rowsFromEval, slotParts, type CompactRow,
+  type MoneyballFilters, type MoneyballModel, type MoneyballParams, type MoneyballRow, type ModelView, type TeamSlot,
 } from '@/domain/moneyball'
 import { getRatingParams } from '@/domain/rating'
 import type { ScoutDb } from '@/domain/scouting'
 import type { ModelArgs, WorkerRequest, WorkerResponse } from '@/workers/moneyball.worker'
 
 /**
- * Calculs Moneyball dans un worker (l'interface reste fluide pendant les quelques secondes d'évaluation).
- * Sans worker (création impossible, octets de la base inconnus), le calcul se fait sur place.
+ * Calculs Moneyball en Rust (`scout_moneyball.rs`, hors du fil de l'interface, sur tous les cœurs). En repli (base
+ * d'un ancien format, fichier remplacé, hors de Tauri) : dans un worker, sinon sur place.
  */
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void }
@@ -80,6 +81,12 @@ async function ready(db: ScoutDb): Promise<{ w: Worker; stamp: number } | null> 
 
 /** Modèle de marché et de rendement appris sur la base. */
 export async function computeModel(db: ScoutDb, today: GameDate, args: ModelArgs): Promise<MoneyballModel> {
+  try {
+    const view = await invoke<ModelView>('fm_moneyball_model', { request: modelRequest(db, args.roles, today, args.params, args.modelKey) })
+    return modelFromView(db, view, args.params)
+  } catch (e) {
+    console.warn('Moneyball en Rust indisponible, calcul TypeScript', e)
+  }
   // meilleures notes en Rust (le worker n'y a pas accès), en même temps que l'envoi de la base au worker
   const [r, best] = await Promise.all([ready(db), computeBestScores(db, args.roles)])
   if (!r) return buildModel(db, args.roles, today, args.params)
@@ -90,6 +97,13 @@ export async function computeModel(db: ScoutDb, today: GameDate, args: ModelArgs
 export async function computeRows(
   db: ScoutDb, model: MoneyballModel, args: ModelArgs, team: TeamSlot[], filters: MoneyballFilters, today: GameDate, params: MoneyballParams,
 ): Promise<MoneyballRow[]> {
+  try {
+    const request = evalRequest(db, modelRequest(db, args.roles, today, args.params, args.modelKey), team, filters, params)
+    const buf = await invoke<ArrayBuffer>('fm_moneyball_eval', { request })
+    return rowsFromEval(db, model, team, filters, new Float64Array(buf))
+  } catch (e) {
+    console.warn('Moneyball en Rust indisponible, calcul TypeScript', e)
+  }
   const [r, tenths] = await Promise.all([ready(db), computePartScores(db, slotParts(evaluatedSlots(team, filters)))])
   if (!r) return evaluateMoneyball(db, model, team, filters, today, params, tenths)
   const rows = await post<CompactRow[]>(r.w, {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AGE_BANDS, buildOutput, compactRows, contractDays, hydrateRows, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, leagueTier, outputPoints,
   primaryPosition, reachOf, normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress, slotGain, squadClubIndex, statValue, withinReach,
-  type MoneyballModel, type TeamSlot,
+  type MoneyballModel, type ModelView, type TeamSlot, allowedPlayers, evalRequest, modelFromView, modelRequest, rowsFromEval,
 } from './moneyball'
 import type { ScoutDb, ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition } from './types'
@@ -331,8 +331,8 @@ describe('club de l\'effectif', () => {
   it('trouve le club où sont la plupart des joueurs de l\'effectif', () => {
     const db = {
       clubs: [], players: [
-        scout({ name: 'Á Un', club: 3 }), scout({ name: 'Deux', club: 3 }), scout({ name: 'Trois', club: 5, owner: 3 }),
-        scout({ name: 'Quatre', club: 7 }),
+        scout({ index: 0, name: 'Á Un', club: 3 }), scout({ index: 1, name: 'Deux', club: 3 }),
+        scout({ index: 2, name: 'Trois', club: 5, owner: 3 }), scout({ index: 3, name: 'Quatre', club: 7 }),
       ],
     } as unknown as ScoutDb
     const squad = ['A Un', 'Deux', 'Trois', 'Quatre'].map((name) => ({ name, nationality: 'fr' }) as Player)
@@ -349,5 +349,48 @@ describe('club de l\'effectif', () => {
   it('poste principal : le plus familier', () => {
     expect(primaryPosition(scout({ pos: 3 }))).toBe('DC')
     expect(primaryPosition(scout({ positions: new Uint8Array(15).fill(1) }))).toBeNull()
+  })
+})
+
+describe('calcul en Rust', () => {
+  const role: RoleDefinition = { id: 'st', name: 'Buteur', positions: ['ST'], weights: { finishing: 5 } }
+  const team: TeamSlot[] = ['a', 'b'].map((slotId) => ({
+    slotId, ip: { role, position: 'ST' }, oop: { role, position: 'ST' }, starter: 50, starterName: null, backup: 30,
+  }))
+  const db = {
+    refreshedAt: new Date(1000), savePath: '', gameDate: TODAY,
+    leagues: [{ rule: 'eng_prem', nation: 'gb-eng', group: 0, fullName: 'Premier League' }], clubs: [{ name: 'A', nation: 'fr', league: 0 }],
+    players: [scout({ index: 0, name: 'Élan Silva' }), scout({ index: 1, name: 'Autre' })],
+  } as ScoutDb
+
+  it('prépare les demandes : poids des stats dans leur ordre, joueurs filtrés par nom et shortlist', () => {
+    const req = modelRequest(db, [role], TODAY, DEFAULT_MONEYBALL_PARAMS, 'k')
+    expect(req.params.outputWeights[0]).toEqual(['gk', Object.entries(OUTPUT_WEIGHTS.gk)])
+    expect(req.rating).toMatchObject({ refreshedAt: 1000, count: 2 })
+    expect(allowedPlayers(db, { search: 'elan', only: null })).toEqual([0])
+    expect(allowedPlayers(db, { search: '', only: new Set(['nope']) })).toEqual([])
+    expect(allowedPlayers(db, { search: '', only: null })).toBeNull()
+    const f = { search: '', slotId: 'b', minAge: null, maxAge: null, maxFee: null, maxWage: null, hideLoaned: false, onlyGain: false, ownClub: -1 }
+    const ev = evalRequest(db, req, team, f, DEFAULT_MONEYBALL_PARAMS)
+    expect(ev.slots).toEqual([{ starter: 50, backup: 30 }])
+    expect(ev.parts).toEqual([{ role: 0, positions: [12] }, { role: 0, positions: [12] }])
+  })
+
+  it('reconstruit le modèle et les lignes renvoyés', () => {
+    const view: ModelView = {
+      byGroup: [['att:2', [[6, 40]]]], byLine: [['att', [[6, 40]]]], ageBands: AGE_BANDS, norms: [['att', [['xg', 0.3, 0.1]]]],
+      fits: [['att', { a: 1, b: 2, c: 3, d: 0, sd: 1, level: 50, league: 50 }]], scores: [61.5, 0], clubLevels: [null], leagueLevels: [55.25],
+    }
+    const model = modelFromView(db, view, DEFAULT_MONEYBALL_PARAMS)
+    expect(model.market.byGroup.get('att:2')).toEqual([[6, 40]])
+    expect(model.output.norms.get('att')?.get('xg')).toEqual({ mean: 0.3, sd: 0.1 })
+    expect(Number.isNaN(model.clubLevels[0])).toBe(true)
+    expect(model.leagueLabels).toEqual(['Premier League'])
+    const values = Float64Array.from([1, 26, 0, 60, 61.5, NaN, 0, 55.3, 10, NaN, 2, 2, 1, 0, NaN, 1e6, 11])
+    const [row] = rowsFromEval(db, model, team, { slotId: 'b' }, values)
+    expect(row).toMatchObject({
+      player: db.players[1], age: 26, slot: team[1], slotRating: 60, clubLevel: null, leagueLabel: 'Premier League', leagueLevel: 55.3,
+      surplus: null, perf: 2, tier: null, fee: 1e6, score: 11,
+    })
   })
 })

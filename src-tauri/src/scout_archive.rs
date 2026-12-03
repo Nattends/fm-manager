@@ -74,7 +74,7 @@ fn is_archived_format(d: &[u8]) -> bool {
 }
 
 /// Position du nombre de clubs dans une base `FMS8` / `FMS9` (après l'en-tête et les championnats).
-fn clubs_at(d: &[u8]) -> Option<usize> {
+pub(crate) fn clubs_at(d: &[u8]) -> Option<usize> {
   let names = if d.get(..4)? == b"FMS9" { 3 } else { 1 };
   let mut r = Reader { d, p: 12 };
   r.text16()?;

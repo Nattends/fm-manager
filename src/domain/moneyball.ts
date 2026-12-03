@@ -3,7 +3,9 @@ import { clubLeagueLevel, leagueLabel, leagueLevels } from './leagues'
 import { clearEleven, computeLineup } from './lineup'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
-import { bestScores, scoutAges, scoutKey, scoutRater, type RolePart, type ScoutDb, type ScoutPlayer } from './scouting'
+import {
+  bestScores, bestScoresPayload, normalizedNames, partsPayload, scoutAges, scoutKey, scoutRater, type RatingPayload, type RolePart, type ScoutDb, type ScoutPlayer,
+} from './scouting'
 import { seasonStat } from './seasonStats'
 import type { Player, RoleDefinition, TacticSlot } from './types'
 
@@ -737,9 +739,10 @@ export function slotGain(rating: number, slot: Pick<TeamSlot, 'starter' | 'backu
  */
 export function squadClubIndex(db: ScoutDb, squad: Player[]): number {
   const wanted = new Set(squad.map((p) => `${normalizeText(p.name)}|${p.nationality}`))
+  const names = normalizedNames(db)
   const counts = new Map<number, number>()
   for (const p of db.players) {
-    if (!wanted.has(`${normalizeText(p.name)}|${p.nationality}`)) continue
+    if (!wanted.has(`${names[p.index]}|${p.nationality}`)) continue
     const club = p.owner >= 0 ? p.owner : p.club
     if (club >= 0) counts.set(club, (counts.get(club) ?? 0) + 1)
   }
@@ -937,7 +940,7 @@ export function evaluateMoneyball(
     if (f.maxAge !== null && age > f.maxAge) continue
     if (f.minCa != null && (p.ca === null || p.ca < f.minCa)) continue
     if (f.minPa != null && (p.pa === null || p.pa < f.minPa)) continue
-    if (q && !normalizeText(p.name).includes(q)) continue
+    if (q && !normalizedNames(db)[p.index].includes(q)) continue
     const row = evaluate(p, age, model, slots, rate(p), today, params, ownLeague)
     if (f.maxFee !== null && (row.fee === null || row.fee > f.maxFee)) continue
     if (f.onlyGain && row.gain < params.minGain) continue
@@ -945,6 +948,113 @@ export function evaluateMoneyball(
     found.push(row)
   }
   return found
+}
+
+// --- calcul en Rust (src-tauri/src/scout_moneyball.rs) ---------------------------------------------------
+
+/** Demande d'apprentissage du modèle pour le calcul en Rust (`fm_moneyball_model`). */
+export interface ModelRequest {
+  key: string
+  rating: RatingPayload
+  today: GameDate
+  params: {
+    outputMinMinutes: number
+    outputWeights: [OutputGroup, [OutputStat, number][]][]
+    ageBands: number[]
+    marketMinGroup: number
+    clubTop: number
+    clubMinPlayers: number
+  }
+}
+
+export function modelRequest(db: ScoutDb, roles: RoleDefinition[], today: GameDate, params: MoneyballParams, key: string): ModelRequest {
+  return {
+    key, rating: bestScoresPayload(db, roles), today,
+    params: {
+      outputMinMinutes: params.outputMinMinutes,
+      // ordre des poids conservé : il fixe l'ordre des sommes de l'indice de production
+      outputWeights: OUTPUT_GROUPS.map((g) => [g, Object.entries(params.outputWeights[g]) as [OutputStat, number][]]),
+      ageBands: params.ageBands, marketMinGroup: params.marketMinGroup, clubTop: params.clubTop, clubMinPlayers: params.clubMinPlayers,
+    },
+  }
+}
+
+/** Modèle tel que le renvoie le calcul en Rust (NaN → null). */
+export interface ModelView {
+  byGroup: [string, Curve][]
+  byLine: [Line, Curve][]
+  ageBands: number[]
+  norms: [OutputGroup, [OutputStat, number, number][]][]
+  fits: [OutputGroup, OutputFit][]
+  scores: number[]
+  clubLevels: (number | null)[]
+  leagueLevels: (number | null)[]
+}
+
+/** Modèle complet d'après la réponse du calcul en Rust et la base du front. */
+export function modelFromView(db: ScoutDb, view: ModelView, params: MoneyballParams): MoneyballModel {
+  const f32 = (list: (number | null)[]) => Float32Array.from(list, (v) => v ?? NaN)
+  return {
+    market: { byGroup: new Map(view.byGroup), byLine: new Map(view.byLine), ageBands: view.ageBands },
+    output: {
+      norms: new Map(view.norms.map(([g, list]) => [g, new Map(list.map(([stat, mean, sd]) => [stat, { mean, sd }]))])),
+      fits: new Map(view.fits),
+      weights: params.outputWeights,
+    },
+    scores: Float32Array.from(view.scores),
+    clubLevels: f32(view.clubLevels),
+    leagueLevels: f32(view.leagueLevels),
+    clubLeagues: Int32Array.from(db.clubs, (c) => c.league),
+    leagueLabels: db.leagues.map(leagueLabel),
+  }
+}
+
+/** Joueurs qui passent la recherche par nom et la shortlist (index), null si ces filtres sont vides. */
+export function allowedPlayers(db: ScoutDb, f: Pick<MoneyballFilters, 'search' | 'only'>): number[] | null {
+  const q = normalizeText(f.search)
+  if (!q && !f.only) return null
+  const names = q ? normalizedNames(db) : null
+  const list: number[] = []
+  for (const p of db.players) {
+    if (f.only && !f.only.has(scoutKey(p))) continue
+    if (names && !names[p.index].includes(q)) continue
+    list.push(p.index)
+  }
+  return list
+}
+
+/** Demande d'évaluation pour le calcul en Rust (`fm_moneyball_eval`), mêmes filtres que `evaluateMoneyball`. */
+export function evalRequest(db: ScoutDb, model: ModelRequest, team: TeamSlot[], f: MoneyballFilters, params: MoneyballParams) {
+  const slots = evaluatedSlots(team, f)
+  const { request, parts } = partsPayload(db, slotParts(slots))
+  return {
+    model, rating: request, parts,
+    slots: slots.map((s) => ({ starter: s.starter, backup: s.backup })),
+    filters: {
+      allowed: allowedPlayers(db, f), minAge: f.minAge, maxAge: f.maxAge, minCa: f.minCa ?? null, minPa: f.minPa ?? null,
+      maxFee: f.maxFee, maxWage: f.maxWage, hideLoaned: f.hideLoaned, onlyGain: f.onlyGain, ownClub: f.ownClub, reach: f.reach ?? null,
+    },
+    params,
+  }
+}
+
+/** Champs de chaque ligne renvoyée par le calcul en Rust (f64, NaN = null), voir `scout_moneyball::evaluate`. */
+export const EVAL_ROW_FIELDS = 17
+
+/** Lignes évaluées d'après la réponse du calcul en Rust ; `team` et `f` sont ceux de la demande. */
+export function rowsFromEval(db: ScoutDb, model: MoneyballModel, team: TeamSlot[], f: Pick<MoneyballFilters, 'slotId'>, values: Float64Array): MoneyballRow[] {
+  const slots = evaluatedSlots(team, f)
+  const opt = (v: number) => (Number.isNaN(v) ? null : v)
+  const rows: MoneyballRow[] = []
+  for (let at = 0; at + EVAL_ROW_FIELDS <= values.length; at += EVAL_ROW_FIELDS) {
+    const v = values.subarray(at, at + EVAL_ROW_FIELDS)
+    rows.push({
+      player: db.players[v[0]], age: v[1], slot: slots[v[2]] ?? null, slotRating: v[3], rating: v[4], clubLevel: opt(v[5]),
+      league: v[6], leagueLabel: model.leagueLabels[v[6]] ?? '', leagueLevel: opt(v[7]), gain: v[8], surplus: opt(v[9]),
+      perf: opt(v[10]), perfRaw: opt(v[11]), perfFactor: v[12], contract: v[13], tier: opt(v[14]), fee: opt(v[15]), score: v[16],
+    })
+  }
+  return rows
 }
 
 /** Ligne évaluée sans ses objets (joueur, poste) : ce que renvoie le worker, recomposé par `hydrateRows`. */

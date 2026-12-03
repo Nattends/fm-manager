@@ -114,10 +114,12 @@ export interface ScoutReplacementOptions {
  */
 export function scoutReplacements(
   player: Player, squad: readonly Player[], db: ScoutDb, parts: readonly TargetPart[], today: GameDate, opts: ScoutReplacementOptions,
+  tenths?: Uint16Array | null,
 ): { rows: ScoutReplacement[]; total: number } {
   const target = shown(rateTarget(player, parts).score)
   const inSquad = new Set([player, ...squad].map(identity))
-  const rate = scoutRater(db, parts)
+  // `tenths` : notes déjà calculées en Rust (voir `scoutRater`)
+  const rate = scoutRater(db, parts, tenths)
   const scores = new Float64Array(parts.length)
   const found: { player: ScoutPlayer; age: number; score: number }[] = []
   for (const p of db.players) {

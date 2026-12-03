@@ -1,6 +1,6 @@
 [package]
 name = "fm27-manager"
-version = "0.33.0"
+version = "0.34.0"
 description = "Gestion d'équipe pour Football Manager 27"
 authors = ["Nathan"]
 license = ""
@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-serde_json = "1.0"
+# float_roundtrip : lecture exacte des nombres envoyés par le front (notes identiques au calcul TypeScript)
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.12.5", features = [] }

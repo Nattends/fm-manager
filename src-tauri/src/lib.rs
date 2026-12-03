@@ -1,6 +1,7 @@
 mod fm_save;
 mod fm_screen;
 mod scout_archive;
+mod scout_moneyball;
 mod scout_rating;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -283,6 +284,28 @@ async fn fm_scout_best(app: tauri::AppHandle, request: scout_rating::Request) ->
   .map_err(|e| e.to_string())?
 }
 
+/// Modèle Moneyball appris sur la base (voir `scout_moneyball::build_model`), gardé en mémoire pour l'évaluation.
+#[tauri::command]
+async fn fm_moneyball_model(app: tauri::AppHandle, request: scout_moneyball::ModelRequest) -> Result<scout_moneyball::ModelView, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = rating_matrix(&app, request.rating())?;
+    Ok(scout_moneyball::model_for(&m, &request)?.view())
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Joueurs de la base évalués par le Moneyball (voir `scout_moneyball::evaluate`).
+#[tauri::command]
+async fn fm_moneyball_eval(app: tauri::AppHandle, request: scout_moneyball::EvalRequest) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = rating_matrix(&app, request.rating())?;
+    scout_moneyball::evaluate(&m, &request).map(tauri::ipc::Response::new)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
 /// Note de chaque joueur de la base sur des couples rôle / postes (voir `scout_rating::parts`).
 #[tauri::command]
 async fn fm_scout_rate(app: tauri::AppHandle, request: scout_rating::Request, parts: Vec<scout_rating::Part>) -> Result<tauri::ipc::Response, String> {
@@ -311,6 +334,8 @@ pub fn run() {
       fm_scout_data,
       fm_scout_best,
       fm_scout_rate,
+      fm_moneyball_model,
+      fm_moneyball_eval,
       fm_scout_archive,
       fm_scout_history,
       fm_scout_archive_info,
