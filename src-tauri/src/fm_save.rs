@@ -199,18 +199,81 @@ fn date_at(d: &[u8], p: usize) -> GameDate {
 }
 
 /// Décompresse toutes les frames zstd du fichier et les concatène.
+///
+/// Une sauvegarde compte ~1 300 frames (dont une de 40 % du fichier) : elles sont décodées sur tous les cœurs, les
+/// plus grosses d'abord, puis mises bout à bout. Si une frame ne se décode pas, la lecture d'un seul tenant
+/// (`decompress_sequential`) reprend tout, avec sa reprise au repère zstd suivant.
 pub fn decompress(file: &[u8]) -> Result<Vec<u8>, String> {
+  let mut pos = find(file, &ZSTD_MAGIC, 0).ok_or("aucune donnée compressée : ce n'est pas une sauvegarde FM")?;
+  // frames que la lecture d'un seul tenant décoderait si toutes se décodent
+  let mut frames: Vec<(usize, usize)> = Vec::new();
+  while pos < file.len() {
+    if file[pos..].starts_with(&ZSTD_MAGIC) {
+      if let Ok(size) = zstd::zstd_safe::find_frame_compressed_size(&file[pos..]) {
+        frames.push((pos, size));
+        pos += size;
+        continue;
+      }
+    }
+    match find(file, &ZSTD_MAGIC, pos + 1) {
+      Some(next) => pos = next,
+      None => break,
+    }
+  }
+  let mut order: Vec<usize> = (0..frames.len()).collect();
+  order.sort_by_key(|&i| std::cmp::Reverse(frames[i].1));
+  let next = std::sync::atomic::AtomicUsize::new(0);
+  let decoded: Vec<(usize, Option<Vec<u8>>)> = std::thread::scope(|s| {
+    let handles: Vec<_> = (0..threads().min(frames.len()))
+      .map(|_| {
+        s.spawn(|| {
+          let mut done = Vec::new();
+          while let Some(&i) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let (at, size) = frames[i];
+            // une frame se décompresse en 3 à 4 fois sa taille
+            let mut buf = Vec::with_capacity(size * 4);
+            let ok = zstd::stream::copy_decode(&file[at..at + size], &mut buf).is_ok();
+            done.push((i, ok.then_some(buf)));
+          }
+          done
+        })
+      })
+      .collect();
+    handles.into_iter().flat_map(|h| h.join().expect("décompression parallèle")).collect()
+  });
+  let mut parts: Vec<Option<Vec<u8>>> = (0..frames.len()).map(|_| None).collect();
+  for (i, buf) in decoded {
+    match buf {
+      Some(buf) => parts[i] = Some(buf),
+      None => return decompress_sequential(file),
+    }
+  }
+  let mut out = Vec::with_capacity(parts.iter().flatten().map(Vec::len).sum());
+  // chaque morceau est libéré dès sa copie
+  for part in parts.into_iter().flatten() {
+    out.extend_from_slice(&part);
+  }
+  if out.is_empty() {
+    return Err("sauvegarde illisible (décompression)".into());
+  }
+  Ok(out)
+}
+
+/// Décompression d'un seul tenant : une frame illisible est sautée, la lecture reprend au repère zstd suivant.
+fn decompress_sequential(file: &[u8]) -> Result<Vec<u8>, String> {
   // une sauvegarde se décompresse en environ 4 fois sa taille
   let mut out = Vec::with_capacity(file.len() * 9 / 2);
   let mut pos = find(file, &ZSTD_MAGIC, 0).ok_or("aucune donnée compressée : ce n'est pas une sauvegarde FM")?;
   while pos < file.len() {
     if file[pos..].starts_with(&ZSTD_MAGIC) {
       if let Ok(size) = zstd::zstd_safe::find_frame_compressed_size(&file[pos..]) {
-        if let Ok(part) = zstd::stream::decode_all(&file[pos..pos + size]) {
-          out.extend_from_slice(&part);
+        // directement à la suite de `out` : ni tampon par frame, ni recopie (1,3 Go pour une partie avancée)
+        let before = out.len();
+        if zstd::stream::copy_decode(&file[pos..pos + size], &mut out).is_ok() {
           pos += size;
           continue;
         }
+        out.truncate(before);
       }
     }
     match find(file, &ZSTD_MAGIC, pos + 1) {
@@ -231,6 +294,114 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
   hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from)
 }
 
+/*
+ * Lecture sur tous les cœurs. Les recherches de repères (blocs joueurs, fiches club, fiches de stats, compétitions)
+ * parcourent toute la sauvegarde décompressée (plus de 1 Go) : on cherche en parallèle les positions où le motif est
+ * reconnu (un test qui ne dépend que de la position), puis on les reprend dans l'ordre avec les mêmes sauts qu'un
+ * parcours simple. Le résultat est identique à celui d'une lecture d'un seul tenant.
+ */
+
+fn threads() -> usize {
+  std::thread::available_parallelism().map_or(4, |n| n.get()).max(1)
+}
+
+/// Positions de `range` où `pred` est vrai, dans l'ordre croissant, cherchées sur tous les cœurs.
+fn par_find(range: std::ops::Range<usize>, pred: impl Fn(usize) -> bool + Sync) -> Vec<usize> {
+  if range.is_empty() {
+    return Vec::new();
+  }
+  let chunk = range.len().div_ceil(threads() * 4).max(1);
+  std::thread::scope(|s| {
+    let pred = &pred;
+    let handles: Vec<_> = (range.start..range.end)
+      .step_by(chunk)
+      .map(|a| {
+        let b = (a + chunk).min(range.end);
+        s.spawn(move || (a..b).filter(|&p| pred(p)).collect::<Vec<_>>())
+      })
+      .collect();
+    handles.into_iter().flat_map(|h| h.join().expect("recherche parallèle")).collect()
+  })
+}
+
+/// Positions de départ (dans `range`) des occurrences de `key` où `pred` est vrai, croissantes, cherchées sur tous
+/// les cœurs (memchr, SIMD). Le motif ne doit pas pouvoir chevaucher une autre occurrence de lui-même : la recherche
+/// saute chaque occurrence trouvée.
+fn par_find_key(
+  d: &[u8], key: &[u8], range: std::ops::Range<usize>, pred: impl Fn(usize) -> bool + Sync,
+) -> Vec<usize> {
+  debug_assert!((1..key.len()).all(|s| key[s..] != key[..key.len() - s]), "motif chevauchant");
+  let end = range.end.min((d.len() + 1).saturating_sub(key.len()));
+  if range.start >= end {
+    return Vec::new();
+  }
+  let chunk = (end - range.start).div_ceil(threads() * 4).max(1);
+  let finder = memchr::memmem::Finder::new(key);
+  std::thread::scope(|s| {
+    let (finder, pred) = (&finder, &pred);
+    let handles: Vec<_> = (range.start..end)
+      .step_by(chunk)
+      .map(|a| {
+        let b = (a + chunk).min(end);
+        // occurrences qui commencent dans [a, b)
+        s.spawn(move || finder.find_iter(&d[a..b + key.len() - 1]).map(|i| a + i).filter(|&p| pred(p)).collect::<Vec<_>>())
+      })
+      .collect();
+    handles.into_iter().flat_map(|h| h.join().expect("recherche parallèle")).collect()
+  })
+}
+
+/// Positions (dans `range`) des octets valant `byte` où `pred` est vrai, croissantes, cherchées sur tous les cœurs
+/// (memchr).
+fn par_find_byte(d: &[u8], byte: u8, range: std::ops::Range<usize>, pred: impl Fn(usize) -> bool + Sync) -> Vec<usize> {
+  let end = range.end.min(d.len());
+  if range.start >= end {
+    return Vec::new();
+  }
+  let chunk = (end - range.start).div_ceil(threads() * 4).max(1);
+  std::thread::scope(|s| {
+    let pred = &pred;
+    let handles: Vec<_> = (range.start..end)
+      .step_by(chunk)
+      .map(|a| {
+        let b = (a + chunk).min(end);
+        s.spawn(move || memchr::memchr_iter(byte, &d[a..b]).map(|i| a + i).filter(|&p| pred(p)).collect::<Vec<_>>())
+      })
+      .collect();
+    handles.into_iter().flat_map(|h| h.join().expect("recherche parallèle")).collect()
+  })
+}
+
+/// `f` appliquée à chaque élément sur tous les cœurs, résultats dans l'ordre.
+fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+  if items.is_empty() {
+    return Vec::new();
+  }
+  let chunk = items.len().div_ceil(threads() * 4).max(1);
+  std::thread::scope(|s| {
+    let f = &f;
+    let handles: Vec<_> = items.chunks(chunk).map(|c| s.spawn(move || c.iter().map(f).collect::<Vec<_>>())).collect();
+    handles.into_iter().flat_map(|h| h.join().expect("calcul parallèle")).collect()
+  })
+}
+
+/// Positions retenues par un parcours qui, après chaque position retenue `p`, reprend à `p + skip(p)` :
+/// `found` = positions candidates croissantes, `skip` = None pour une candidate finalement écartée (reprise à `p + 1`).
+fn take_skipping(found: &[usize], mut skip: impl FnMut(usize, usize) -> Option<usize>) -> Vec<usize> {
+  let mut kept = Vec::new();
+  let mut next = 0;
+  for (k, &p) in found.iter().enumerate() {
+    if p < next {
+      continue;
+    }
+    if let Some(step) = skip(k, p) {
+      kept.push(k);
+      next = p + step;
+    }
+  }
+  kept
+}
+
 /// Tables de noms : suites `[id u32][longueur u32][texte]` à id consécutifs depuis 0.
 /// Dans l'ordre du fichier : prénoms, noms, noms d'usage.
 fn name_tables(d: &[u8]) -> Vec<Vec<String>> {
@@ -246,32 +417,48 @@ fn name_tables(d: &[u8]) -> Vec<Vec<String>> {
     }
     Some((u32_at(d, p), p + 8, len))
   };
-  let mut tables = Vec::new();
-  let mut p = 0;
-  while p + 16 < d.len() && tables.len() < 3 {
+  // suite qui commence à `p` (id 0, nom non vide) : nombre d'entrées et fin
+  let chain = |p: usize| -> Option<(usize, usize)> {
     if u32_at(d, p) != 0 {
-      p += 1;
-      continue;
+      return None;
     }
-    let Some((_, start, len)) = entry(p, false) else {
-      p += 1;
-      continue;
-    };
-    let mut names = vec![String::from_utf8_lossy(&d[start..start + len]).into_owned()];
+    let (_, start, len) = entry(p, false)?;
+    let mut count = 1;
     let mut q = start + len;
     while let Some((id, s, l)) = entry(q, true) {
-      if id as usize != names.len() {
+      if id as usize != count {
         break;
       }
-      names.push(String::from_utf8_lossy(&d[s..s + l]).into_owned());
+      count += 1;
       q = s + l;
     }
-    if names.len() >= 1000 {
+    Some((count, q))
+  };
+  // Une table compte au moins 1 000 noms ; après une table, la recherche reprend à sa fin. Les débuts de suites sont
+  // cherchés sur tous les cœurs par fenêtres successives (les tables sont vers 150 Mo sur 1,4 Go) jusqu'à la 3ᵉ table.
+  const WINDOW: usize = 32 << 20;
+  let stop = d.len().saturating_sub(16);
+  let mut tables = Vec::new();
+  let mut next = 0;
+  let mut a = 0;
+  while a < stop && tables.len() < 3 {
+    let b = (a + WINDOW).min(stop);
+    for p in par_find(a..b, |p| chain(p).is_some_and(|(count, _)| count >= 1000)) {
+      if p < next || tables.len() >= 3 {
+        continue;
+      }
+      let (count, q) = chain(p).expect("suite déjà lue");
+      let mut names = Vec::with_capacity(count);
+      let mut e = p;
+      for _ in 0..count {
+        let (_, s, l) = entry(e, true).expect("entrée déjà lue");
+        names.push(String::from_utf8_lossy(&d[s..s + l]).into_owned());
+        e = s + l;
+      }
       tables.push(names);
-      p = q;
-    } else {
-      p += 1;
+      next = q;
     }
+    a = b;
   }
   tables
 }
@@ -401,51 +588,50 @@ fn ability_at(d: &[u8], block: usize, back: usize) -> u8 {
 
 fn parse_players(d: &[u8], names: &[Vec<String>]) -> Vec<RawPlayer> {
   let name_of = |t: usize, id: u32| names.get(t).and_then(|n| n.get(id as usize)).cloned();
-  let mut found = Vec::new();
-  let mut p = 8;
-  while p + 100 < d.len() {
-    if !is_block(d, p) {
-      p += 1;
-      continue;
-    }
-    let id = if p >= 43 { u32_at(d, p - 43) } else { NONE };
-    let Some((m, lp)) = next_marker(d, p + 69, id) else {
-      p += 1;
-      continue;
+  // blocs et repère de leur fiche cherchés en parallèle, puis repris dans l'ordre : un bloc avec fiche fait sauter
+  // ses 69 octets, un bloc sans fiche est ignoré.
+  // Un bloc finit par une date vide (`is_block`) : on saute de date vide en date vide.
+  let blocks: Vec<usize> = par_find_key(d, &EMPTY_DATE, 8 + 78..d.len().saturating_sub(100) + 78, |h| is_block(d, h - 78))
+    .into_iter()
+    .map(|h| h - 78)
+    .collect();
+  let id_of = |p: usize| if p >= 43 { u32_at(d, p - 43) } else { NONE };
+  let markers = par_map(&blocks, |&p| next_marker(d, p + 69, id_of(p)));
+  let kept = take_skipping(&blocks, |k, _| markers[k].map(|_| 69));
+  let mut found = par_map(&kept, |&k| {
+    let p = blocks[k];
+    let (m, lp) = markers[k].unwrap();
+    let first = name_of(0, u32_at(d, lp - 15)).unwrap_or_default();
+    let last = name_of(1, u32_at(d, lp - 10)).unwrap_or_default();
+    let common = u32_at(d, lp - 5);
+    let name = match (common != NONE).then(|| name_of(2, common)).flatten() {
+      Some(n) => n,
+      None => format!("{first} {last}").trim().to_string(),
     };
-    {
-      let first = name_of(0, u32_at(d, lp - 15)).unwrap_or_default();
-      let last = name_of(1, u32_at(d, lp - 10)).unwrap_or_default();
-      let common = u32_at(d, lp - 5);
-      let name = match (common != NONE).then(|| name_of(2, common)).flatten() {
-        Some(n) => n,
-        None => format!("{first} {last}").trim().to_string(),
-      };
-      found.push(RawPlayer {
-        id,
-        block: p,
-        marker: m,
-        name,
-        first_name: first,
-        last_name: last,
-        birth: date_at(d, m - 9),
-        nation: u32::from(d[m + 5]),
-        positions: d[p..p + 15].to_vec(),
-        values: d[p + 15..p + 69].to_vec(),
-        value: Some(u32_at(d, p + 69)).filter(|&v| v != NONE && v != VALUE_PLACEHOLDER),
-        ca: ability_at(d, p, CA_OFFSET),
-        pa: ability_at(d, p, PA_OFFSET),
-        team: u32_at(d, p - 8),
-        contracts: Vec::new(),
-      });
+    RawPlayer {
+      id: id_of(p),
+      block: p,
+      marker: m,
+      name,
+      first_name: first,
+      last_name: last,
+      birth: date_at(d, m - 9),
+      nation: u32::from(d[m + 5]),
+      positions: d[p..p + 15].to_vec(),
+      values: d[p + 15..p + 69].to_vec(),
+      value: Some(u32_at(d, p + 69)).filter(|&v| v != NONE && v != VALUE_PLACEHOLDER),
+      ca: ability_at(d, p, CA_OFFSET),
+      pa: ability_at(d, p, PA_OFFSET),
+      team: u32_at(d, p - 8),
+      contracts: Vec::new(),
     }
-    p += 69;
-  }
+  });
   // contrats : entre le bloc et la fiche suivante
-  for i in 0..found.len() {
-    let from = found[i].block + 69;
-    let to = found.get(i + 1).map_or(found[i].marker + 4000, |n| n.block);
-    found[i].contracts = contracts_between(d, from, to, found[i].id);
+  let spans: Vec<(usize, usize, u32)> = (0..found.len())
+    .map(|i| (found[i].block + 69, found.get(i + 1).map_or(found[i].marker + 4000, |n| n.block), found[i].id))
+    .collect();
+  for (p, contracts) in found.iter_mut().zip(par_map(&spans, |&(from, to, id)| contracts_between(d, from, to, id))) {
+    p.contracts = contracts;
   }
   unique_identities(d, found)
 }
@@ -645,27 +831,24 @@ fn season_total(d: &[u8], from: usize, to: usize) -> Option<SeasonStats> {
 /// d'après. La fiche du joueur X suit le repère « bloc, 01, X+1 » jusqu'au bloc de notes suivant (établi sur 21 joueurs
 /// d'une partie). Sans emplacement total reconnu, seule la note vient du résumé placé avant le bloc suivant.
 fn season_stats(d: &[u8]) -> HashMap<u32, SeasonStats> {
-  let mut blocks: Vec<(usize, u32)> = Vec::new();
-  let mut t = 0;
-  while t + 54 <= d.len() {
-    if d[t] == 0x10 && d[t + 49] == 1 && is_rating_block(d, t) {
-      blocks.push((t, u32_at(d, t + 50)));
-      t += 50;
-    } else {
-      t += 1;
-    }
-  }
-  let mut out: HashMap<u32, SeasonStats> = HashMap::new();
-  for w in blocks.windows(2) {
-    let ((ta, na), (tb, _)) = (w[0], w[1]);
+  // blocs de notes cherchés sur tous les cœurs, repris dans l'ordre (un bloc retenu fait sauter 50 octets)
+  let found = par_find_byte(d, 0x10, 0..d.len().saturating_sub(53), |t| d[t + 49] == 1 && is_rating_block(d, t));
+  let blocks: Vec<(usize, u32)> =
+    take_skipping(&found, |_, _| Some(50)).into_iter().map(|k| (found[k], u32_at(d, found[k] + 50))).collect();
+  let pairs: Vec<((usize, u32), (usize, u32))> = blocks.windows(2).map(|w| (w[0], w[1])).collect();
+  let all = par_map(&pairs, |&((ta, na), (tb, _))| {
     // deux fiches voisines (les identifiants ne sont pas toujours croissants : seule la distance compte)
     if tb - ta > 40_000 || na == 0 {
-      continue;
+      return None;
     }
-    let stats = season_total(d, ta + 54, tb).unwrap_or_else(|| {
+    Some(season_total(d, ta + 54, tb).unwrap_or_else(|| {
       let (rating_sum, rated) = season_summary(d, tb);
       SeasonStats { rating_sum, rated, ..Default::default() }
-    });
+    }))
+  });
+  let mut out: HashMap<u32, SeasonStats> = HashMap::new();
+  for (((_, na), _), stats) in pairs.into_iter().zip(all) {
+    let Some(stats) = stats else { continue };
     let entry = out.entry(na - 1).or_default();
     if entry.rated == 0 && entry.minutes == 0 {
       *entry = stats;
@@ -683,9 +866,8 @@ const MAX_NATION: u32 = 400;
 /// Fiches club : `[id u32][uid u32][uid u32][0][nation u32][FFFFFFFF][nation][nation][u32][? ? ? 10 ? ?][nom][nom court]`,
 /// puis plus loin `00 FF 00 n` suivi des n équipes du club.
 fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
-  let mut clubs: Vec<(usize, RawClub)> = Vec::new();
-  let mut i = 0;
-  while i + 64 < d.len() {
+  // fiche reconnue à la position `i` : longueur de son nom
+  let club_at = |i: usize| -> Option<usize> {
     // les octets autour du 0x10 sont des drapeaux (variables). Le 0x10 lui-même porte des bits de drapeau :
     // 0x11 (Blackburn), 0x12 (Manchester United, Milan, Naples), 0x14 (Marseille, Francfort)… ~320 clubs ;
     // il vaut 0 pour les équipes B inscrites comme clubs (Atlético B, Benfica B, Stuttgart II).
@@ -702,19 +884,28 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
       || nation(25) >= MAX_NATION
       || (nation(13) != nation(25) && nation(21) != nation(25) && nation(13) != NONE)
     {
-      i += 1;
-      continue;
+      return None;
     }
     let len = u32_at(d, i + 39) as usize;
     if len == 0 || len > 120 || i + 47 + len > d.len() {
-      i += 1;
-      continue;
+      return None;
     }
     // nom lisible : UTF-8 valide, sans caractère de contrôle
     if std::str::from_utf8(&d[i + 43..i + 43 + len]).map_or(true, |s| s.chars().any(char::is_control)) {
-      i += 1;
-      continue;
+      return None;
     }
+    Some(len)
+  };
+  // fiches cherchées sur tous les cœurs, puis reprises dans l'ordre : une fiche retenue fait sauter son nom
+  // une fiche porte FFFFFFFF à +17 : on saute d'octet FF en octet FF
+  let found: Vec<usize> = par_find_byte(d, 0xff, 17..d.len().saturating_sub(64) + 17, |q| club_at(q - 17).is_some())
+    .into_iter()
+    .map(|q| q - 17)
+    .collect();
+  let mut clubs: Vec<(usize, RawClub)> = Vec::new();
+  for k in take_skipping(&found, |_, i| club_at(i).map(|len| 43 + len)) {
+    let i = found[k];
+    let len = club_at(i).unwrap();
     let len2 = u32_at(d, i + 43 + len) as usize;
     let short = if len2 <= 120 && i + 47 + len + len2 <= d.len() {
       String::from_utf8_lossy(&d[i + 47 + len..i + 47 + len + len2]).into_owned()
@@ -730,16 +921,15 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
       women: false,
     };
     clubs.push((i, club));
-    i += 43 + len;
   }
-  for k in 0..clubs.len() {
+  let lists = par_map(&(0..clubs.len()).collect::<Vec<_>>(), |&k| {
     let start = clubs[k].0 + 43;
     // la liste suit la fiche de 1 à 36 Ko (Manchester United) ; la fiche club suivante borne la recherche
     let end = clubs.get(k + 1).map_or(start + TEAM_LIST_MAX, |c| c.0).min(start + TEAM_LIST_MAX).min(d.len() - 8);
     // `00 FF 00 n` pour un club masculin, `00 FF 01 n` pour une section féminine (~2 700 fiches, joueuses
     // uniquement). La première liste trouvée est la bonne : une soixantaine de sections féminines (Angel City,
     // Borussia Dortmund…) sont suivies d'une liste `00` d'équipes masculines sans rapport.
-    let list = (start..end).find_map(|q| {
+    (start..end).find_map(|q| {
       if d[q] != 0 || d[q + 1] != 255 || d[q + 2] > 1 {
         return None;
       }
@@ -750,13 +940,19 @@ fn parse_clubs(d: &[u8]) -> Vec<RawClub> {
       let teams: Vec<u32> = (0..n).map(|t| u32_at(d, q + 4 + t * 4)).collect();
       // une fausse liste `00 FF 01 01 [0]` précède parfois la vraie (U.S. Lecce)
       teams.iter().all(|&t| t > 0 && t < 1_000_000).then_some((teams, d[q + 2] == 1))
-    });
-    if let Some((teams, women)) = list {
-      clubs[k].1.teams = teams;
-      clubs[k].1.women = women;
-    }
-  }
-  clubs.into_iter().map(|(_, c)| c).collect()
+    })
+  });
+  clubs
+    .into_iter()
+    .zip(lists)
+    .map(|((_, mut club), list)| {
+      if let Some((teams, women)) = list {
+        club.teams = teams;
+        club.women = women;
+      }
+      club
+    })
+    .collect()
 }
 
 /// Championnat : nom du fichier de règles (« eng_prem », « esp_second_b_group »…), nation de ses clubs, nom complet
@@ -804,22 +1000,25 @@ struct Fixture {
 /// Matchs à venir de la sauvegarde, par équipe à domicile : `[nom][nom court] 02 FF×22 00×8 02 [u32][u32][stade]
 /// 03 02 [équipe à domicile u32] 02 [u32] 00 00 01 [u32][u32] 00 03 02 [équipe à l'extérieur u32]`.
 fn match_competitions(d: &[u8]) -> HashMap<u32, Vec<Fixture>> {
-  let mut out: HashMap<u32, Vec<Fixture>> = HashMap::new();
-  let mut p = 0;
-  while let Some(m) = find(d, &MATCH_KEY, p) {
-    p = m + MATCH_KEY.len();
+  // la clé ne peut pas chevaucher une autre occurrence d'elle-même : toutes ses positions sont des fiches à examiner
+  let found = par_find_key(d, &MATCH_KEY, 0..d.len(), |_| true);
+  let fixtures = par_map(&found, |&m| {
     if m < 16 || d[m - 1] != 2 || m + 60 > d.len() {
-      continue;
+      return None;
     }
-    let Some((s, short)) = text_ending_at(d, m - 1, 60) else { continue };
-    let Some((_, name)) = text_ending_at(d, s, 100) else { continue };
+    let (s, short) = text_ending_at(d, m - 1, 60)?;
+    let (_, name) = text_ending_at(d, s, 100)?;
     let stadium = m + 39;
     let len = u32_at(d, stadium) as usize;
     let t = stadium + 4 + len;
     if len > 120 || t + 29 > d.len() || d[t..t + 2] != [3, 2] || d[t + 23..t + 25] != [3, 2] {
-      continue;
+      return None;
     }
-    out.entry(u32_at(d, t + 2)).or_default().push(Fixture { name, short, away: u32_at(d, t + 25) });
+    Some((u32_at(d, t + 2), Fixture { name, short, away: u32_at(d, t + 25) }))
+  });
+  let mut out: HashMap<u32, Vec<Fixture>> = HashMap::new();
+  for (home, fixture) in fixtures.into_iter().flatten() {
+    out.entry(home).or_default().push(fixture);
   }
   out
 }
@@ -965,21 +1164,20 @@ fn parse_leagues(d: &[u8], clubs: &[RawClub]) -> (Vec<League>, Vec<Option<usize>
   }
   let mut leagues: Vec<(League, Vec<u32>)> = Vec::new();
   let mut seen: HashSet<(String, Vec<u32>)> = HashSet::new();
-  let mut p = 0;
-  while let Some(k) = find(d, &RULES_KEY, p) {
-    p = k + 1;
-    if k + 10 > d.len() {
-      break;
-    }
+  // noms de règles et listes d'équipes lus sur tous les cœurs, retenus ensuite dans l'ordre du fichier
+  let found = par_find_key(d, &RULES_KEY, 0..d.len().saturating_sub(9), |_| true);
+  let rules = par_map(&found, |&k| {
     let len = u32_at(d, k + 6) as usize;
     if !(3..=80).contains(&len) || k + 10 + len > d.len() {
-      continue;
+      return None;
     }
-    let Ok(name) = std::str::from_utf8(&d[k + 10..k + 10 + len]) else { continue };
+    let name = std::str::from_utf8(&d[k + 10..k + 10 + len]).ok()?;
     if !is_league_rule(name) {
-      continue;
+      return None;
     }
-    let Some(teams) = competition_teams(d, k + 10 + len, &owner) else { continue };
+    Some((name, competition_teams(d, k + 10 + len, &owner)?))
+  });
+  for (name, teams) in rules.into_iter().flatten() {
     let firsts: Vec<usize> = teams.iter().filter_map(|t| first_of.get(t).copied()).collect();
     if teams.len() < MIN_TEAMS || firsts.len() * 2 < teams.len() {
       continue;
@@ -1072,20 +1270,31 @@ fn parse_header(d: &[u8], clubs: &[RawClub]) -> (String, Option<u32>, Option<Gam
 
 pub fn parse(file: &[u8]) -> Result<ParsedSave, String> {
   let d = decompress(file)?;
-  let names = name_tables(&d);
-  if names.len() < 3 {
-    return Err("tables de noms introuvables dans la sauvegarde".into());
-  }
-  let clubs = parse_clubs(&d);
+  let d = &d;
+  // trois lectures indépendantes en même temps (chacune répartit aussi ses recherches sur tous les cœurs) :
+  // noms puis joueurs, clubs puis en-tête et championnats, stats de la saison
+  let (players, clubs, header, leagues, stats) = std::thread::scope(|s| {
+    let stats = s.spawn(move || season_stats(d));
+    let clubs = s.spawn(move || {
+      let clubs = parse_clubs(d);
+      let header = parse_header(d, &clubs);
+      let leagues = parse_leagues(d, &clubs);
+      (clubs, header, leagues)
+    });
+    let names = name_tables(d);
+    let players = (names.len() >= 3).then(|| parse_players(d, &names));
+    let (clubs, header, leagues) = clubs.join().expect("lecture des clubs");
+    (players, clubs, header, leagues, stats.join().expect("lecture des stats"))
+  });
+  let players = players.ok_or("tables de noms introuvables dans la sauvegarde")?;
   // football masculin seulement : on écarte les joueuses (équipe ou contrat dans une section féminine)
   let women: HashSet<u32> = clubs.iter().filter(|c| c.women).flat_map(|c| c.teams.iter().copied()).collect();
-  let players = parse_players(&d, &names)
+  let players = players
     .into_iter()
     .filter(|p| !women.contains(&p.team) && !p.contracts.iter().any(|c| women.contains(&c.team)))
     .collect();
-  let (manager, managed_club_id, game_date) = parse_header(&d, &clubs);
-  let stats = season_stats(&d);
-  let (leagues, club_league) = parse_leagues(&d, &clubs);
+  let (manager, managed_club_id, game_date) = header;
+  let (leagues, club_league) = leagues;
   Ok(ParsedSave { players, stats, clubs, leagues, club_league, manager, managed_club_id, game_date })
 }
 
@@ -1358,6 +1567,48 @@ mod tests {
     assert_eq!(tables[1][42], "n1-42");
     assert_eq!(tables[2].len(), 1200);
     assert_eq!(tables[0][1150], "n0-1150");
+  }
+
+  /// Résultat complet de la lecture d'une vraie sauvegarde (`FM_SAVE`) écrit dans `FM_SAVE_DUMP` : base de scouting,
+  /// résumé, effectif et jeunes du club géré, avec la durée de chaque étape. Sert à vérifier qu'une optimisation de
+  /// la lecture ne change rien (comparer les fichiers avant / après).
+  #[test]
+  #[ignore]
+  #[allow(clippy::type_complexity)]
+  fn dump_parsed_save() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let file = std::fs::read(&path).unwrap();
+    let t = std::time::Instant::now();
+    let d = decompress(&file).unwrap();
+    println!("décompression en {:?} ({} Mo)", t.elapsed(), d.len() >> 20);
+    let t = std::time::Instant::now();
+    assert!(d == decompress_sequential(&file).unwrap(), "décompression parallèle différente");
+    println!("décompression d'un seul tenant en {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    let steps: [(&str, Box<dyn Fn()>); 5] = [
+      ("noms", Box::new(|| drop(name_tables(&d)))),
+      ("joueurs", Box::new(|| drop(parse_players(&d, &name_tables(&d))))),
+      ("clubs", Box::new(|| drop(parse_clubs(&d)))),
+      ("stats", Box::new(|| drop(season_stats(&d)))),
+      ("matchs", Box::new(|| drop(match_competitions(&d)))),
+    ];
+    for (what, f) in steps {
+      let t = std::time::Instant::now();
+      f();
+      println!("{what} en {:?}", t.elapsed());
+    }
+    drop(d);
+    println!("étapes en {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    let save = parse(&file).unwrap();
+    println!("lecture en {:?}", t.elapsed());
+    let s = save.summary();
+    let club = s.managed_club_id.or_else(|| s.clubs.first().map(|c| c.id)).unwrap();
+    let mut out = save.scouting_snapshot("x", 0);
+    out.extend_from_slice(serde_json::to_string(&s).unwrap().as_bytes());
+    out.extend_from_slice(serde_json::to_string(&save.club_players(club).unwrap_or_default()).unwrap().as_bytes());
+    out.extend_from_slice(serde_json::to_string(&save.club_youth(club).unwrap_or_default()).unwrap().as_bytes());
+    std::fs::write(std::env::var("FM_SAVE_DUMP").expect("FM_SAVE_DUMP"), out).unwrap();
   }
 
   /// Sur une vraie sauvegarde : `FM_SAVE=chemin.fm cargo test --release -- --ignored --nocapture`
