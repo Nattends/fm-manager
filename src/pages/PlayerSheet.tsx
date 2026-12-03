@@ -17,7 +17,6 @@ import { Nationality } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
 import { HistoryPanel } from '@/components/HistoryPanel'
 import { EmptyState, SectionTitle } from '@/components/layout'
-import { historyOf } from '@/domain/history'
 import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars, StatBar } from '@/components/ui'
 import { attrColor } from '@/components/styles'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
@@ -26,19 +25,21 @@ import { allRoleRatings, bestRole } from '@/domain/rating'
 import { matchesSearch } from '@/domain/search'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useI18n } from '@/i18n'
+import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
 import { PlayerForm } from './PlayerForm'
 import { ReplacementsTab } from './ReplacementsTab'
 
 export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: () => void }) {
-  const { players, roles, deletePlayer, resetPhoto, history } = useStore()
+  const { players, roles, deletePlayer, resetPhoto } = useStore()
   const { t, roleName, money, date } = useI18n()
   const [editing, setEditing] = useState(false)
   // comparaison ouverte : avec un joueur et un rôle déjà choisis (onglet Remplaçants) ou à choisir
   const [comparing, setComparing] = useState<{ with: Player | null; role: RoleDefinition | null } | null>(null)
   const [roleSearch, setRoleSearch] = useState('')
   const [playedOnly, setPlayedOnly] = useState(true)
+  const playerHistory = usePlayerHistory({ playerId })
   const player = players.find((p) => p.id === playerId)
   if (!player) return null
 
@@ -153,7 +154,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
           </TabsList>
 
           <TabsContent value="history" className="min-h-0 overflow-y-auto p-4 xl:p-5">
-            <HistoryPanel history={historyOf(history, { playerId: player.id })} roles={roles} />
+            <HistoryPanel history={playerHistory} roles={roles} />
           </TabsContent>
 
           <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-4 xl:p-5">

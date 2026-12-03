@@ -113,33 +113,103 @@ export interface ScoutDb {
 const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8']
 const NONE = 0xffffffff
 
+/** Champs présents selon la version du format. */
+interface Format {
+  withValue: boolean
+  withRating: boolean
+  withStats: boolean
+  extended: boolean
+  withAbility: boolean
+  withLeagues: boolean
+}
+
+function formatOf(magic: string): Format {
+  return {
+    withValue: magic !== 'FMS2',
+    withRating: magic >= 'FMS4',
+    withStats: magic >= 'FMS5',
+    extended: magic >= 'FMS6',
+    withAbility: magic >= 'FMS7',
+    withLeagues: magic >= 'FMS8',
+  }
+}
+
+const utf8 = new TextDecoder()
+
+/** Lecture séquentielle (petit-boutiste). */
+class Reader {
+  p = 0
+  readonly bytes: Uint8Array
+  private view: DataView
+  constructor(bytes: Uint8Array) {
+    this.bytes = bytes
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
+  u8(): number { return this.bytes[this.p++] }
+  u16(): number { const v = this.view.getUint16(this.p, true); this.p += 2; return v }
+  u32(): number { const v = this.view.getUint32(this.p, true); this.p += 4; return v }
+  u64(): bigint { const v = this.view.getBigUint64(this.p, true); this.p += 8; return v }
+  take(len: number): Uint8Array { const b = this.bytes.subarray(this.p, this.p + len); this.p += len; return b }
+  text(len: number): string { return utf8.decode(this.take(len)) }
+  date(): GameDate | null { const day = this.u16(); const year = this.u16(); return year ? { day, year } : null }
+}
+
+/** Fiche d'un joueur ; `club` / `owner` restent les index bruts de la base (NONE = aucun). */
+function readPlayer(r: Reader, f: Format, index: number): ScoutPlayer {
+  const positions = r.take(15)
+  const values = r.take(54)
+  const birth = r.date() ?? { day: 1, year: 2000 }
+  const nationality = FM_NATIONS[r.u16()] ?? ''
+  const club = r.u32()
+  const owner = r.u32()
+  const contractEnd = r.date()
+  const wage = wageEuros(r.u32())
+  const rawValue = f.withValue ? r.u32() : NONE
+  const ratingSum = f.withRating ? r.u16() : 0
+  const ratedMatches = f.withRating ? r.u8() : 0
+  let stats: SeasonStats | null = null
+  if (f.withStats) {
+    const minutes = r.u16()
+    const [starts, subs, goals, assists, pom] = r.take(5)
+    const [passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget, xg, xa] = Array.from({ length: 9 }, () => r.u16())
+    const [fouls, fouled, aerials, aerialsWon, offsides, crosses, crossesDone] = Array.from({ length: f.extended ? 7 : 0 }, () => r.u16())
+    const [saves, conceded] = f.extended ? [r.u8(), r.u8()] : []
+    if (minutes) {
+      stats = {
+        minutes, starts, subs, goals, assists, pom, passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget,
+        xg: xg / 100, xa: xa / 100, extended: f.extended,
+        fouls: fouls ?? 0, fouled: fouled ?? 0, aerials: aerials ?? 0, aerialsWon: aerialsWon ?? 0, offsides: offsides ?? 0,
+        crosses: crosses ?? 0, crossesDone: crossesDone ?? 0, saves: saves ?? 0, conceded: conceded ?? 0,
+      }
+    }
+  }
+  const ca = f.withAbility ? r.u8() : 0
+  const pa = f.withAbility ? r.u8() : 0
+  const name = r.text(r.u8())
+  return {
+    index, name, birth, nationality, positions, values,
+    club: club === NONE ? -1 : club, owner: owner === NONE ? -1 : owner, contractEnd, wage,
+    value: valueEuros(rawValue === NONE ? null : rawValue),
+    avgRating: ratedMatches ? roundRating(ratingSum / ratedMatches / 10) : null,
+    ratedMatches, stats, ca: ca || null, pa: pa || null,
+  }
+}
+
 /** Décode la base enregistrée ; null si elle est vide ou d'un autre format. */
 export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
   const magic = bytes.length >= 8 ? String.fromCharCode(...bytes.subarray(0, 4)) : ''
   if (!MAGICS.includes(magic)) return null
-  const withValue = magic !== 'FMS2'
-  const withRating = magic >= 'FMS4'
-  const withStats = magic >= 'FMS5'
-  const extended = magic >= 'FMS6'
-  const withAbility = magic >= 'FMS7'
-  const withLeagues = magic >= 'FMS8'
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const utf8 = new TextDecoder()
-  let p = 4
-  const u16 = () => { const v = view.getUint16(p, true); p += 2; return v }
-  const u32 = () => { const v = view.getUint32(p, true); p += 4; return v }
-  const text = (len: number) => { const s = utf8.decode(bytes.subarray(p, p + len)); p += len; return s }
-  const date = (): GameDate | null => { const day = u16(); const year = u16(); return year ? { day, year } : null }
-
-  const refreshedAt = new Date(Number(view.getBigUint64(p, true)))
-  p += 8
-  const savePath = text(u16())
-  const gameDate = date()
+  const f = formatOf(magic)
+  const r = new Reader(bytes)
+  r.p = 4
+  const refreshedAt = new Date(Number(r.u64()))
+  const savePath = r.text(r.u16())
+  const gameDate = r.date()
   const leagues: ScoutLeague[] = []
-  if (withLeagues) {
-    for (let n = u16(), i = 0; i < n; i++) {
-      const nation = FM_NATIONS[u16()] ?? ''
-      leagues.push({ rule: text(u16()), nation, group: 0 })
+  if (f.withLeagues) {
+    for (let n = r.u16(), i = 0; i < n; i++) {
+      const nation = FM_NATIONS[r.u16()] ?? ''
+      leagues.push({ rule: r.text(r.u16()), nation, group: 0 })
     }
     // groupes d'une même division : numérotés dans l'ordre de la sauvegarde
     const count = new Map<string, number>()
@@ -152,57 +222,29 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
     }
   }
   const clubs: ScoutClub[] = []
-  for (let n = u32(), i = 0; i < n; i++) {
-    const nation = FM_NATIONS[u16()] ?? ''
-    const league = withLeagues ? u16() : 0xffff
-    clubs.push({ name: text(u16()), nation, league: league < leagues.length ? league : -1 })
+  for (let n = r.u32(), i = 0; i < n; i++) {
+    const nation = FM_NATIONS[r.u16()] ?? ''
+    const league = f.withLeagues ? r.u16() : 0xffff
+    clubs.push({ name: r.text(r.u16()), nation, league: league < leagues.length ? league : -1 })
   }
   const players: ScoutPlayer[] = []
-  for (let n = u32(), i = 0; i < n; i++) {
-    const positions = bytes.subarray(p, p + 15)
-    const values = bytes.subarray(p + 15, p + 69)
-    p += 69
-    const birth = date() ?? { day: 1, year: 2000 }
-    const nationality = FM_NATIONS[u16()] ?? ''
-    const club = u32()
-    const owner = u32()
-    const contractEnd = date()
-    const wage = wageEuros(u32())
-    const rawValue = withValue ? u32() : NONE
-    const ratingSum = withRating ? u16() : 0
-    const ratedMatches = withRating ? bytes[p++] : 0
-    let stats: SeasonStats | null = null
-    if (withStats) {
-      const minutes = u16()
-      const [starts, subs, goals, assists, pom] = bytes.subarray(p, p + 5)
-      p += 5
-      const [passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget, xg, xa] = Array.from({ length: 9 }, u16)
-      const [fouls, fouled, aerials, aerialsWon, offsides, crosses, crossesDone] = Array.from({ length: extended ? 7 : 0 }, u16)
-      const [saves, conceded] = extended ? [bytes[p], bytes[p + 1]] : []
-      if (extended) p += 2
-      if (minutes) {
-        stats = {
-          minutes, starts, subs, goals, assists, pom, passes, passesDone, tackles, tacklesWon, dribbles, shots, shotsOnTarget,
-          xg: xg / 100, xa: xa / 100, extended,
-          fouls: fouls ?? 0, fouled: fouled ?? 0, aerials: aerials ?? 0, aerialsWon: aerialsWon ?? 0, offsides: offsides ?? 0,
-          crosses: crosses ?? 0, crossesDone: crossesDone ?? 0, saves: saves ?? 0, conceded: conceded ?? 0,
-        }
-      }
-    }
-    const ca = withAbility ? bytes[p++] : 0
-    const pa = withAbility ? bytes[p++] : 0
-    const name = text(bytes[p++])
-    players.push({
-      index: i, name, birth, nationality, positions, values,
-      club: club === NONE ? -1 : club, owner: owner === NONE ? -1 : owner, contractEnd, wage,
-      value: valueEuros(rawValue === NONE ? null : rawValue),
-      avgRating: ratedMatches ? roundRating(ratingSum / ratedMatches / 10) : null,
-      ratedMatches, stats, ca: ca || null, pa: pa || null,
-    })
-  }
+  for (let n = r.u32(), i = 0; i < n; i++) players.push(readPlayer(r, f, i))
   return { refreshedAt, savePath, gameDate, leagues, clubs, players }
 }
 
+/**
+ * Fiche d'un joueur au format de la base actuelle (FMS8), telle que la renvoie l'archive des anciennes bases
+ * (`scout_archive.rs`). Les index de club n'ont de sens que dans la base d'origine : les noms sont fournis à part.
+ */
+export function decodeScoutRecord(record: Uint8Array): ScoutPlayer | null {
+  try {
+    const r = new Reader(record)
+    const p = readPlayer(r, formatOf('FMS8'), 0)
+    return r.p === record.length ? p : null
+  } catch {
+    return null
+  }
+}
 const VALUE_INDEX = Object.fromEntries(SAVE_VALUES.map((k, i) => [k, i]).filter(([k]) => k)) as Record<AttributeKey, number>
 const POSITION_INDEX = Object.fromEntries(SAVE_POSITIONS.map((k, i) => [k, i]).filter(([k]) => k)) as Record<Position, number>
 
@@ -229,6 +271,11 @@ export function rateScout(p: ScoutPlayer, role: RoleDefinition, position?: Posit
 
 /** Joueur de la base sous la forme d'un joueur de l'application (pour la fiche et les notes par rôle). */
 export function scoutAsPlayer(p: ScoutPlayer, db: ScoutDb, today: GameDate): Player {
+  return scoutPlayerAt(p, clubName(db, p.club), today)
+}
+
+/** Comme `scoutAsPlayer`, avec le nom du club déjà connu (joueur d'une base archivée). */
+export function scoutPlayerAt(p: ScoutPlayer, club: string, today: GameDate): Player {
   const f = saveFields({
     name: p.name, firstName: '', lastName: '', birth: p.birth, nation: -1, positions: p.positions, values: p.values,
     contractEnd: p.contractEnd, wage: 0, value: null, avgRating: p.avgRating, ratedMatches: p.ratedMatches, ca: p.ca, pa: p.pa,
@@ -239,7 +286,7 @@ export function scoutAsPlayer(p: ScoutPlayer, db: ScoutDb, today: GameDate): Pla
     id: -(p.index + 1),
     nationality: p.nationality,
     clubId: 0,
-    club: clubName(db, p.club),
+    club,
     onLoan: p.owner >= 0,
     caStars: 0,
     paStars: 0,
@@ -258,6 +305,12 @@ export function scoutAsPlayer(p: ScoutPlayer, db: ScoutDb, today: GameDate): Pla
  */
 export function scoutKey(p: Pick<ScoutPlayer, 'name' | 'birth' | 'nationality'>): string {
   return `${p.name}|${p.birth.year}-${p.birth.day}|${p.nationality}`
+}
+
+/** Inverse de `scoutKey` (null si la clé est mal formée). */
+export function parseScoutKey(key: string): Pick<ScoutPlayer, 'name' | 'birth' | 'nationality'> | null {
+  const m = /^(.*)\|(\d+)-(\d+)\|([^|]*)$/.exec(key)
+  return m ? { name: m[1], birth: { year: Number(m[2]), day: Number(m[3]) }, nationality: m[4] } : null
 }
 
 export function clubName(db: ScoutDb, index: number): string {

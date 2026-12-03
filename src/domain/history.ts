@@ -2,7 +2,7 @@ import { ALL_ATTRIBUTES, type AttributeKey } from './attributes'
 import { ageAt, FM_NATIONS, isoDate, saveFields, type GameDate, type SavePlayer } from './fmSave'
 import { bestRole } from './rating'
 import { findExisting } from './screen/squadImport'
-import { scoutAsPlayer, scoutKey, type ScoutDb, type ScoutPlayer } from './scouting'
+import { clubName, scoutKey, scoutPlayerAt, type ScoutDb, type ScoutPlayer } from './scouting'
 import type { Attributes, Player, PositionFamiliarity, RoleDefinition } from './types'
 
 /**
@@ -54,7 +54,12 @@ export function snapshotFromSave(p: SavePlayer, today: GameDate, club = ''): Sna
 
 /** Instantané d'un joueur de la base de scouting. */
 export function snapshotFromScout(p: ScoutPlayer, db: ScoutDb, today: GameDate): Snapshot {
-  const player = scoutAsPlayer(p, db, today)
+  return scoutSnapshot(p, clubName(db, p.club), today)
+}
+
+/** Instantané d'un joueur de la base de scouting dont le club est déjà connu (base archivée). */
+export function scoutSnapshot(p: ScoutPlayer, club: string, today: GameDate): Snapshot {
+  const player = scoutPlayerAt(p, club, today)
   return {
     age: ageAt(p.birth, today), attributes: player.attributes, positions: player.positions, ca: p.ca, pa: p.pa,
     value: p.value, wage: p.wage, avgRating: p.avgRating, ratedMatches: p.avgRating === null ? null : p.ratedMatches,
@@ -87,6 +92,15 @@ export function oldSaveEntries(players: SavePlayer[], existing: Player[], histor
     }
     return { subject: subjects[i], playerId, gameDate: historyDate(today), data: snapshotFromSave(p, today, club) }
   })
+}
+
+/**
+ * Ajoute les instantanés tirés des archives de la base de scouting (tous les joueurs de chaque sauvegarde lue) aux entrées
+ * enregistrées : une date déjà présente pour la même identité garde l'entrée enregistrée (effectif ou shortlist).
+ */
+export function mergeArchived(entries: HistoryEntry[], archived: HistoryEntry[]): HistoryEntry[] {
+  const seen = new Set(entries.map((e) => `${e.subject}#${e.gameDate}`))
+  return [...entries, ...archived.filter((e) => !seen.has(`${e.subject}#${e.gameDate}`))]
 }
 
 /** Entrées de l'historique pour une date de jeu. */

@@ -145,7 +145,7 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
       if (path) {
         // le club de l'appli est désormais lié à cette sauvegarde (Réglages › Rafraîchir), et la base de scouting suit
         setSaveLink(activeClub.id, { path, saveClubId: clubId })
-        refreshScouting(path)
+        refreshScouting(path, activeClub.id)
           .then(() => record(true), (e) => { console.warn('Base de scouting', e); return record(false) })
           .catch((e) => console.warn('Historique', e))
       } else {

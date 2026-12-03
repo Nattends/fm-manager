@@ -49,7 +49,7 @@ export async function refreshFromSave(
     removed = plan.missing.length
   }
   setSaveLink(club.id, { path, saveClubId: saveClub.id })
-  const scouted = await refreshScouting(path)
+  const scouted = await refreshScouting(path, club.id)
   return {
     path,
     clubName: saveClub.shortName || saveClub.name,

@@ -1,5 +1,6 @@
 mod fm_save;
 mod fm_screen;
+mod scout_archive;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -173,20 +174,66 @@ fn scouting_file(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
   Ok(dir.join("scouting.bin"))
 }
 
-/// Relit la sauvegarde et enregistre tous ses joueurs comme base de scouting. Renvoie leur nombre.
+/// Dossier des archives de la base de scouting d'un club de l'appli (voir `scout_archive`).
+fn archive_dir(app: &tauri::AppHandle, club_id: u32) -> Result<std::path::PathBuf, String> {
+  use tauri::Manager;
+  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+  Ok(dir.join("scouting-history").join(club_id.to_string()))
+}
+
+fn now_millis() -> u64 {
+  std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// Relit la sauvegarde et enregistre tous ses joueurs comme base de scouting (archivée pour l'historique du club
+/// `club_id` s'il est donné). Renvoie leur nombre.
 #[tauri::command]
-async fn fm_scout_refresh(app: tauri::AppHandle, path: String) -> Result<u32, String> {
+async fn fm_scout_refresh(app: tauri::AppHandle, path: String, club_id: Option<u32>) -> Result<u32, String> {
   let file = scouting_file(&app)?;
+  let archive = club_id.map(|id| archive_dir(&app, id)).transpose()?;
   tauri::async_runtime::spawn_blocking(move || {
     let save = fm_save::load(&path)?;
-    let now = std::time::SystemTime::now()
-      .duration_since(std::time::UNIX_EPOCH)
-      .map_or(0, |d| d.as_millis() as u64);
-    std::fs::write(&file, save.scouting_snapshot(&path, now)).map_err(|e| e.to_string())?;
+    let snapshot = save.scouting_snapshot(&path, now_millis());
+    std::fs::write(&file, &snapshot).map_err(|e| e.to_string())?;
+    if let Some(dir) = archive {
+      scout_archive::write(&dir, &snapshot)?;
+    }
     Ok(save.summary().total_players)
   })
   .await
   .map_err(|e| e.to_string())?
+}
+
+/// Archive tous les joueurs d'une sauvegarde (ancienne) pour l'historique du club, sans toucher à la base de scouting.
+#[tauri::command]
+async fn fm_scout_archive(app: tauri::AppHandle, path: String, club_id: u32) -> Result<u32, String> {
+  let dir = archive_dir(&app, club_id)?;
+  tauri::async_runtime::spawn_blocking(move || {
+    let save = fm_save::load(&path)?;
+    scout_archive::write(&dir, &save.scouting_snapshot(&path, now_millis()))?;
+    Ok(save.summary().total_players)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Fiches archivées des joueurs cherchés (toutes les dates).
+#[tauri::command]
+async fn fm_scout_history(app: tauri::AppHandle, club_id: u32, players: Vec<scout_archive::Query>) -> Result<Vec<scout_archive::ArchivedPlayer>, String> {
+  let dir = archive_dir(&app, club_id)?;
+  tauri::async_runtime::spawn_blocking(move || scout_archive::find(&dir, &players)).await.map_err(|e| e.to_string())
+}
+
+/// Nombre et taille des archives du club.
+#[tauri::command]
+fn fm_scout_archive_info(app: tauri::AppHandle, club_id: u32) -> Result<scout_archive::ArchiveInfo, String> {
+  Ok(scout_archive::info(&archive_dir(&app, club_id)?))
+}
+
+/// Supprime les archives du club.
+#[tauri::command]
+fn fm_scout_archive_clear(app: tauri::AppHandle, club_id: u32) -> Result<(), String> {
+  scout_archive::clear(&archive_dir(&app, club_id)?)
 }
 
 /// Base de scouting enregistrée (vide si elle n'a jamais été créée).
@@ -212,7 +259,11 @@ pub fn run() {
       fm_save_players,
       fm_save_youth,
       fm_scout_refresh,
-      fm_scout_data
+      fm_scout_data,
+      fm_scout_archive,
+      fm_scout_history,
+      fm_scout_archive_info,
+      fm_scout_archive_clear
     ])
     .plugin(
       tauri_plugin_global_shortcut::Builder::new()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES, todayGameDate } from './fmSave'
-import { decodeScouting, defaultDescending, parseValueFilter, parseWageFilter, rateScout, scoutAsPlayer, scoutKey, searchScouts, type ScoutFilters } from './scouting'
+import { decodeScoutRecord, decodeScouting, defaultDescending, parseScoutKey, parseValueFilter, parseWageFilter, rateScout, scoutAsPlayer, scoutKey, searchScouts, type ScoutFilters } from './scouting'
 import type { RoleDefinition } from './types'
 
 interface Fake {
@@ -265,6 +265,25 @@ describe('base de scouting', () => {
     const p = scoutAsPlayer(db.players[3], db, db.gameDate!)
     expect(p).toMatchObject({ name: 'Javi López', age: 24, nationality: 'es', club: 'Feyenoord', onLoan: true, positions: { DC: 20 } })
     expect(p.attributes.finishing).toBe(5)
+  })
+})
+
+describe('fiche archivée et identité', () => {
+  it('décode une fiche seule comme dans la base', () => {
+    const one = encode([], [FAKES[0]])
+    const record = one.subarray(one.length - (141 + 1 + new TextEncoder().encode(FAKES[0].name).length))
+    const p = decodeScoutRecord(record)!
+    const { index: _i, ...expected } = decodeScouting(one)!.players[0]
+    expect(p).toMatchObject(expected)
+    expect(decodeScoutRecord(record.subarray(0, 100))).toBeNull()
+    expect(decodeScoutRecord(new Uint8Array([...record, 0]))).toBeNull()
+  })
+
+  it('relit une identité', () => {
+    const p = decodeScouting(bytes)!.players[0]
+    expect(parseScoutKey(scoutKey(p))).toEqual({ name: p.name, birth: p.birth, nationality: p.nationality })
+    expect(parseScoutKey('A | B|2001-5|fr')).toEqual({ name: 'A | B', birth: { year: 2001, day: 5 }, nationality: 'fr' })
+    expect(parseScoutKey('nimporte quoi')).toBeNull()
   })
 })
 

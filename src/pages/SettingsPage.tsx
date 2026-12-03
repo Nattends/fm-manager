@@ -1,12 +1,13 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
-import { DatabaseIcon, DicesIcon, DownloadIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
+import { DatabaseIcon, DicesIcon, DownloadIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, Trash2Icon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { askConfirm } from '@/lib/confirm'
 import { changeAttrThreshold, resetAttrThresholds, useAttrThresholds } from '@/lib/attrThresholds'
 import { LOGO_STYLES, setLogoStyle, useLogoStyle } from '@/lib/logoStyle'
 import { getSaveLink } from '@/lib/saveLink'
+import { archiveInfo, clearArchives, type ArchiveInfo } from '@/lib/scoutArchive'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { appVersion, checkForUpdate } from '@/lib/updates'
 import { cn } from '@/lib/utils'
@@ -26,6 +27,43 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
 export type SettingsSection = 'general' | 'data' | 'rating'
+
+/** Archives de la base de scouting du club (historique de tous les joueurs) : taille et suppression. */
+function ArchivePanel({ clubId, busy }: { clubId: number; busy: boolean }) {
+  const { t } = useI18n()
+  const [info, setInfo] = useState<ArchiveInfo | null>(null)
+  const [reloads, setReloads] = useState(0)
+  useEffect(() => {
+    if (busy) return
+    let live = true
+    archiveInfo(clubId).then((i) => { if (live) setInfo(i) }, () => { if (live) setInfo(null) })
+    return () => { live = false }
+  }, [clubId, busy, reloads])
+  const clear = async () => {
+    if (!(await askConfirm(t.history.archiveClearConfirm))) return
+    try {
+      await clearArchives(clubId)
+    } catch (e) {
+      toast.error(String(e))
+    }
+    setReloads((n) => n + 1)
+  }
+  return (
+    <Panel title={t.history.archiveTitle} className="md:col-span-2">
+      <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.history.archiveHint}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[13px] tabular-nums">
+          {info && info.count > 0 ? t.history.archiveInfo(info.count, (info.bytes / 1e6).toFixed(1)) : t.history.archiveEmpty}
+        </span>
+        {info && info.count > 0 && (
+          <Button variant="outline" size="sm" onClick={() => void clear()} disabled={busy}>
+            <Trash2Icon />{t.history.archiveClear}
+          </Button>
+        )}
+      </div>
+    </Panel>
+  )
+}
 
 export function SettingsPage({ section }: { section: SettingsSection }) {
   const { players, tactics, clubs, activeClub, createClub, setActiveClub, exportAll, importAll, savePlayer, deletePlayer } = useStore()
@@ -212,6 +250,8 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
               </Button>
             </div>
           </Panel>
+
+          <ArchivePanel clubId={activeClub.id} busy={refreshing} />
 
           <Panel title={t.settings.backup} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.backupText(players.length, tactics.length)}</p>

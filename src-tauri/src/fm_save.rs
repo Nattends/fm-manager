@@ -162,6 +162,9 @@ pub struct YouthPlayer {
   pub kind: u8,
   /// Rang de l'équipe dans sa nature (0 = la première).
   pub rank: u8,
+  /// Club de l'équipe affiliée (nom court) ; vide pour une équipe de jeunes du club. Le type des équipes de jeunes
+  /// (U19, U21…) n'est pas dans la sauvegarde : il se déduit des années de naissance (`youthTeamLabels`).
+  pub team_club: String,
   #[serde(flatten)]
   pub player: SavePlayer,
 }
@@ -1102,10 +1105,16 @@ impl ParsedSave {
     // (équipe, nature, rang) : nature 0 = jeunes, 1 = affiliée
     let mut teams: Vec<(u32, u8, u8)> = club.teams.iter().skip(1).enumerate().map(|(i, &t)| (t, 0, i as u8)).collect();
     teams.extend(affiliates.iter().enumerate().map(|(i, &t)| (t, 1, i as u8)));
+    let owner = self.team_owner();
+    let team_club = |t: u32| owner.get(&t).map(|&c| {
+      let c = &self.clubs[c];
+      if c.short_name.is_empty() { c.name.clone() } else { c.short_name.clone() }
+    }).unwrap_or_default();
     let mut out = Vec::new();
     for p in &self.players {
-      if let Some(&(_, kind, rank)) = teams.iter().find(|(t, _, _)| *t == p.team) {
-        out.push(YouthPlayer { kind, rank, player: self.save_player(p, first, false, String::new()) });
+      if let Some(&(t, kind, rank)) = teams.iter().find(|(t, _, _)| *t == p.team) {
+        let team_club = if kind == 1 { team_club(t) } else { String::new() };
+        out.push(YouthPlayer { kind, rank, team_club, player: self.save_player(p, first, false, String::new()) });
       }
     }
     Ok(out)
@@ -1274,9 +1283,9 @@ mod tests {
     if let Ok(out) = std::env::var("FM_SCOUT_OUT") {
       std::fs::write(out, save.scouting_snapshot(&path, 0)).unwrap();
     }
-    let mut youth: std::collections::BTreeMap<(u8, u8), usize> = Default::default();
+    let mut youth: std::collections::BTreeMap<(u8, u8, String), usize> = Default::default();
     for y in save.club_youth(s.managed_club_id.unwrap()).unwrap() {
-      *youth.entry((y.kind, y.rank)).or_default() += 1;
+      *youth.entry((y.kind, y.rank, y.team_club)).or_default() += 1;
     }
     println!("jeunes/affiliés (nature, rang) -> joueurs : {youth:?}");
     let with_league = save.club_league.iter().flatten().count();
@@ -1416,6 +1425,123 @@ mod tests {
           println!("équipe {} @{k} ({near}/{} voisines) avant : {}", ids[0], ids.len() - 1, hex(k.saturating_sub(64), 64));
           println!("    après : {}", hex(k, 96));
         }
+      }
+    }
+  }
+
+  /// Recherche sur le type des équipes de jeunes (2026-12-03, sans résultat) : les équipes A de la base ont des fiches
+  /// de 77 octets à ids consécutifs (~90 Ko, ids 0..3 900) ; les équipes de jeunes (ids ~39 000+, créées par le jeu)
+  /// n'ont aucun objet `[id][uid][uid]`, et n'apparaissent que dans des fiches d'historique de carrière (~337 Mo).
+  /// Variables : `FM_TABLE=ancre,id,taille` (parcourt une table), `FM_RAW=ids` (+ `FM_PAIR`, `FM_LIMIT`),
+  /// `FM_AGES` + `FM_CLUBS` (années de naissance par équipe), sinon objets `[id][uid][uid] 00 FF FF` (`FM_LOOSE`).
+  #[test]
+  #[ignore]
+  fn team_objects() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    let clubs = parse_clubs(&d);
+    let hex = |a: usize, n: usize| d[a..(a + n).min(d.len())].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+    // index des positions où [x][u][u] avec u ≠ 0, FFFFFFFF
+    let mut objects: HashMap<u32, Vec<usize>> = HashMap::new();
+    let wanted: std::collections::HashSet<u32> = clubs.iter().flat_map(|c| c.teams.iter().copied()).collect();
+    let limit: usize = std::env::var("FM_LIMIT").ok().and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
+    let loose = std::env::var("FM_LOOSE").is_ok();
+    for i in 0..d.len().saturating_sub(12) {
+      let x = u32_at(&d, i);
+      if !wanted.contains(&x) {
+        continue;
+      }
+      let u = u32_at(&d, i + 4);
+      if i < limit && u != 0 && u != NONE && u == u32_at(&d, i + 8) && (loose || (d[i + 12] == 0 && d[i + 13] == 0xff && d[i + 14] == 0xff)) {
+        objects.entry(x).or_default().push(i);
+      }
+    }
+    if let Ok(anchor) = std::env::var("FM_TABLE") {
+      // table à fiches de taille fixe : `ancre,id,taille` ; parcours dans les deux sens tant que les ids se suivent
+      let v: Vec<usize> = anchor.split(',').map(|s| s.parse().unwrap()).collect();
+      let (at, id, size) = (v[0], v[1], v[2]);
+      let mut start = at;
+      while start >= size && u32_at(&d, start - size) as usize + 1 == u32_at(&d, start) as usize {
+        start -= size;
+      }
+      let mut end = at;
+      while end + 2 * size < d.len() && u32_at(&d, end + size) as usize == u32_at(&d, end) as usize + 1 {
+        end += size;
+      }
+      println!("table @{start}..@{end} ids {}..{} (ancre {id})", u32_at(&d, start), u32_at(&d, end));
+      println!("avant : {}", hex(start.saturating_sub(96), 96));
+      println!("dernière : {}", hex(end, size));
+      for line in 0..12 {
+        println!("après +{:4} {}", line * 48, hex(end + size + line * 48, 48));
+      }
+      return;
+    }
+    if std::env::var("FM_AGES").is_ok() {
+      // années de naissance des joueurs de chaque équipe des clubs donnés
+      let save = load(&path).unwrap();
+      let names = std::env::var("FM_CLUBS").unwrap_or_default();
+      for c in save.clubs.iter().filter(|c| !c.women && c.teams.len() >= 2 && names.split(',').any(|n| c.short_name == n || c.name == n)) {
+        println!("{} ({}) :", c.short_name, c.nation);
+        for t in &c.teams {
+          let mut years: Vec<u16> = save.players.iter().filter(|p| p.team == *t).map(|p| p.birth.year).collect();
+          years.sort_unstable();
+          println!("  équipe {t} : {} joueurs {years:?}", years.len());
+        }
+      }
+      return;
+    }
+    if let Ok(raw) = std::env::var("FM_RAW") {
+      // occurrences brutes des équipes données avant FM_LIMIT
+      let limit: usize = std::env::var("FM_LIMIT").ok().and_then(|s| s.parse().ok()).unwrap_or(d.len());
+      for t in raw.split(',').map(|s| s.trim().parse::<u32>().unwrap()) {
+        let mut p = 0;
+        while let Some(k) = find(&d[..limit], &t.to_le_bytes(), p) {
+          p = k + 1;
+          if std::env::var("FM_PAIR").is_ok() && u32_at(&d, k + 4) != u32_at(&d, k + 8) {
+            continue;
+          }
+          println!("{t} @{k} : {} | {}", hex(k.saturating_sub(24), 24), hex(k, 40));
+        }
+      }
+      return;
+    }
+    let multi: Vec<&RawClub> = clubs.iter().filter(|c| c.teams.len() >= 2 && !c.women).collect();
+    let found = multi.iter().flat_map(|c| c.teams.iter()).filter(|t| objects.contains_key(t)).count();
+    let total: usize = multi.iter().map(|c| c.teams.len()).sum();
+    println!("clubs à plusieurs équipes {} ; équipes avec objet {found}/{total}", multi.len());
+    let names = std::env::var("FM_CLUBS").unwrap_or_else(|_| "Real San Sebastián,R. Madrid,Barcelona,Arsenal,Bayern".into());
+    for c in multi.iter().filter(|c| names.split(',').any(|n| c.short_name == n || c.name == n)) {
+      println!("{} / {} id {} équipes {:?}", c.name, c.short_name, c.id, c.teams);
+      for t in &c.teams {
+        for &k in objects.get(t).map(|v| v.as_slice()).unwrap_or(&[]) {
+          println!("  équipe {t} @{k}");
+          println!("    {}", hex(k, 80));
+        }
+      }
+    }
+    // octets qui distinguent l'équipe A des autres : vote par décalage sur tous les clubs
+    for off in 12..200usize {
+      let mut first: HashMap<u8, usize> = HashMap::new();
+      let mut other: HashMap<u8, usize> = HashMap::new();
+      for c in &multi {
+        for (r, t) in c.teams.iter().enumerate() {
+          let Some(v) = objects.get(t) else { continue };
+          if v.len() != 1 || v[0] + off >= d.len() {
+            continue;
+          }
+          *(if r == 0 { &mut first } else { &mut other }).entry(d[v[0] + off]).or_default() += 1;
+        }
+      }
+      let top = |m: &HashMap<u8, usize>| {
+        let mut v: Vec<_> = m.iter().map(|(&b, &k)| (b, k)).collect();
+        v.sort_by_key(|&(_, k)| std::cmp::Reverse(k));
+        v.truncate(5);
+        v
+      };
+      let (f, o) = (top(&first), top(&other));
+      let nf: usize = first.values().sum();
+      if nf > 0 && f[0].1 * 10 >= nf * 9 && o.first().is_some_and(|x| x.0 != f[0].0) {
+        println!("décalage +{off} : A {f:?} / autres {o:?}");
       }
     }
   }

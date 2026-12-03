@@ -287,10 +287,48 @@ export function planSaveImport(players: SavePlayer[], existing: Player[], club: 
 export interface YouthPlayer extends SavePlayer {
   kind: 0 | 1
   rank: number
+  /** Club de l'équipe affiliée (vide pour une équipe de jeunes du club). */
+  teamClub: string
 }
 
-/** Nom d'une équipe de jeunes ou affiliée : U19, U18… pour les jeunes (dans l'ordre du jeu), B, C… pour les affiliées. */
-export function youthTeamLabel(kind: 0 | 1, rank: number): string {
-  if (kind === 1) return String.fromCharCode(66 + rank)
-  return rank <= 2 ? `U${19 - rank}` : `J${rank + 1}`
+/** Part des joueurs les plus âgés ignorés pour déduire la catégorie (joueurs hors catégorie, réservistes). */
+const YOUTH_OVERAGE_SHARE = 0.1
+
+/**
+ * Catégorie d'âge d'une équipe de jeunes, déduite des années de naissance (le type d'équipe n'est pas dans la
+ * sauvegarde) : âge atteint dans l'année de début de saison par les plus âgés (hors ~10 % de joueurs hors catégorie).
+ * Îles britanniques : U18, U21, U23 ; ailleurs : U17, U19, U21, U23.
+ */
+export function youthCategory(birthYears: number[], today: GameDate, british: boolean): string {
+  if (!birthYears.length) return '?'
+  const years = [...birthYears].sort((a, b) => a - b)
+  // saison commencée en juillet (jour 182)
+  const season = today.day >= 182 ? today.year : today.year - 1
+  const age = season - years[Math.floor(years.length * YOUTH_OVERAGE_SHARE)]
+  if (british) return age <= 18 ? 'U18' : age <= 21 ? 'U21' : 'U23'
+  return age <= 17 ? 'U17' : age <= 19 ? 'U19' : age <= 21 ? 'U21' : 'U23'
+}
+
+/**
+ * Nom de l'équipe de chaque joueur des équipes de jeunes (catégorie d'âge, voir `youthCategory`) et affiliées (nom du
+ * club, sinon B, C…). Deux équipes de même catégorie sont numérotées dans l'ordre du jeu.
+ */
+export function youthTeamLabels(players: YouthPlayer[], today: GameDate, british: boolean): string[] {
+  const key = (p: YouthPlayer) => `${p.kind}:${p.rank}`
+  const years = new Map<string, number[]>()
+  for (const p of players) {
+    if (!years.has(key(p))) years.set(key(p), [])
+    years.get(key(p))!.push(p.birth.year)
+  }
+  const labels = new Map<string, string>()
+  const used = new Map<string, number>()
+  const teams = [...new Set(players.map(key))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  for (const team of teams) {
+    const p = players.find((x) => key(x) === team)!
+    const base = p.kind === 1 ? p.teamClub || String.fromCharCode(66 + p.rank) : youthCategory(years.get(team)!, today, british)
+    const n = (used.get(base) ?? 0) + 1
+    used.set(base, n)
+    labels.set(team, n > 1 ? `${base} (${n})` : base)
+  }
+  return players.map((p) => labels.get(key(p))!)
 }

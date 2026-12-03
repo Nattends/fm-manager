@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { clearMoneyballCache } from '../lib/moneyballCache'
+import { clearArchiveCache } from '../lib/scoutArchive'
 import type { SavePlayer, SaveSummary, YouthPlayer } from '../domain/fmSave'
 import { decodeScouting, type ScoutDb } from '../domain/scouting'
 
@@ -28,9 +29,13 @@ export function rawScouting(db: ScoutDb): Uint8Array | undefined {
   return scoutingBytes.get(db)
 }
 
-/** Enregistre tous les joueurs de la sauvegarde comme base de scouting ; renvoie leur nombre. */
-export async function refreshScouting(path: string): Promise<number> {
-  const n = await invoke<number>('fm_scout_refresh', { path })
+/**
+ * Enregistre tous les joueurs de la sauvegarde comme base de scouting, et les archive pour l'historique du club de
+ * l'application `clubId` (voir `lib/scoutArchive.ts`) ; renvoie leur nombre.
+ */
+export async function refreshScouting(path: string, clubId: number | null): Promise<number> {
+  const n = await invoke<number>('fm_scout_refresh', { path, clubId })
+  if (clubId !== null) clearArchiveCache()
   scouting = null
   scoutingResolved = undefined
   clearMoneyballCache()

@@ -434,7 +434,7 @@ export const en = {
     teamTitle: (label: string) => `Team ${label}`,
     reload: 'Reload',
     readFailed: (e: string) => `Could not read the save: ${e}`,
-    hint: 'U19, U18…: the club\'s youth teams. B, C…: affiliated teams, detected as the teams where the club\'s players play on their own contract.',
+    hint: 'U17…U23: the club\'s youth teams; the save doesn\'t name them, so the age category is deduced from the players\' birth years. Club names: affiliated teams, detected as the teams where the club\'s players play on their own contract.',
   },
   planning: {
     title: 'Squad planning',
@@ -705,7 +705,7 @@ export const en = {
   },
   history: {
     tab: 'History',
-    empty: 'No history yet: a snapshot is taken each time the save is read (Refresh), for the squad and the shortlist.',
+    empty: 'No history yet: a snapshot of every player is taken each time the save is read (Refresh).',
     hint: 'One snapshot per game date, taken when the save is read. Refresh after each in-game session to follow progress.',
     chart: 'CA, PA and best rating over time',
     ratingX2: 'Best rating ×2',
@@ -725,9 +725,16 @@ export const en = {
       attributes: 'Δ attr.', top: 'Biggest changes', value: 'Value', valueDelta: 'Δ value', snapshots: 'Snapshots',
     },
     addOldSave: 'Add an older save to the history',
-    addOldSaveTitle: 'Read the squad of an older save of this club (same career) and add it to the history, without changing the squad',
-    addedOldSave: (n: number, date: string) => `${n} snapshot(s) added for ${date}.`,
-    shortlistHistory: 'History (shortlist)',
+    addOldSaveTitle: 'Read an older save of this club (same career) and add all its players to the history, without changing the squad or the scouting database',
+    addedOldSave: (n: number, date: string, archived: number) =>
+      `${n} squad snapshot(s) added for ${date}${archived ? `, ${archived.toLocaleString('en')} players archived` : ''}.`,
+    shortlistHistory: 'History',
+    archiveTitle: 'History of every player',
+    archiveHint: 'Each save read keeps all its players (compressed against the closest save), so any player of the game has a history, not only the squad and the shortlist.',
+    archiveInfo: (count: number, mb: string) => `${count} save(s) archived, ${mb} MB`,
+    archiveEmpty: 'Nothing archived yet: refresh from the save.',
+    archiveClear: 'Delete the archives',
+    archiveClearConfirm: 'Delete the archived saves of this club? The squad and shortlist history is kept.',
   },
   replacements: {
     target: 'Rating to match',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ROLES } from './defaultRoles'
 import {
-  attributeChanges, historyDates, historyOf, oldSaveEntries, parseSnapshot, progressOf, saveSubject, snapshotFromSave, squadProgress, type HistoryEntry, type Snapshot,
+  attributeChanges, historyDates, historyOf, mergeArchived, oldSaveEntries, parseSnapshot, progressOf, saveSubject, snapshotFromSave, squadProgress, type HistoryEntry, type Snapshot,
 } from './history'
 import type { SavePlayer } from './fmSave'
 import type { Player } from './types'
@@ -16,6 +16,13 @@ function snap(over: Partial<Snapshot> = {}): Snapshot {
 const entry = (subject: string, gameDate: string, playerId: number | null, data = snap()): HistoryEntry => ({ subject, gameDate, playerId, data })
 
 describe('historique', () => {
+  it("complète l'historique enregistré par les archives sans doublon de date", () => {
+    const stored = [entry('x', '2026-08-01', 7), entry('x', '2026-09-01', 7)]
+    const archived = [entry('x', '2026-07-01', null), entry('x', '2026-08-01', null), entry('z', '2026-08-01', null)]
+    const h = historyOf(mergeArchived(stored, archived), { playerId: 7 })
+    expect(h.map((e) => [e.gameDate, e.playerId])).toEqual([['2026-07-01', null], ['2026-08-01', 7], ['2026-09-01', 7]])
+  })
+
   it('identifie un joueur de la sauvegarde comme dans la base de scouting', () => {
     expect(saveSubject({ name: 'Jean Dupont', birth: { day: 10, year: 2004 }, nation: 143 })).toBe('Jean Dupont|2004-10|fr')
   })

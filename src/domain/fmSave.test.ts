@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ageAt, displayValue, FM_NATIONS, footFrom, isoDate, pickSaveClub, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, type SavePlayer,
+  ageAt, displayValue, FM_NATIONS, footFrom, isoDate, pickSaveClub, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, youthCategory, youthTeamLabels, type SavePlayer, type YouthPlayer,
 } from './fmSave'
 import { ALL_ATTRIBUTES } from './attributes'
 import type { Player } from './types'
@@ -169,5 +169,28 @@ describe('pickSaveClub', () => {
     expect(pickSaveClub(twins, 'Nacional', 3)?.id).toBe(3)
     expect(pickSaveClub(twins, 'Nacional', null)?.id).toBe(2)
     expect(pickSaveClub({ ...twins, managedClubId: null }, 'Nacional')?.id).toBe(1)
+  })
+})
+
+describe('équipes de jeunes', () => {
+  const nov2026 = { day: 331, year: 2026 }
+  const range = (from: number, counts: number[]) => counts.flatMap((n, i) => Array<number>(n).fill(from + i))
+
+  it('déduit la catégorie des années de naissance (relevés de la sauvegarde de test B)', () => {
+    // Real San Sebastián, Arsenal, Juventus, PSG
+    expect(youthCategory(range(2008, [8, 6, 3]), nov2026, false)).toBe('U19')
+    expect(youthCategory([2005, ...range(2006, [3, 6, 9, 1])], nov2026, true)).toBe('U21')
+    expect(youthCategory(range(2008, [2, 3]), nov2026, true)).toBe('U18')
+    expect(youthCategory([1989, 1990, 1999, ...range(2003, [1, 2, 6, 3, 15])], nov2026, false)).toBe('U23')
+    expect(youthCategory(range(2009, [7, 15]), nov2026, false)).toBe('U17')
+    // avant juillet : saison commencée l'année précédente
+    expect(youthCategory(range(2008, [8, 6, 3]), { day: 100, year: 2027 }, false)).toBe('U19')
+    expect(youthCategory([], nov2026, false)).toBe('?')
+  })
+
+  it('nomme les équipes de jeunes et affiliées', () => {
+    const y = (kind: 0 | 1, rank: number, year: number, teamClub = ''): YouthPlayer => ({ ...fort({ birth: { day: 10, year } }), kind, rank, teamClub })
+    const players = [y(0, 0, 2008), y(0, 1, 2008), y(1, 0, 2004, 'Sanse'), y(1, 1, 2003), y(0, 0, 2009)]
+    expect(youthTeamLabels(players, nov2026, false)).toEqual(['U19', 'U19 (2)', 'Sanse', 'C', 'U19'])
   })
 })

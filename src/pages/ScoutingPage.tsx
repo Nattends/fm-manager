@@ -11,7 +11,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader, SectionTitle } from '@/components/layout'
 import { HistoryPanel } from '@/components/HistoryPanel'
-import { historyOf } from '@/domain/history'
+import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useFilterBar } from '@/lib/windowMode'
 import { PositionChip } from '@/components/chips'
 import { Flag, NationalityPicker } from '@/components/Nationality'
@@ -99,7 +99,7 @@ function ShortlistStar({ on, onToggle, className }: { on: boolean; onToggle: () 
 
 export function ScoutingPage() {
   const { t, lang, roleName } = useI18n()
-  const { roles, activeClub, history } = useStore()
+  const { roles, activeClub } = useStore()
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
   const [reading, setReading] = useState(false)
   const [search, setSearch] = useState('')
@@ -158,7 +158,7 @@ export function ScoutingPage() {
     }
     setReading(true)
     try {
-      await refreshScouting(path)
+      await refreshScouting(path, activeClub.id)
       setDb(await loadScouting())
     } catch (e) {
       toast.error(t.settings.refreshFailed(String(e)))
@@ -169,7 +169,7 @@ export function ScoutingPage() {
 
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   const selectedPlayer = useMemo(() => (db && today && selected ? scoutAsPlayer(selected, db, today) : null), [db, today, selected])
-  const selectedHistory = useMemo(() => (selected ? historyOf(history, { subject: scoutKey(selected) }) : []), [history, selected])
+  const selectedHistory = usePlayerHistory({ subject: selected ? scoutKey(selected) : null })
   // joueurs de la shortlist absents de la base (après une actualisation, par exemple)
   const missing = useMemo(() => {
     if (!db || !shortlist.keys.size) return 0
@@ -466,7 +466,7 @@ export function ScoutingPage() {
             <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, selected.owner)} onCompare={setComparing}
               extra={<>
                 <ScoutStats db={db} player={selected} />
-                {selectedHistory.length > 0 && (
+                {selectedHistory.length > 1 && (
                   <div className="border-b border-border p-4">
                     <SectionTitle>{t.history.shortlistHistory}</SectionTitle>
                     <HistoryPanel history={selectedHistory} roles={bestRoles} compact />

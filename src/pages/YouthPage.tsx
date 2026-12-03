@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DetailPane, EmptyState, PageHeader, SectionTitle } from '@/components/layout'
 import { HistoryPanel } from '@/components/HistoryPanel'
-import { historyDate, historyOf, saveSubject, snapshotFromSave } from '@/domain/history'
+import { historyDate, saveSubject, snapshotFromSave } from '@/domain/history'
+import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { saveYouth, scanSave } from '@/data/fmSave'
-import { pickSaveClub, saveFields, todayGameDate, youthTeamLabel, type GameDate, type YouthPlayer } from '@/domain/fmSave'
+import { FM_NATIONS, pickSaveClub, saveFields, todayGameDate, youthTeamLabels, type GameDate, type YouthPlayer } from '@/domain/fmSave'
 import type { Position } from '@/domain/positions'
 import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
 import { SCOUT_PLAYS_AT } from '@/domain/scouting'
@@ -52,7 +53,7 @@ function asPlayer(y: YouthPlayer, index: number, team: string, today: GameDate):
 /** Équipes de jeunes (U19…) et affiliées (B, C…) du club actif, lues dans la sauvegarde liée. */
 export function YouthPage() {
   const { t, roleName } = useI18n()
-  const { roles, activeClub, history, recordHistory } = useStore()
+  const { roles, activeClub, recordHistory } = useStore()
   const link = getSaveLink(activeClub.id)
   // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
@@ -63,10 +64,7 @@ export function YouthPage() {
   const [loading, setLoading] = useState(() => !!link && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
   const [selected, setSelected] = useState<Player | null>(null)
-  const selectedHistory = useMemo(() => {
-    const subject = rows?.find((r) => r.player.id === selected?.id)?.subject
-    return subject ? historyOf(history, { subject }) : []
-  }, [rows, selected, history])
+  const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
   const [comparing, setComparing] = useState<Player | null>(null)
 
   const [reloads, setReloads] = useState(0)
@@ -78,13 +76,14 @@ export function YouthPage() {
     ;(async () => {
       try {
         const summary = await scanSave(link.path)
-        const clubId = pickSaveClub(summary, activeClub.name, link.saveClubId)?.id
-        if (clubId === undefined) throw new Error('club introuvable dans la sauvegarde')
+        const saveClub = pickSaveClub(summary, activeClub.name, link.saveClubId)
+        if (!saveClub) throw new Error('club introuvable dans la sauvegarde')
         const today = summary.gameDate ?? todayGameDate()
-        const youth = await saveYouth(link.path, clubId)
+        const youth = await saveYouth(link.path, saveClub.id)
         if (cancelled) return
+        const labels = youthTeamLabels(youth, today, (FM_NATIONS[saveClub.nation] ?? '').startsWith('gb-'))
         const computed = youth.map((y, i) => {
-          const label = youthTeamLabel(y.kind, y.rank)
+          const label = labels[i]
           const player = asPlayer(y, i, label, today)
           return { team: label, subject: saveSubject(y), player, best: rolesForPlayer(player, bestRoles)[0] ?? null }
         })

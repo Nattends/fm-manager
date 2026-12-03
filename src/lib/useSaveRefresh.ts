@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { askConfirm } from './confirm'
 import { recordSaveImport } from './history'
+import { archiveOldSave } from './scoutArchive'
 import { refreshFromSave } from './refreshFromSave'
 import { lastSavePath, setSaveLink, getSaveLink } from './saveLink'
 
@@ -69,7 +70,9 @@ export function useSaveRefresh() {
       const gameDate = summary.gameDate ?? todayGameDate()
       const entries = oldSaveEntries(await savePlayers(path, saveClub.id), players, history, gameDate, activeClub.name)
       await recordHistory(activeClub.id, entries)
-      toast.success(t.history.addedOldSave(entries.length, date(historyDate(gameDate))))
+      // tous les joueurs de la sauvegarde, pour l'historique des joueurs hors effectif
+      const archived = await archiveOldSave(path, activeClub.id).catch((e) => { console.warn('Archive de scouting', e); return 0 })
+      toast.success(t.history.addedOldSave(entries.length, date(historyDate(gameDate)), archived))
       return true
     } catch (e) {
       toast.error(t.settings.refreshFailed(String(e)))
