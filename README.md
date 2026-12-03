@@ -17,11 +17,15 @@ L'effectif s'importe **directement depuis une sauvegarde FM27** (fichier `.fm`),
 - **Nationalité avec drapeau**, choisie dans une liste alphabétique avec recherche (pays, nations britanniques, Kosovo).
 - Fiche joueur : photo, club, étoiles niveau actuel / potentiel, mini-terrain des postes coloré par familiarité, meilleur rôle, onglets **Attributs / Rôles / Contrat & notes**.
 - Formulaire avec infos de base obligatoires, attributs détaillés facultatifs et choix des postes sur un mini-terrain.
+- **Historique entre sauvegardes** : à chaque lecture de la sauvegarde, un instantané de chaque joueur (attributs, CA / PA, valeur, salaire, note moyenne) est gardé à la date du jeu, pour l'effectif, les jeunes et la shortlist. Onglet **Historique** de la fiche joueur (courbe CA / PA / note, attributs gagnés et perdus), onglet **Progress** (progression de tout l'effectif depuis une date). Réglages › Données permet d'ajouter d'anciennes sauvegardes de la même carrière.
+- **Planning** : couverture de chaque poste d'une tactique sur les saisons à venir (fins de contrat, joueurs âgés, marge de note), avec un tableau des contrats.
 - **Photos Transfermarkt automatiques** : recherche par nom, filtrée par âge et nationalité, mise en cache locale. Les joueurs générés par le jeu ou introuvables ont un avatar « inconnu ». Actions « Rechercher à nouveau » et « Mauvaise photo ».
 
 ### Scouting
 - **Tous les joueurs du jeu** (environ 83 000), lus dans la sauvegarde : recherche par nom, **plusieurs postes**, rôle, âge, nationalité, club (« Libre » pour les joueurs sans club) et pays du club ; option pour masquer les joueurs prêtés. **Meilleure note** affichée par défaut (rôles avec ballon), ou note du rôle choisi. Classement par note, salaire, âge ou nom ; club actuel et club propriétaire des joueurs prêtés, fin de contrat, **salaire hebdomadaire**.
 - Fiche du joueur sélectionné : attributs, mini-terrain des postes, meilleurs rôles.
+- **Shortlist** enregistrée par club (base SQLite) ; un joueur qui arrive dans l'effectif en est retiré automatiquement à la lecture suivante.
+- **Moneyball** calculé dans un Web Worker : l'interface reste fluide pendant l'évaluation.
 - **Réglages › Rafraîchir les données** : relit la sauvegarde liée au club actif (retenue lors de l'import), met à jour l'effectif (nouvelles recrues créées) et la base de scouting. « Changer de sauvegarde… » pour en lier une autre.
 
 ### Notes par rôle

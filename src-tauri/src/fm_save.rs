@@ -766,7 +766,7 @@ const COMPETITION_MAX_TEAMS: usize = 400;
 
 /// Équipes d'une compétition dont le nom de règle finit à `s`. Deux formats :
 /// - détaillé : `tDdE 01 20` + 8 octets, `01 AD 00 00 00 [u32 n]`, puis n entrées de taille variable commençant par
-///   `00 [équipe u32] 00 FF FF FF FF FF FF` ; une coupe dépasse souvent `DETAILED_SPAN` (liste incomplète : écartée) ;
+///   `00 [équipe u32] 00 [u32] FF FF`, le u32 valant FFFFFFFF avant le premier match puis une équipe ; une coupe dépasse souvent `DETAILED_SPAN` (liste incomplète : écartée) ;
 /// - simple : `01 [u32 n]` puis n × `00 [équipe u32]`, ~142 octets après le nom (107 pour une coupe, 153 à 362 sinon),
 ///   la moitié des équipes au moins étant connues (`known`).
 fn competition_teams(d: &[u8], s: usize, known: &HashMap<u32, usize>) -> Option<Vec<u32>> {
@@ -782,7 +782,10 @@ fn competition_teams(d: &[u8], s: usize, known: &HashMap<u32, usize>) -> Option<
       let mut q = h + 9;
       let limit = (q + DETAILED_SPAN).min(d.len().saturating_sub(12));
       while teams.len() < n && q < limit {
-        if d[q] == 0 && d[q + 5] == 0 && d[q + 6..q + 12] == [0xff; 6] {
+        // `00 [équipe] 00 [u32] FF FF` : le u32 vaut FFFFFFFF avant le premier match, puis une équipe
+        // (un adversaire) une fois la saison commencée
+        let other = u32_at(d, q + 6);
+        if d[q] == 0 && d[q + 5] == 0 && d[q + 10..q + 12] == [0xff; 2] && (other == NONE || known.contains_key(&other)) {
           let team = u32_at(d, q + 1);
           if team < 1_000_000 {
             teams.push(team);
@@ -1287,6 +1290,136 @@ mod tests {
     }
   }
 
+  /// Recherche : trous de la lecture (clubs sans championnat, joueurs sans contrat ni salaire).
+  /// `FM_SAVE=chemin.fm cargo test --release diagnose_gaps -- --ignored --nocapture`
+  #[test]
+  #[ignore]
+  fn diagnose_gaps() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let file = std::fs::read(&path).unwrap();
+    let d = decompress(&file).unwrap();
+    let save = load(&path).unwrap();
+    let owner = save.team_owner();
+    let n = save.players.len();
+    let no_team = save.players.iter().filter(|p| p.team == NONE).count();
+    let unknown_team = save.players.iter().filter(|p| p.team != NONE && !owner.contains_key(&p.team)).count();
+    let no_contract = save.players.iter().filter(|p| p.contracts.is_empty()).count();
+    let no_wage = save.players.iter().filter(|p| p.owner_contract().is_some_and(|c| c.wage == 0)).count();
+    let no_end = save.players.iter().filter(|p| p.owner_contract().is_some_and(|c| c.end.is_none())).count();
+    println!("joueurs {n} sans équipe {no_team} équipe inconnue {unknown_team} sans contrat {no_contract} salaire 0 {no_wage} sans fin {no_end}");
+    // sans contrat : équipe connue ?
+    let nc_with_team = save.players.iter().filter(|p| p.contracts.is_empty() && p.team != NONE).count();
+    println!("sans contrat mais avec équipe {nc_with_team}");
+    // joueurs par club sans championnat
+    let mut by_club: HashMap<usize, usize> = HashMap::new();
+    let mut in_league = 0;
+    for p in &save.players {
+      let Some(&c) = owner.get(&p.team) else { continue };
+      if save.club_league[c].is_some() {
+        in_league += 1;
+      } else {
+        *by_club.entry(c).or_default() += 1;
+      }
+    }
+    let total_out: usize = by_club.values().sum();
+    println!("joueurs avec championnat {in_league}, sans {total_out} dans {} clubs", by_club.len());
+    // équipe A ou non ?
+    let first_out: usize = save.players.iter().filter(|p| owner.get(&p.team).is_some_and(|&c| save.club_league[c].is_none() && save.clubs[c].teams.first() == Some(&p.team))).count();
+    println!("  dont en équipe A {first_out}");
+    let mut nations: HashMap<u32, usize> = HashMap::new();
+    for (&c, &k) in &by_club {
+      *nations.entry(save.clubs[c].nation).or_default() += k;
+    }
+    let mut nv: Vec<_> = nations.into_iter().collect();
+    nv.sort_by_key(|&(_, k)| std::cmp::Reverse(k));
+    println!("  par nation : {:?}", &nv[..nv.len().min(25)]);
+    let mut cv: Vec<_> = by_club.into_iter().collect();
+    cv.sort_by_key(|&(_, k)| std::cmp::Reverse(k));
+    for &nation in &[170u32, 145, 189, 167, 150] {
+      let names: Vec<String> = cv.iter().filter(|&&(c, _)| save.clubs[c].nation == nation).take(6).map(|&(c, k)| format!("{} {k}", save.clubs[c].short_name)).collect();
+      println!("  nation {nation} : {}", names.join(", "));
+    }
+    for &(c, k) in cv.iter().take(30) {
+      let cl = &save.clubs[c];
+      println!("  {} / {} (nation {}, équipes {:?}) {k} joueurs", cl.name, cl.short_name, cl.nation, cl.teams);
+    }
+    // règles de championnat rejetées
+    let mut first_of: HashMap<u32, usize> = HashMap::new();
+    for (i, c) in save.clubs.iter().enumerate() {
+      if let (Some(&t), false) = (c.teams.first(), c.women) {
+        first_of.entry(t).or_insert(i);
+      }
+    }
+    let mut rejected: std::collections::BTreeMap<String, String> = Default::default();
+    let mut p = 0;
+    while let Some(k) = find(&d, &RULES_KEY, p) {
+      p = k + 1;
+      let len = u32_at(&d, k + 6) as usize;
+      if !(3..=80).contains(&len) || k + 10 + len > d.len() {
+        continue;
+      }
+      let Ok(name) = std::str::from_utf8(&d[k + 10..k + 10 + len]) else { continue };
+      if !is_league_rule(name) {
+        continue;
+      }
+      let why = match competition_teams(&d, k + 10 + len, &owner) {
+        None => "pas de liste".to_string(),
+        Some(t) => {
+          let f = t.iter().filter(|t| first_of.contains_key(t)).count();
+          if t.len() >= 6 && f * 2 >= t.len() { "ok".into() } else { format!("{} équipes, {f} équipes A", t.len()) }
+        }
+      };
+      let e = rejected.entry(name.to_string()).or_default();
+      if e.is_empty() || why == "ok" || (e.as_str() == "pas de liste") {
+        *e = why;
+      }
+    }
+    let bad: Vec<_> = rejected.iter().filter(|(_, w)| w.as_str() != "ok").collect();
+    println!("règles de championnat : {} dont {} sans liste valable", rejected.len(), bad.len());
+    for (name, why) in bad {
+      println!("  {name} : {why}");
+    }
+  }
+
+  /// Recherche : chaque occurrence de la règle `FM_RULE` (offset, octets qui suivent) et des équipes `FM_TEAMS`
+  /// (u32 séparés par des virgules) proches les unes des autres.
+  #[test]
+  #[ignore]
+  fn dump_rule() {
+    let path = std::env::var("FM_SAVE").expect("FM_SAVE");
+    let d = decompress(&std::fs::read(&path).unwrap()).unwrap();
+    let hex = |a: usize, n: usize| d[a..(a + n).min(d.len())].iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+    if let Ok(rule) = std::env::var("FM_RULE") {
+      let mut key = RULES_KEY.to_vec();
+      key.extend_from_slice(&(rule.len() as u32).to_le_bytes());
+      key.extend_from_slice(rule.as_bytes());
+      let mut p = 0;
+      while let Some(k) = find(&d, &key, p) {
+        p = k + 1;
+        println!("{rule} @{k}");
+        for line in 0..8 {
+          println!("  +{:4} {}", line * 48, hex(k + key.len() + line * 48, 48));
+        }
+      }
+    }
+    if let Ok(teams) = std::env::var("FM_TEAMS") {
+      let ids: Vec<u32> = teams.split(',').map(|s| s.trim().parse().unwrap()).collect();
+      // positions de la première équipe où les autres apparaissent à moins de 4 Ko
+      let pat = ids[0].to_le_bytes();
+      let mut p = 0;
+      while let Some(k) = find(&d, &pat, p) {
+        p = k + 1;
+        let lo = k.saturating_sub(4096);
+        let hi = (k + 4096).min(d.len());
+        let near = ids[1..].iter().filter(|t| find(&d[lo..hi], &t.to_le_bytes(), 0).is_some()).count();
+        if near * 2 >= ids.len() - 1 {
+          println!("équipe {} @{k} ({near}/{} voisines) avant : {}", ids[0], ids.len() - 1, hex(k.saturating_sub(64), 64));
+          println!("    après : {}", hex(k, 96));
+        }
+      }
+    }
+  }
+
   /// Fiche de stats : emplacements `01 07` (voir `read_slot`), résumé de saison, bloc de notes, `01` et fiche suivante.
   fn stats_record(d: &mut Vec<u8>, slots: &[[u16; 6]], entries: &[(u16, u8)], notes: &[u8], next: u32) {
     for &[sum, minutes, starts, subs, rated, goals] in slots {
@@ -1665,11 +1798,14 @@ mod tests {
     d.extend_from_slice(&[0x19, 0xef, 0xd4, 0x0f, 0, 0xff, 0xff, 0xff]);
     d.extend_from_slice(&[1, 0xad, 0, 0, 0]);
     d.extend_from_slice(&n.to_le_bytes());
-    for &t in teams {
+    for (i, &t) in teams.iter().enumerate() {
       d.push(0);
       d.extend_from_slice(&t.to_le_bytes());
       d.push(0);
-      d.extend_from_slice(&[0xff; 6]);
+      // saison commencée : une équipe (l'adversaire) à la place de FFFFFFFF pour la moitié des entrées
+      let other = if i % 2 == 1 { teams[i - 1] } else { NONE };
+      d.extend_from_slice(&other.to_le_bytes());
+      d.extend_from_slice(&[0xff; 2]);
       d.extend_from_slice(&[3; 40]);
     }
     d.extend_from_slice(&[7; 700]);
