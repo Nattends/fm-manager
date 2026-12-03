@@ -125,7 +125,7 @@ export function TacticPage() {
     try { localStorage.setItem(PANEL_KEY, value ? '1' : '0') } catch { /* ignoré */ }
   }
   /** Phase affichée sur le terrain (avec ou sans ballon), ou les deux terrains côte à côte. */
-  const [phaseView, setPhaseView] = useState<PhaseView>('both')
+  const [phaseView, setPhaseView] = useState<PhaseView>('ip')
   const both = phaseView === 'both'
   const combined = phaseView === 'combined'
   /** Phase des réglages de la barre (formation) et du panneau : avec ballon quand les deux sont affichées. */
