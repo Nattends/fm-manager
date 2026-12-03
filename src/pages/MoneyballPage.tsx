@@ -25,12 +25,12 @@ import { ratingParamsVersion } from '@/domain/rating'
 import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballModel, setCachedMoneyballRows } from '@/lib/moneyballCache'
 import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
-import { computeModel, computeRows } from '@/lib/moneyballWorker'
+import { computeModel, computeRows, rankEvaluated, type Evaluated } from '@/lib/moneyballWorker'
 import {
   DEFAULT_WEIGHTS, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition,
-  rankMoneyball, reachOf,
+  reachOf,
   statValue, squadClubIndex, teamSlots,
-  type MoneyballModel, type MoneyballParams, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type OutputStat, type TeamSlot,
+  type MoneyballModel, type MoneyballParams, type MoneyballRank, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type OutputStat, type TeamSlot,
 } from '@/domain/moneyball'
 import { clubName, parseValueFilter, parseWageFilter, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
@@ -282,25 +282,34 @@ export function MoneyballPage() {
     const filterSig = JSON.stringify({ ...filters, only: onlySig })
     return `${modelKey}|${activeClub.id}|${tactic?.id ?? ''}|${teamSig}|${filterSig}|${JSON.stringify({ ...evalParams, weights: null })}`
   }, [modelKey, activeClub.id, tactic?.id, team, filters, evalParams])
-  // évaluation dans le worker ; l'ancien résultat reste affiché (atténué) pendant le calcul
-  const [evaluated, setEvaluated] = useState<{ key: string; rows: MoneyballRow[] } | null>(null)
-  const cachedRows = db ? getCachedMoneyballRows(db, evalCacheKey) : null
+  // évaluation en Rust (lignes gardées là-bas) ; l'ancien résultat reste affiché (atténué) pendant le calcul
+  const [evaluated, setEvaluated] = useState<{ key: string; ev: Evaluated } | null>(null)
+  const cachedEv = db ? getCachedMoneyballRows(db, evalCacheKey) : null
   useEffect(() => {
-    if (!db || !model || !today || !team.length || cachedRows) return
+    if (!db || !model || !today || !team.length || cachedEv) return
     let cancelled = false
-    computeRows(db, model, modelArgs, team, filters, today, evalParams)
+    computeRows(db, model, modelArgs, team, filters, today, evalParams, evalCacheKey)
       .then((computed) => {
         setCachedMoneyballRows(db, evalCacheKey, computed)
-        if (!cancelled) setEvaluated({ key: evalCacheKey, rows: computed })
+        if (!cancelled) setEvaluated({ key: evalCacheKey, ev: computed })
       })
       .catch((e) => { if (!cancelled) toast.error(String(e)) })
     return () => { cancelled = true }
-  }, [db, model, today, team, filters, evalParams, evalCacheKey, cachedRows, modelArgs])
-  const rows = !team.length ? null : cachedRows ?? evaluated?.rows ?? null
-  const stale = !cachedRows && evaluated !== null && evaluated.key !== evalCacheKey
-  // tri et poids : classement des lignes déjà évaluées (quelques millisecondes)
+  }, [db, model, today, team, filters, evalParams, evalCacheKey, cachedEv, modelArgs])
+  const ev = !team.length ? null : cachedEv ?? evaluated?.ev ?? null
+  // tri et poids : classement des lignes évaluées (quelques millisecondes), seules les lignes affichées reviennent
   const rank = useDeferredValue(useMemo(() => ({ weights, sort, desc, limit: LIMIT }), [weights, sort, desc]))
-  const result = useMemo(() => (rows ? rankMoneyball(rows, rank) : null), [rows, rank])
+  const [ranked, setRanked] = useState<{ ev: Evaluated; rank: MoneyballRank; result: { rows: MoneyballRow[]; total: number } } | null>(null)
+  useEffect(() => {
+    if (!ev) return
+    let cancelled = false
+    rankEvaluated(ev, rank)
+      .then((result) => { if (!cancelled) setRanked({ ev, rank, result }) })
+      .catch((e) => { if (!cancelled) toast.error(String(e)) })
+    return () => { cancelled = true }
+  }, [ev, rank])
+  const result = ev ? ranked?.result ?? null : null
+  const stale = (!cachedEv && evaluated !== null && evaluated.key !== evalCacheKey) || (ranked !== null && ranked.ev !== ev)
   // la ligne sélectionnée suit les nouveaux calculs (poids, poste visé…)
   const current = selected && result ? result.rows.find((r) => r.player.index === selected.player.index) ?? selected : selected
   const selectedPlayer = useMemo(() => (db && today && current ? scoutAsPlayer(current.player, db, today) : null), [db, today, current])

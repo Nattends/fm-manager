@@ -4,7 +4,7 @@ import { clearEleven, computeLineup } from './lineup'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
 import {
-  bestScores, bestScoresPayload, normalizedNames, partsPayload, scoutAges, scoutKey, scoutRater, type RatingPayload, type RolePart, type ScoutDb, type ScoutPlayer,
+  bestScores, bestScoresPayload, normalizedNames, partsPayload, textClasses, scoutAges, scoutKey, scoutRater, type RatingPayload, type RolePart, type ScoutDb, type ScoutPlayer,
 } from './scouting'
 import { seasonStat } from './seasonStats'
 import type { Player, RoleDefinition, TacticSlot } from './types'
@@ -1057,6 +1057,41 @@ export function rowsFromEval(db: ScoutDb, model: MoneyballModel, team: TeamSlot[
   return rows
 }
 
+const nameKeysCache = new WeakMap<ScoutDb, number[]>()
+
+/**
+ * Clés de tri par texte du classement en Rust (`fm_moneyball_rank`) : classe dans l'ordre de `collator` (comme
+ * `rankMoneyball`), par joueur pour le nom, par championnat pour le championnat (-1 = sans libellé).
+ */
+export function rankTextKeys(db: ScoutDb, model: Pick<MoneyballModel, 'leagueLabels'>, sort: MoneyballSort): { textRank: number[] } | null {
+  if (sort === 'name') {
+    let rank = nameKeysCache.get(db)
+    if (!rank) {
+      rank = textClasses(db.players.map((p) => p.name), collator.compare)
+      nameKeysCache.set(db, rank)
+    }
+    return { textRank: rank }
+  }
+  if (sort === 'league') {
+    const labels = model.leagueLabels
+    return { textRank: textClasses(labels, collator.compare).map((r, i) => (labels[i] ? r : -1)) }
+  }
+  return null
+}
+
+/** Demande de classement d'une évaluation gardée en Rust sous la clé `key`. */
+export function rankRequest(db: ScoutDb, model: Pick<MoneyballModel, 'leagueLabels'>, key: string, rank: MoneyballRank) {
+  return { key, weights: rank.weights, sort: rank.sort, desc: rank.desc ?? null, limit: rank.limit, ...rankTextKeys(db, model, rank.sort) }
+}
+
+/** Lignes classées renvoyées par le calcul en Rust (nombre total en f64, puis les lignes, voir `rowsFromEval`). */
+export function rankedFromRust(
+  db: ScoutDb, model: MoneyballModel, team: TeamSlot[], f: Pick<MoneyballFilters, 'slotId'>, buf: ArrayBuffer,
+): { rows: MoneyballRow[]; total: number } {
+  const values = new Float64Array(buf)
+  return { total: values[0] ?? 0, rows: rowsFromEval(db, model, team, f, values.subarray(1)) }
+}
+
 /** Ligne évaluée sans ses objets (joueur, poste) : ce que renvoie le worker, recomposé par `hydrateRows`. */
 export type CompactRow = Omit<MoneyballRow, 'player' | 'slot'> & { index: number; slotId: string | null }
 
@@ -1117,7 +1152,9 @@ export function rankMoneyball(rows: MoneyballRow[], rank: MoneyballRank): { rows
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1
     } else if (x !== y) {
-      return (typeof x === 'string' ? collator.compare(x, String(y)) : x - Number(y)) * dir
+      // textes différents mais jugés égaux (« José » / « Jose ») : départagés comme des égaux (ordre total)
+      const c = typeof x === 'string' ? collator.compare(x, String(y)) : x - Number(y)
+      if (c) return c * dir
     }
     return b.r.score - a.r.score || a.r.player.index - b.r.player.index
   })

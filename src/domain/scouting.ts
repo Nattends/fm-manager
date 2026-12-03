@@ -702,7 +702,7 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
   const shown = displayedValues(db)
   const fams = familiarityFactors()
 
-  const found: { player: ScoutPlayer; age: number; score: number; role: RoleDefinition | null }[] = []
+  const found: Found[] = []
   for (const p of db.players) {
     if (f.hideLoaned && p.owner >= 0) continue
     if (f.minMinutes && (p.stats?.minutes ?? 0) < f.minMinutes) continue
@@ -729,11 +729,28 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
       found.push({ player: p, age, score: b.score, role: b.role >= 0 ? roleSubset[b.role].role : null })
     }
   }
-  type Found = (typeof found)[number]
+  return finishSearch(db, f, found, found.length, false)
+}
+
+/** Joueur retenu par une recherche, avant le tri. */
+interface Found {
+  player: ScoutPlayer
+  age: number
+  score: number
+  role: RoleDefinition | null
+}
+
+/** Libellé de championnat trié par la recherche : libellé puis pays (deux « Premier » de pays différents ne se mélangent pas). */
+const searchLeagueLabel = (l: ScoutLeague) => `${leagueLabel(l)} ${l.nation}`
+
+/**
+ * Fin de `searchScouts` : tri par clé (sauf si `byKeyAlready`, lignes déjà triées par clé, la dernière ligne affichée
+ * suivie de toutes celles à égalité avec elle), départage des lignes affichées, `limit` lignes avec leur note détaillée.
+ */
+function finishSearch(db: ScoutDb, f: ScoutFilters, found: Found[], total: number, byKeyAlready: boolean): { rows: ScoutRow[]; total: number } {
   const ranks = f.sort === 'name' ? nameRanks(db) : null
   const byName = (a: Found, b: Found) => collator.compare(a.player.name, b.player.name)
-  // libellé puis pays : deux « Premier » de pays différents ne se mélangent pas
-  const leagueLabels = f.sort === 'league' ? db.leagues.map((l) => `${leagueLabel(l)} ${l.nation}`) : []
+  const leagueLabels = f.sort === 'league' ? db.leagues.map(searchLeagueLabel) : []
   // valeur de tri de chaque colonne ; null = inconnue (toujours classée en dernier, quel que soit le sens)
   const sortKey: Record<Exclude<ScoutSort, SeasonStat>, (r: Found) => number | string | null> = {
     rating: (r) => r.score,
@@ -764,15 +781,90 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
     || (f.sort === 'avgRating' && a.r.player.ratedMatches !== b.r.player.ratedMatches ? b.r.player.ratedMatches - a.r.player.ratedMatches : 0)
     || byName(a.r, b.r)
   // tri par clé seule (rapide), puis départage complet des seules lignes affichées et de celles à égalité avec la dernière
-  keyed.sort(byKey)
-  let end = Math.min(f.limit, keyed.length)
-  while (end > 0 && end < keyed.length && byKey(keyed[end - 1], keyed[end]) === 0) end++
+  let end = keyed.length
+  if (!byKeyAlready) {
+    keyed.sort(byKey)
+    end = Math.min(f.limit, keyed.length)
+    while (end > 0 && end < keyed.length && byKey(keyed[end - 1], keyed[end]) === 0) end++
+  }
   const head = keyed.slice(0, end).sort(full)
   // note détaillée (badge) seulement pour les lignes affichées
   const rows = head.slice(0, f.limit).map(({ r: { player, age, role } }): ScoutRow => ({
     player, age, ratedRole: role, rating: role ? rateScout(player, role) : null,
   }))
-  return { rows, total: found.length }
+  return { rows, total }
+}
+
+// --- recherche en Rust (src-tauri/src/scout_search.rs) ---------------------------------------------------
+
+/** Classe de chaque texte dans l'ordre de `compare` (textes jugés égaux : même classe). */
+export function textClasses(texts: readonly string[], compare: (a: string, b: string) => number): number[] {
+  const order = texts.map((_, i) => i).sort((a, b) => compare(texts[a], texts[b]))
+  const classes = new Array<number>(texts.length)
+  let rank = 0
+  order.forEach((t, i) => {
+    if (i > 0 && compare(texts[order[i - 1]], texts[t]) !== 0) rank = i
+    classes[t] = rank
+  })
+  return classes
+}
+
+/**
+ * Joueurs qui passent les filtres de texte de la recherche (nom, club, nationalité, pays du club, shortlist), null si
+ * aucun n'est actif : le calcul en Rust ne connaît pas les textes.
+ */
+export function searchAllowed(db: ScoutDb, f: ScoutFilters, freeLabel = ''): number[] | null {
+  const q = normalizeText(f.search)
+  const clubQ = normalizeText(f.club)
+  if (!q && !clubQ && !f.nationality && !f.clubNation && !f.only) return null
+  const names = q ? normalizedNames(db) : null
+  const free = normalizeText(freeLabel)
+  const clubMatch = clubQ ? db.clubs.map((c) => normalizeText(c.name).includes(clubQ)) : null
+  const list: number[] = []
+  for (const p of db.players) {
+    if (f.only && !f.only.has(scoutKey(p))) continue
+    if (clubMatch && !(p.club >= 0 ? clubMatch[p.club] : free !== '' && free.startsWith(clubQ))) continue
+    if (f.nationality && p.nationality !== f.nationality) continue
+    if (f.clubNation && (p.club < 0 || db.clubs[p.club].nation !== f.clubNation)) continue
+    if (names && !names[p.index].includes(q)) continue
+    list.push(p.index)
+  }
+  return list
+}
+
+/** Rôles notés par la recherche : le rôle choisi, sinon ceux des postes filtrés, sinon tous (meilleure note). */
+function searchRoles(f: ScoutFilters): { roles: RoleDefinition[]; best: boolean } {
+  if (f.role) return { roles: [f.role], best: false }
+  return { roles: f.positions.length ? f.roles.filter((r) => r.positions.some((p) => f.positions.includes(p))) : f.roles, best: true }
+}
+
+/** Demande de recherche pour le calcul en Rust (`fm_scout_search`), mêmes filtres et même tri que `searchScouts`. */
+export function searchRequest(db: ScoutDb, f: ScoutFilters, today: GameDate, freeLabel = '') {
+  const { roles, best } = searchRoles(f)
+  const textRank = f.sort === 'name' ? Array.from(nameRanks(db))
+    : f.sort === 'club' ? textClasses(db.clubs.map((c) => c.name), collator.compare)
+      : f.sort === 'league' ? textClasses(db.leagues.map(searchLeagueLabel), collator.compare) : null
+  return {
+    rating: bestScoresPayload(db, roles), best, today, allowed: searchAllowed(db, f, freeLabel), hideLoaned: f.hideLoaned,
+    minMinutes: f.minMinutes ?? null, positions: f.positions.map((p) => POSITION_INDEX[p]), minAge: f.minAge, maxAge: f.maxAge,
+    minWage: f.minWage, maxWage: f.maxWage, minValue: f.minValue, maxValue: f.maxValue, minCa: f.minCa ?? null, maxCa: f.maxCa ?? null,
+    minPa: f.minPa ?? null, maxPa: f.maxPa ?? null, sort: f.sort, desc: f.desc ?? null, limit: f.limit, textRank,
+  }
+}
+
+/** Résultat de la recherche d'après la réponse du calcul en Rust (nombre total, puis index, note en dixièmes, rôle). */
+export function searchFromRust(db: ScoutDb, f: ScoutFilters, today: GameDate, buf: ArrayBuffer): { rows: ScoutRow[]; total: number } {
+  const view = new DataView(buf)
+  const total = view.getUint32(0, true)
+  const { roles } = searchRoles(f)
+  const ages = scoutAges(db, today)
+  const head: Found[] = []
+  for (let at = 4; at + 8 <= buf.byteLength; at += 8) {
+    const player = db.players[view.getUint32(at, true)]
+    const role = view.getInt16(at + 6, true)
+    head.push({ player, age: ages[player.index], score: view.getUint16(at + 4, true) / 10, role: role >= 0 ? roles[role] ?? null : null })
+  }
+  return finishSearch(db, f, head, total, true)
 }
 
 /**

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES, todayGameDate } from './fmSave'
 import {
   bestScores, bestScoresPayload, cachedBestScores, decodeScoutRecord, decodeScouting, defaultDescending, parseScoutKey, parseValueFilter,
-  parseWageFilter, partsPayload, rateScout, scoutAsPlayer, scoutKey, scoutRater, searchScouts, setBestScores, type ScoutFilters,
+  parseWageFilter, partsPayload, rateScout, scoutAsPlayer, scoutKey, scoutRater, searchAllowed, searchFromRust, searchRequest, searchScouts,
+  setBestScores, textClasses, type ScoutFilters,
 } from './scouting'
 import type { RoleDefinition } from './types'
 
@@ -169,6 +170,30 @@ describe('base de scouting', () => {
     const payload = bestScoresPayload(db, [finisher])
     expect(payload).toMatchObject({ count: db.players.length, refreshedAt: db.refreshedAt.getTime() })
     expect(payload.familiarity).toHaveLength(256)
+  })
+
+  it('prépare la recherche en Rust et en relit la réponse', () => {
+    const today = db.gameDate!
+    expect(textClasses(['b', 'A', 'a', 'c'], (x, y) => x.localeCompare(y, undefined, { sensitivity: 'base' }))).toEqual([2, 0, 0, 3])
+    expect(searchAllowed(db, base)).toBeNull()
+    expect(searchAllowed(db, { ...base, nationality: 'is' })).toEqual([1])
+    expect(searchAllowed(db, { ...base, club: 'lib' }, 'Libre')).toEqual([4])
+    const req = searchRequest(db, { ...base, positions: ['ST'], roles: [finisher, stopper], sort: 'club' }, today)
+    expect(req).toMatchObject({ best: true, positions: [12], sort: 'club', textRank: [1, 0] })
+    expect(req.rating.roles).toHaveLength(1)
+    // réponse : 3 joueurs au total, deux lignes à égalité de note (départagées par le nom), rôle 0 = finisher
+    const buf = new ArrayBuffer(4 + 2 * 8)
+    const view = new DataView(buf)
+    view.setUint32(0, 3, true)
+    ;[2, 0].forEach((index, k) => {
+      view.setUint32(4 + k * 8, index, true)
+      view.setUint16(8 + k * 8, 615, true)
+      view.setInt16(10 + k * 8, 0, true)
+    })
+    const f = { ...base, roles: [finisher], sort: 'rating' as const, limit: 1 }
+    const res = searchFromRust(db, f, today, buf)
+    expect(res.total).toBe(3)
+    expect(res.rows.map((r) => [r.player.name, r.ratedRole?.id])).toEqual([[[db.players[0], db.players[2]].map((p) => p.name).sort((a, b) => a.localeCompare(b))[0], 'r']])
   })
 
   it('note des couples rôle / poste, ou lit des notes déjà calculées', () => {

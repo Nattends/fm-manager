@@ -41,10 +41,18 @@ pub struct GameDate {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
   pub minutes: f64,
+  pub starts: f64,
+  pub subs: f64,
   pub goals: f64,
+  pub assists: f64,
+  pub pom: f64,
   pub passes: f64,
   pub passes_done: f64,
+  pub tackles: f64,
   pub tackles_won: f64,
+  pub fouls: f64,
+  pub fouled: f64,
+  pub offsides: f64,
   pub dribbles: f64,
   pub shots: f64,
   pub shots_on_target: f64,
@@ -68,6 +76,8 @@ pub struct Player {
   pub wage: Option<f64>,
   pub value: Option<f64>,
   pub avg_rating: Option<f64>,
+  /// Pied fort (`scoutFoot`) : 0 les deux, 1 gauche, 2 droit (ordre alphabétique de « both », « left », « right »).
+  pub foot: u8,
   /// None sans minute jouée.
   pub stats: Option<Stats>,
   pub ca: Option<u8>,
@@ -84,7 +94,9 @@ fn displayed(raw: u8) -> u8 {
 /// `Math.round` de JavaScript : au plus proche, les demis vers +∞ (-2,5 → -2), contrairement à `f64::round`.
 pub fn js_round(x: f64) -> f64 {
   let f = x.floor();
-  if x - f >= 0.5 { f + 1.0 } else { f }
+  let r = if x - f >= 0.5 { f + 1.0 } else { f };
+  // de -0,5 à -0 : « -0 », comme JavaScript
+  if r == 0.0 && x.is_sign_negative() { -0.0 } else { r }
 }
 
 /// Euros pour une livre (`EUR_PER_GBP`).
@@ -116,10 +128,18 @@ fn read_player(r: &[u8]) -> Player {
   let u = |k: usize| u16_at(r, s + 7 + 2 * k) as f64;
   let stats = (minutes != 0).then(|| Stats {
     minutes: minutes as f64,
+    starts: r[s + 2] as f64,
+    subs: r[s + 3] as f64,
     goals: r[s + 4] as f64,
+    assists: r[s + 5] as f64,
+    pom: r[s + 6] as f64,
     passes: u(0),
     passes_done: u(1),
+    tackles: u(2),
     tackles_won: u(3),
+    fouls: u(9),
+    fouled: u(10),
+    offsides: u(13),
     dribbles: u(4),
     shots: u(5),
     shots_on_target: u(6),
@@ -140,6 +160,11 @@ fn read_player(r: &[u8]) -> Player {
     wage: (wage > 0.0).then(|| js_round(wage * EUR_PER_GBP / 100.0) * 100.0),
     value: (raw_value != NONE).then(|| js_round(raw_value as f64 * EUR_PER_GBP / 1000.0) * 1000.0),
     avg_rating: (rated > 0.0).then(|| js_round(rating_sum / rated / 10.0 * 100.0) / 100.0),
+    foot: {
+      // pieds : valeurs brutes 24 (gauche) et 25 (droit), comme `footFrom`
+      let (left, right) = (r[POSITIONS + 24], r[POSITIONS + 25]);
+      if left.min(right) >= 80 { 0 } else if left > right { 1 } else { 2 }
+    },
     stats,
     ca: Some(r[s + 41]).filter(|&v| v != 0),
     pa: Some(r[s + 42]).filter(|&v| v != 0),
@@ -185,6 +210,11 @@ pub fn matrix(d: &[u8]) -> Option<Matrix> {
 pub fn remember(d: &[u8]) {
   let m = matrix(d).map(Arc::new);
   *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = m;
+}
+
+/// Base en mémoire, quelle qu'elle soit (le classement Moneyball vérifie lui-même qu'il s'agit de la sienne).
+pub fn cached() -> Option<Arc<Matrix>> {
+  CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Base en mémoire si c'est bien celle du front, sinon relue depuis `bytes` (fichier) ; None si elle ne correspond pas.
@@ -317,6 +347,40 @@ pub fn best(m: &Matrix, req: &Request) -> Result<Vec<u8>, String> {
 }
 
 /// Meilleure note (f32, comme le `Float32Array` du front) et rôle de chaque joueur.
+pub(crate) fn check(m: &Matrix, req: &Request) -> Result<(), String> {
+  req.check(m)
+}
+
+/// Note d'un joueur (index `i`, demande déjà vérifiée par `check`) en dixièmes, et son rôle :
+/// - `best` : meilleure note parmi les rôles dont il connaît un poste (`bestOf`, rôle -1 si aucun) ;
+/// - sinon : note du premier rôle à son meilleur poste du rôle, même jamais joué (`fastScore`).
+pub(crate) fn search_score(m: &Matrix, req: &Request, i: usize, best: bool) -> (u16, i16) {
+  let positions = &m.positions[i * POSITIONS..(i + 1) * POSITIONS];
+  let shown = &m.shown[i * VALUES..(i + 1) * VALUES];
+  if !best {
+    let Some(def) = req.roles.first() else { return (0, -1) };
+    if def.total == 0.0 {
+      return (0, 0);
+    }
+    let fam = best_familiarity(positions, &def.positions);
+    return (tenths(base_score(shown, def, &req.curve), req.familiarity[fam as usize]) as u16, 0);
+  }
+  let mut score = 0.0;
+  let mut role = -1i16;
+  for (r, def) in req.roles.iter().enumerate() {
+    let fam = best_familiarity(positions, &def.positions);
+    if fam <= 1 || def.total == 0.0 {
+      continue;
+    }
+    let s = tenths(base_score(shown, def, &req.curve), req.familiarity[fam as usize]);
+    if s > score {
+      score = s;
+      role = r as i16;
+    }
+  }
+  (score as u16, role)
+}
+
 pub fn best_scores(m: &Matrix, req: &Request) -> Result<Vec<(f32, i16)>, String> {
   req.check(m)?;
   Ok(parallel(m.count, 1, |first, out| {

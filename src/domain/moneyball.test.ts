@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AGE_BANDS, buildOutput, compactRows, contractDays, hydrateRows, crossLeague, DEFAULT_MONEYBALL_PARAMS, DEPTH_SHARE, evaluate, expectedScore, feeFactor, fitCurve, leagueFactor, leagueTier, outputPoints,
   primaryPosition, reachOf, normalizeMoneyballParams, outputIndex, OUTPUT_WEIGHTS, rankMoneyball, readCurve, regress, slotGain, squadClubIndex, statValue, withinReach,
-  type MoneyballModel, type ModelView, type TeamSlot, allowedPlayers, evalRequest, modelFromView, modelRequest, rowsFromEval,
+  type MoneyballModel, type ModelView, type TeamSlot, allowedPlayers, evalRequest, modelFromView, modelRequest, rankedFromRust, rankRequest, rowsFromEval,
 } from './moneyball'
 import type { ScoutDb, ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition } from './types'
@@ -392,5 +392,34 @@ describe('calcul en Rust', () => {
       player: db.players[1], age: 26, slot: team[1], slotRating: 60, clubLevel: null, leagueLabel: 'Premier League', leagueLevel: 55.3,
       surplus: null, perf: 2, tier: null, fee: 1e6, score: 11,
     })
+  })
+})
+
+describe('classement en Rust', () => {
+  it('envoie les classes alphabétiques et relit les lignes classées', () => {
+    const db = {
+      clubs: [], leagues: [],
+      players: [scout({ index: 0, name: 'José' }), scout({ index: 1, name: 'Jose' }), scout({ index: 2, name: 'Ana' })],
+    } as unknown as ScoutDb
+    const rank = { weights: DEFAULT_MONEYBALL_PARAMS.weights, sort: 'name' as const, limit: 2 }
+    expect(rankRequest(db, { leagueLabels: [] }, 'k', rank)).toMatchObject({ key: 'k', sort: 'name', desc: null, limit: 2, textRank: [1, 1, 0] })
+    expect(rankRequest(db, { leagueLabels: ['B', '', 'a'] }, 'k', { ...rank, sort: 'league' }).textRank).toEqual([2, -1, 1])
+    expect(rankRequest(db, { leagueLabels: [] }, 'k', { ...rank, sort: 'gain' })).not.toHaveProperty('textRank')
+    const model = { leagueLabels: [] } as unknown as MoneyballModel
+    const buf = Float64Array.from([5, 2, 26, -1, 60, 61.5, NaN, -1, NaN, 10, NaN, NaN, NaN, 1, 0, NaN, NaN, 9]).buffer
+    const res = rankedFromRust(db, model, [], { slotId: null }, buf)
+    expect(res.total).toBe(5)
+    expect(res.rows[0]).toMatchObject({ player: db.players[2], slot: null, gain: 10, score: 9, fee: null })
+  })
+
+  it('départage comme des égaux deux noms jugés égaux', () => {
+    const a = { ...scout({ index: 0, name: 'José' }) }
+    const rows = [
+      { player: a, score: 1 }, { player: scout({ index: 1, name: 'Jose' }), score: 5 },
+    ].map(({ player, score }) => ({
+      player, age: 20, slot: null, slotRating: 0, rating: 50, clubLevel: null, league: -1, leagueLabel: '', leagueLevel: null, gain: score,
+      surplus: null, perf: null, perfRaw: null, perfFactor: 1, contract: 0, tier: null, fee: null, score,
+    }))
+    expect(rankMoneyball(rows, { weights: ONES.weights, sort: 'name', limit: 2 }).rows.map((r) => r.player.index)).toEqual([1, 0])
   })
 })

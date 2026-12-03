@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader, SectionTitle } from '@/components/layout'
 import { HistoryPanel } from '@/components/HistoryPanel'
 import { usePlayerHistory } from '@/lib/usePlayerHistory'
-import { useBestScoresReady } from '@/lib/fastRating'
+import { searchScoutsFast } from '@/lib/fastRating'
 import { useFilterBar } from '@/lib/windowMode'
 import { PositionChip } from '@/components/chips'
 import { Flag, NationalityPicker } from '@/components/Nationality'
@@ -29,7 +29,7 @@ import { moveColumn } from '@/domain/columnLayout'
 import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
 import { POSITIONS, type Position } from '@/domain/positions'
 import {
-  clubName, defaultDescending, parseValueFilter, parseWageFilter, SCOUT_PLAYS_AT, scoutAsPlayer, scoutFoot, scoutKey, scoutToday, searchScouts,
+  clubName, defaultDescending, parseValueFilter, parseWageFilter, SCOUT_PLAYS_AT, scoutAsPlayer, scoutFoot, scoutKey, scoutToday,
   type ScoutDb, type ScoutPlayer, type ScoutRow, type ScoutSort,
 } from '@/domain/scouting'
 import { clubLeague, leagueLabel } from '@/domain/leagues'
@@ -208,9 +208,15 @@ export function ScoutingPage() {
     }
   }
   const valueText = useValueFormat()
-  // meilleures notes calculées en Rust avant la première recherche
-  const ready = useBestScoresReady(db, bestRoles)
-  const result = useMemo(() => (db && today && ready ? searchScouts(db, filters, today, t.scouting.free) : null), [db, today, filters, t, ready])
+  // recherche calculée en Rust (repli TypeScript) ; le résultat précédent reste affiché pendant le calcul
+  const [found, setFound] = useState<{ db: ScoutDb; result: { rows: ScoutRow[]; total: number } } | null>(null)
+  useEffect(() => {
+    if (!db || !today) return
+    let cancelled = false
+    void searchScoutsFast(db, filters, today, t.scouting.free).then((result) => { if (!cancelled) setFound({ db, result }) })
+    return () => { cancelled = true }
+  }, [db, today, filters, t])
+  const result = found && found.db === db ? found.result : null
   const togglePosition = (p: Position, on: boolean) => {
     const next = POSITIONS.filter((x) => (x === p ? on : positions.includes(x)))
     setPositions(next)
@@ -219,7 +225,7 @@ export function ScoutingPage() {
 
   const dateLabel = (d: GameDate) => new Date(`${isoDate(d)}T00:00:00`).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' })
 
-  if (db === undefined || !ready) {
+  if (db === undefined || (db && today && !result)) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db || !today || !result) {

@@ -42,7 +42,7 @@ fn game_days(d: GameDate) -> i64 {
 }
 
 /// Âge à la date du jeu (`ageAt`).
-fn age_at(birth: GameDate, today: GameDate) -> f64 {
+pub(crate) fn age_at(birth: GameDate, today: GameDate) -> f64 {
   let (by, bm, bd) = civil_from_days(game_days(birth));
   let (ty, tm, td) = civil_from_days(game_days(today));
   let mut age = ty - by;
@@ -819,7 +819,147 @@ const ROW_FIELDS: usize = 17;
 /// Évalue les joueurs qui passent les filtres (`evaluateMoneyball`) : `ROW_FIELDS` f64 par ligne (index, âge, poste,
 /// note sur le poste, note, niveau du club, championnat, niveau du championnat, gain, surplus, rendement,
 /// rendement brut, facteur, contrat, championnat (critère), indemnité, score), dans l'ordre de la base.
+#[cfg(test)]
 pub fn evaluate(m: &Matrix, req: &EvalRequest) -> Result<Vec<u8>, String> {
+  Ok(evaluate_rows(m, req)?.iter().flat_map(|v| v.to_le_bytes()).collect())
+}
+
+// --- classement -----------------------------------------------------------------------------------------
+
+/// Dernières évaluations (clé du front, base, lignes à plat), les plus récentes à la fin.
+static EVALS: Mutex<Vec<(String, u64, Arc<Vec<f64>>)>> = Mutex::new(Vec::new());
+const EVAL_CACHE: usize = 8;
+
+/// Évalue et garde les lignes en mémoire sous la clé du front (voir `rank`) ; renvoie leur nombre.
+pub fn evaluate_cached(m: &Matrix, req: &EvalRequest, key: &str) -> Result<u32, String> {
+  let rows = Arc::new(evaluate_rows(m, req)?);
+  let total = (rows.len() / ROW_FIELDS) as u32;
+  let mut evals = EVALS.lock().unwrap_or_else(|e| e.into_inner());
+  evals.retain(|(k, base, _)| k != key && *base == m.refreshed_at);
+  evals.push((key.to_string(), m.refreshed_at, rows));
+  if evals.len() > EVAL_CACHE {
+    evals.remove(0);
+  }
+  Ok(total)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RankRequest {
+  key: String,
+  weights: Weights,
+  sort: String,
+  desc: Option<bool>,
+  limit: usize,
+  /// Tri par texte (nom : par joueur, championnat : par championnat) : classe dans l'ordre alphabétique du front (même
+  /// classe = textes jugés égaux, départagés comme des égaux ; -1 = pas de texte).
+  text_rank: Option<Vec<i32>>,
+}
+
+#[derive(Clone, Copy)]
+enum Key {
+  Null,
+  Num(f64),
+  Text(i32),
+}
+
+/// Sens d'un premier clic (`moneyballDescending`).
+fn descending(sort: &str) -> bool {
+  !matches!(sort, "name" | "age" | "fee" | "wage" | "value" | "contractEnd")
+}
+
+/// Score d'une ligne selon les poids (`weightedScore`).
+fn weighted(r: &[f64], w: &Weights) -> f64 {
+  let z = |v: f64| if v.is_nan() { 0.0 } else { v };
+  round1(w.gain * r[8] + w.surplus * z(r[9]) + w.perf * z(r[10]) + w.contract * r[13] + w.tier * z(r[14]))
+}
+
+/// Classe les lignes gardées par `evaluate_cached` (`rankMoneyball`) : nombre total (f64) puis au plus `limit` lignes
+/// (`ROW_FIELDS` f64, score recalculé avec les poids). Erreur si la clé n'est plus en mémoire.
+pub fn rank(m: &Matrix, req: &RankRequest) -> Result<Vec<u8>, String> {
+  let rows = {
+    let evals = EVALS.lock().unwrap_or_else(|e| e.into_inner());
+    let found = evals.iter().find(|(k, base, _)| *k == req.key && *base == m.refreshed_at);
+    found.map(|e| e.2.clone()).ok_or("évaluation absente")?
+  };
+  let count = rows.len() / ROW_FIELDS;
+  let num = |v: f64| if v.is_nan() { Key::Null } else { Key::Num(v) };
+  let opt = |v: Option<f64>| v.map_or(Key::Null, Key::Num);
+  let text = |i: usize| match req.text_rank.as_ref().and_then(|r| r.get(i)) {
+    Some(&r) if r >= 0 => Key::Text(r),
+    _ => Key::Null,
+  };
+  let mut keyed: Vec<(usize, f64, Key)> = (0..count)
+    .map(|k| {
+      let r = &rows[k * ROW_FIELDS..(k + 1) * ROW_FIELDS];
+      let score = weighted(r, &req.weights);
+      let p = &m.players[r[0] as usize];
+      let stat = |f: fn(&crate::scout_rating::Stats) -> f64| p.stats.as_ref().map_or(Key::Null, |s| Key::Num(f(s)));
+      let key = match req.sort.as_str() {
+        "score" => Key::Num(score),
+        "gain" => num(r[8]),
+        "surplus" => num(r[9]),
+        "perf" => num(r[10]),
+        "contract" => num(r[13]),
+        "tier" => num(r[14]),
+        "slotRating" => num(r[3]),
+        "fee" => num(r[15]),
+        "wage" => opt(p.wage),
+        "age" => num(r[1]),
+        "name" => text(r[0] as usize),
+        "rating" => num(r[4]),
+        "value" => opt(known_value(p)),
+        "contractEnd" => opt(p.contract_end.map(|d| d.year as f64 * 1000.0 + d.day as f64)),
+        "avgRating" => opt(p.avg_rating),
+        "ca" => opt(p.ca.map(f64::from)),
+        "pa" => opt(p.pa.map(f64::from)),
+        "minutes" => stat(|s| s.minutes),
+        "goals" => stat(|s| s.goals),
+        "assists" => stat(|s| s.assists),
+        "xg" => opt(stat_value(p, Stat::Xg)),
+        "xa" => opt(stat_value(p, Stat::Xa)),
+        "clubLevel" => num(r[5]),
+        "league" => if r[6] >= 0.0 { text(r[6] as usize) } else { Key::Null },
+        "leagueLevel" => num(r[7]),
+        _ => return Err(format!("tri inconnu : {}", req.sort)),
+      };
+      Ok((k, score, key))
+    })
+    .collect::<Result<_, String>>()?;
+  let dir = if req.desc.unwrap_or_else(|| descending(&req.sort)) { -1.0 } else { 1.0 };
+  use std::cmp::Ordering;
+  keyed.sort_by(|a, b| {
+    let tie = || {
+      // à égalité : meilleur score, puis ordre de la base
+      b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal).then((rows[a.0 * ROW_FIELDS] as usize).cmp(&(rows[b.0 * ROW_FIELDS] as usize)))
+    };
+    match (a.2, b.2) {
+      (Key::Null, Key::Null) => tie(),
+      (Key::Null, _) => Ordering::Greater,
+      (_, Key::Null) => Ordering::Less,
+      (Key::Num(x), Key::Num(y)) => {
+        if x != y { ((x - y) * dir).partial_cmp(&0.0).unwrap_or(Ordering::Equal) } else { tie() }
+      }
+      // textes jugés égaux (même classe) : départagés comme des égaux
+      (Key::Text(rx), Key::Text(ry)) => {
+        if rx != ry { (((rx - ry) as f64) * dir).partial_cmp(&0.0).unwrap_or(Ordering::Equal) } else { tie() }
+      }
+      _ => Ordering::Equal,
+    }
+  });
+  let mut out = Vec::with_capacity((1 + req.limit.min(count) * ROW_FIELDS) * 8);
+  out.extend_from_slice(&(count as f64).to_le_bytes());
+  for &(k, score, _) in keyed.iter().take(req.limit) {
+    let r = &rows[k * ROW_FIELDS..(k + 1) * ROW_FIELDS];
+    for v in &r[..ROW_FIELDS - 1] {
+      out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&score.to_le_bytes());
+  }
+  Ok(out)
+}
+
+fn evaluate_rows(m: &Matrix, req: &EvalRequest) -> Result<Vec<f64>, String> {
   let model = model_for(m, &req.model)?;
   let n = req.slots.len();
   if req.parts.len() != 2 * n {
@@ -864,7 +1004,7 @@ pub fn evaluate(m: &Matrix, req: &EvalRequest) -> Result<Vec<u8>, String> {
       handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
     })
   };
-  Ok(rows.into_iter().flatten().flat_map(|v| v.to_le_bytes()).collect())
+  Ok(rows.into_iter().flatten().collect())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1077,6 +1217,35 @@ mod tests {
     }
   }
 
+  /// Réponses du classement et de la recherche pour les demandes écrites par le front (`rank-*.json`, `search-*.json`
+  /// dans `FM_RATING_DIR`) : écrites dans `*.out`, comparées ensuite par le front au calcul TypeScript.
+  #[test]
+  #[ignore]
+  fn answers_front_requests() {
+    let dir = std::path::PathBuf::from(std::env::var("FM_RATING_DIR").expect("FM_RATING_DIR"));
+    let m = crate::scout_rating::matrix(&std::fs::read(std::env::var("FM_SCOUT").expect("FM_SCOUT")).unwrap()).unwrap();
+    let eval: EvalRequest = serde_json::from_slice(&std::fs::read(dir.join("rank-eval.json")).unwrap()).unwrap();
+    let start = std::time::Instant::now();
+    evaluate_cached(&m, &eval, "k").unwrap();
+    println!("évaluation gardée en {:?}", start.elapsed());
+    for entry in std::fs::read_dir(&dir).unwrap() {
+      let path = entry.unwrap().path();
+      let name = path.file_name().unwrap().to_string_lossy().to_string();
+      if !name.ends_with(".json") || !(name.starts_with("rank-") || name.starts_with("search-")) || name == "rank-eval.json" {
+        continue;
+      }
+      let bytes = std::fs::read(&path).unwrap();
+      let start = std::time::Instant::now();
+      let out = if name.starts_with("rank-") {
+        rank(&m, &serde_json::from_slice(&bytes).unwrap()).unwrap()
+      } else {
+        crate::scout_search::search(&m, &serde_json::from_slice(&bytes).unwrap()).unwrap()
+      };
+      println!("{name} en {:?} ({} octets)", start.elapsed(), out.len());
+      std::fs::write(path.with_extension("out"), out).unwrap();
+    }
+  }
+
   #[test]
   fn ages_like_javascript_dates() {
     // 29 février 2004 (jour 60) : 18 ans le 1er mars 2022 (jour 60), pas la veille
@@ -1086,6 +1255,7 @@ mod tests {
     // jour hors de l'année : déborde sur l'année suivante, comme Date.UTC
     assert_eq!(game_days(GameDate { day: 367, year: 2023 }), game_days(GameDate { day: 2, year: 2024 }));
     assert_eq!(js_round(-2.5), -2.0);
+    assert!(js_round(-0.3).is_sign_negative() && js_round(0.3).is_sign_positive());
     assert_eq!(js_round(2.5), 3.0);
     assert_eq!(round1(-0.25), -0.2);
   }

@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
+import type { GameDate } from '@/domain/fmSave'
 import {
-  bestScoresKey, bestScoresPayload, cachedBestScores, partsPayload, setBestScores, type BestScores, type RolePart, type ScoutDb,
+  bestScoresKey, bestScoresPayload, cachedBestScores, partsPayload, searchFromRust, searchRequest, searchScouts, setBestScores, type BestScores,
+  type RolePart, type ScoutDb, type ScoutFilters, type ScoutRow,
 } from '@/domain/scouting'
 import type { RoleDefinition } from '@/domain/types'
 
@@ -51,6 +53,17 @@ export async function computePartScores(db: ScoutDb, parts: readonly RolePart[])
   } catch (e) {
     console.warn('Notes en Rust indisponibles, calcul TypeScript', e)
     return null
+  }
+}
+
+/** Recherche dans la base (`searchScouts`) calculée en Rust ; en cas d'échec, calcul TypeScript. */
+export async function searchScoutsFast(db: ScoutDb, f: ScoutFilters, today: GameDate, freeLabel = ''): Promise<{ rows: ScoutRow[]; total: number }> {
+  try {
+    const buf = await invoke<ArrayBuffer>('fm_scout_search', { request: searchRequest(db, f, today, freeLabel) })
+    return searchFromRust(db, f, today, buf)
+  } catch (e) {
+    console.warn('Recherche en Rust indisponible, calcul TypeScript', e)
+    return searchScouts(db, f, today, freeLabel)
   }
 }
 

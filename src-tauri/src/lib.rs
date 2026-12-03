@@ -3,6 +3,8 @@ mod fm_screen;
 mod scout_archive;
 mod scout_moneyball;
 mod scout_rating;
+mod scout_search;
+mod scout_stats;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -295,12 +297,35 @@ async fn fm_moneyball_model(app: tauri::AppHandle, request: scout_moneyball::Mod
   .map_err(|e| e.to_string())?
 }
 
-/// Joueurs de la base évalués par le Moneyball (voir `scout_moneyball::evaluate`).
+/// Évalue la base pour le Moneyball et garde les lignes sous la clé `key` (voir `scout_moneyball::evaluate_cached`) ;
+/// renvoie leur nombre.
 #[tauri::command]
-async fn fm_moneyball_eval(app: tauri::AppHandle, request: scout_moneyball::EvalRequest) -> Result<tauri::ipc::Response, String> {
+async fn fm_moneyball_eval(app: tauri::AppHandle, request: scout_moneyball::EvalRequest, key: String) -> Result<u32, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let m = rating_matrix(&app, request.rating())?;
-    scout_moneyball::evaluate(&m, &request).map(tauri::ipc::Response::new)
+    scout_moneyball::evaluate_cached(&m, &request, &key)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Lignes Moneyball affichées, classées (voir `scout_moneyball::rank`).
+#[tauri::command]
+async fn fm_moneyball_rank(request: scout_moneyball::RankRequest) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = scout_rating::cached().ok_or("base de scouting absente")?;
+    scout_moneyball::rank(&m, &request).map(tauri::ipc::Response::new)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Recherche dans la base de scouting (voir `scout_search::search`).
+#[tauri::command]
+async fn fm_scout_search(app: tauri::AppHandle, request: scout_search::SearchRequest) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = rating_matrix(&app, request.rating())?;
+    scout_search::search(&m, &request).map(tauri::ipc::Response::new)
   })
   .await
   .map_err(|e| e.to_string())?
@@ -336,6 +361,8 @@ pub fn run() {
       fm_scout_rate,
       fm_moneyball_model,
       fm_moneyball_eval,
+      fm_moneyball_rank,
+      fm_scout_search,
       fm_scout_archive,
       fm_scout_history,
       fm_scout_archive_info,

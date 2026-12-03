@@ -3,8 +3,9 @@ import { rawScouting } from '@/data/fmSave'
 import type { GameDate } from '@/domain/fmSave'
 import { computeBestScores, computePartScores } from '@/lib/fastRating'
 import {
-  buildModel, evalRequest, evaluatedSlots, evaluateMoneyball, hydrateRows, modelFromView, modelRequest, rowsFromEval, slotParts, type CompactRow,
-  type MoneyballFilters, type MoneyballModel, type MoneyballParams, type MoneyballRow, type ModelView, type TeamSlot,
+  buildModel, evalRequest, evaluatedSlots, evaluateMoneyball, hydrateRows, modelFromView, modelRequest, rankedFromRust, rankMoneyball, rankRequest,
+  slotParts, type CompactRow, type MoneyballFilters, type MoneyballModel, type MoneyballParams, type MoneyballRank, type MoneyballRow, type ModelView,
+  type TeamSlot,
 } from '@/domain/moneyball'
 import { getRatingParams } from '@/domain/rating'
 import type { ScoutDb } from '@/domain/scouting'
@@ -93,17 +94,47 @@ export async function computeModel(db: ScoutDb, today: GameDate, args: ModelArgs
   return post<MoneyballModel>(r.w, { kind: 'model', stamp: r.stamp, ratingParams: getRatingParams(), today, model: args, best })
 }
 
-/** Joueurs de la base évalués pour l'équipe (voir `evaluateMoneyball`). */
+/**
+ * Évaluation Moneyball : lignes gardées en Rust (seules les lignes affichées reviennent, voir `rankEvaluated`), ou
+ * toutes les lignes (calcul TypeScript de repli).
+ */
+export type Evaluated =
+  | { rows: MoneyballRow[] }
+  | { key: string; total: number; db: ScoutDb; model: MoneyballModel; team: TeamSlot[]; filters: MoneyballFilters; again: () => Promise<Evaluated> }
+
+/** Joueurs de la base évalués pour l'équipe (voir `evaluateMoneyball`) ; `key` identifie l'évaluation (gardée en Rust). */
 export async function computeRows(
   db: ScoutDb, model: MoneyballModel, args: ModelArgs, team: TeamSlot[], filters: MoneyballFilters, today: GameDate, params: MoneyballParams,
-): Promise<MoneyballRow[]> {
+  key: string,
+): Promise<Evaluated> {
   try {
     const request = evalRequest(db, modelRequest(db, args.roles, today, args.params, args.modelKey), team, filters, params)
-    const buf = await invoke<ArrayBuffer>('fm_moneyball_eval', { request })
-    return rowsFromEval(db, model, team, filters, new Float64Array(buf))
+    const total = await invoke<number>('fm_moneyball_eval', { request, key })
+    return { key, total, db, model, team, filters, again: () => computeRows(db, model, args, team, filters, today, params, key) }
   } catch (e) {
     console.warn('Moneyball en Rust indisponible, calcul TypeScript', e)
   }
+  return { rows: await computeAllRows(db, model, args, team, filters, today, params) }
+}
+
+/** Lignes classées d'une évaluation (`rankMoneyball`) : en Rust si elle y est gardée (réévaluée si elle n'y est plus). */
+export async function rankEvaluated(ev: Evaluated, rank: MoneyballRank): Promise<{ rows: MoneyballRow[]; total: number }> {
+  if ('rows' in ev) return rankMoneyball(ev.rows, rank)
+  const request = rankRequest(ev.db, ev.model, ev.key, rank)
+  try {
+    return rankedFromRust(ev.db, ev.model, ev.team, ev.filters, await invoke<ArrayBuffer>('fm_moneyball_rank', { request }))
+  } catch {
+    // évaluation sortie de la mémoire de Rust (ou base relue) : on la refait
+    const again = await ev.again()
+    if ('rows' in again) return rankMoneyball(again.rows, rank)
+    return rankedFromRust(ev.db, ev.model, ev.team, ev.filters, await invoke<ArrayBuffer>('fm_moneyball_rank', { request }))
+  }
+}
+
+/** Toutes les lignes évaluées en TypeScript (worker, sinon sur place). */
+async function computeAllRows(
+  db: ScoutDb, model: MoneyballModel, args: ModelArgs, team: TeamSlot[], filters: MoneyballFilters, today: GameDate, params: MoneyballParams,
+): Promise<MoneyballRow[]> {
   const [r, tenths] = await Promise.all([ready(db), computePartScores(db, slotParts(evaluatedSlots(team, filters)))])
   if (!r) return evaluateMoneyball(db, model, team, filters, today, params, tenths)
   const rows = await post<CompactRow[]>(r.w, {

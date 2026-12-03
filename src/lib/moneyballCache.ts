@@ -1,7 +1,8 @@
-import { clubLevels, type MoneyballModel, type MoneyballRow } from '@/domain/moneyball'
+import { clubLevels, type MoneyballModel } from '@/domain/moneyball'
 import { ratingParamsVersion } from '@/domain/rating'
 import { bestScores, type ScoutDb } from '@/domain/scouting'
 import type { RoleDefinition } from '@/domain/types'
+import type { Evaluated } from '@/lib/moneyballWorker'
 
 /**
  * Cache mémoire des calculs Moneyball (modèle de marché et évaluations par tactique/filtres).
@@ -13,7 +14,7 @@ const MAX_EVAL_ENTRIES = 6
 let cachedDb: ScoutDb | null = null
 let cachedModelKey: string | null = null
 let cachedModel: MoneyballModel | null = null
-const cachedEvals = new Map<string, MoneyballRow[]>()
+const cachedEvals = new Map<string, Evaluated>()
 
 export interface ClubScoresCache {
   scores: Float32Array
@@ -98,7 +99,7 @@ export function setCachedMoneyballModel(db: ScoutDb, key: string, model: Moneyba
   cachedModel = model
 }
 
-export function getCachedMoneyballRows(db: ScoutDb, key: string): MoneyballRow[] | null {
+export function getCachedMoneyballRows(db: ScoutDb, key: string): Evaluated | null {
   if (cachedDb !== db) return null
   const hit = cachedEvals.get(key)
   if (!hit) return null
@@ -108,7 +109,7 @@ export function getCachedMoneyballRows(db: ScoutDb, key: string): MoneyballRow[]
   return hit
 }
 
-export function setCachedMoneyballRows(db: ScoutDb, key: string, rows: MoneyballRow[]): void {
+export function setCachedMoneyballRows(db: ScoutDb, key: string, rows: Evaluated): void {
   ensureDb(db)
   cachedEvals.delete(key)
   cachedEvals.set(key, rows)
