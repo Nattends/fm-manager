@@ -13,6 +13,7 @@ import { nationName } from '@/domain/nationalities'
 import type { ScoutDb } from '@/domain/scouting'
 import { matchesSearch } from '@/domain/search'
 import { clubScores } from '@/lib/moneyballCache'
+import { useBestScoresReady } from '@/lib/fastRating'
 import { useMoneyballSettings } from '@/lib/scoringParams'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -38,9 +39,10 @@ export function LeaguesPage() {
 
   // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const ready = useBestScoresReady(db, bestRoles)
   const levels = useMemo(
-    () => (db ? clubLevels(db, clubScores(db, bestRoles).scores, params.clubTop, params.clubMinPlayers) : null),
-    [db, bestRoles, params.clubTop, params.clubMinPlayers])
+    () => (db && ready ? clubLevels(db, clubScores(db, bestRoles).scores, params.clubTop, params.clubMinPlayers) : null),
+    [db, bestRoles, params.clubTop, params.clubMinPlayers, ready])
   const rows = useMemo(() => (db && levels ? leagueTable(db, levels) : []), [db, levels])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const own = db ? rows[clubLeague(db, ownClub)] ?? null : null
@@ -52,7 +54,7 @@ export function LeaguesPage() {
     return sortLeagues(found, sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang))
   }, [rows, search, sort, desc, lang])
 
-  if (db === undefined) {
+  if (db === undefined || !ready) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db) {

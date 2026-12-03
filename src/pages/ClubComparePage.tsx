@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useValueFormat } from '@/lib/useValueFormat'
+import { useBestScoresReady } from '@/lib/fastRating'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -46,9 +47,10 @@ export function ClubComparePage() {
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const ready = useBestScoresReady(db, bestRoles)
   const { scores, levels, order } = useMemo(
-    () => (db ? clubScores(db, bestRoles) : { scores: null, levels: null, order: [] as number[] }),
-    [db, bestRoles])
+    () => (db && ready ? clubScores(db, bestRoles) : { scores: null, levels: null, order: [] as number[] }),
+    [db, bestRoles, ready])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const a = clubA ?? (ownClub >= 0 ? ownClub : null)
 
@@ -61,7 +63,7 @@ export function ClubComparePage() {
     () => (db && today && scores && tactic && clubB !== null ? clubReport(db, clubB, tactic.slots, roles, today, (p) => scores[-p.id - 1] ?? 0) : null),
     [db, today, scores, tactic, roles, clubB])
 
-  if (db === undefined) {
+  if (db === undefined || !ready) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db || !levels) {

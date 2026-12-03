@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES, todayGameDate } from './fmSave'
-import { decodeScoutRecord, decodeScouting, defaultDescending, parseScoutKey, parseValueFilter, parseWageFilter, rateScout, scoutAsPlayer, scoutKey, searchScouts, type ScoutFilters } from './scouting'
+import {
+  bestScores, bestScoresPayload, cachedBestScores, decodeScoutRecord, decodeScouting, defaultDescending, parseScoutKey, parseValueFilter,
+  parseWageFilter, partsPayload, rateScout, scoutAsPlayer, scoutKey, scoutRater, searchScouts, setBestScores, type ScoutFilters,
+} from './scouting'
 import type { RoleDefinition } from './types'
 
 interface Fake {
@@ -153,6 +156,34 @@ describe('base de scouting', () => {
     }
     const zub = rows.find((r) => r.player.name === 'Igor Zubeldia')
     expect(zub?.ratedRole?.id).toBe('s')
+  })
+
+  it('garde les meilleures notes par contenu des rôles et accepte celles calculées ailleurs', () => {
+    const first = bestScores(db, [finisher, stopper])
+    // même contenu, autres objets (chaque page refait sa liste) : pas de nouveau calcul
+    expect(bestScores(db, [{ ...finisher }, { ...stopper }])).toBe(first)
+    expect(cachedBestScores(db, [finisher])).toBeNull()
+    const given = { scores: Float32Array.from(db.players, () => 42), best: new Int16Array(db.players.length) }
+    setBestScores(db, [finisher], given)
+    expect(bestScores(db, [finisher]).scores).toBe(given.scores)
+    const payload = bestScoresPayload(db, [finisher])
+    expect(payload).toMatchObject({ count: db.players.length, refreshedAt: db.refreshedAt.getTime() })
+    expect(payload.familiarity).toHaveLength(256)
+  })
+
+  it('note des couples rôle / poste, ou lit des notes déjà calculées', () => {
+    const parts = [{ role: finisher, position: 'ST' as const }, { role: stopper }, { role: finisher, position: 'DC' as const }]
+    const rate = scoutRater(db, parts)
+    const out = new Float64Array(parts.length)
+    for (const p of db.players) {
+      rate(p, out)
+      expect([...out]).toEqual(parts.map((x) => rateScout(p, x.role, x.position).score))
+    }
+    // un rôle présent deux fois n'est envoyé qu'une fois au calcul en Rust
+    expect(partsPayload(db, parts).parts.map((x) => x.role)).toEqual([0, 1, 0])
+    const tenths = Uint16Array.from({ length: db.players.length * parts.length }, (_, k) => 600 + k)
+    scoutRater(db, parts, tenths)(db.players[1], out)
+    expect([...out]).toEqual([60.3, 60.4, 60.5])
   })
 
   it('lit le salaire et trie par salaire', () => {

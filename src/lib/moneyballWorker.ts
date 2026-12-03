@@ -1,7 +1,8 @@
 import { rawScouting } from '@/data/fmSave'
 import type { GameDate } from '@/domain/fmSave'
+import { computeBestScores, computePartScores } from '@/lib/fastRating'
 import {
-  buildModel, evaluateMoneyball, hydrateRows, type CompactRow, type MoneyballFilters, type MoneyballModel, type MoneyballParams,
+  buildModel, evaluatedSlots, evaluateMoneyball, hydrateRows, slotParts, type CompactRow, type MoneyballFilters, type MoneyballModel, type MoneyballParams,
   type MoneyballRow, type TeamSlot,
 } from '@/domain/moneyball'
 import { getRatingParams } from '@/domain/rating'
@@ -51,11 +52,11 @@ function getWorker(): Worker | null {
 
 type Body = WorkerRequest extends infer R ? R extends unknown ? Omit<R, 'id'> : never : never
 
-function post<T>(w: Worker, body: Body): Promise<T> {
+function post<T>(w: Worker, body: Body, transfer: Transferable[] = []): Promise<T> {
   const id = nextId++
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
-    w.postMessage({ ...body, id })
+    w.postMessage({ ...body, id }, transfer)
   })
 }
 
@@ -79,19 +80,20 @@ async function ready(db: ScoutDb): Promise<{ w: Worker; stamp: number } | null> 
 
 /** Modèle de marché et de rendement appris sur la base. */
 export async function computeModel(db: ScoutDb, today: GameDate, args: ModelArgs): Promise<MoneyballModel> {
-  const r = await ready(db)
+  // meilleures notes en Rust (le worker n'y a pas accès), en même temps que l'envoi de la base au worker
+  const [r, best] = await Promise.all([ready(db), computeBestScores(db, args.roles)])
   if (!r) return buildModel(db, args.roles, today, args.params)
-  return post<MoneyballModel>(r.w, { kind: 'model', stamp: r.stamp, ratingParams: getRatingParams(), today, model: args })
+  return post<MoneyballModel>(r.w, { kind: 'model', stamp: r.stamp, ratingParams: getRatingParams(), today, model: args, best })
 }
 
 /** Joueurs de la base évalués pour l'équipe (voir `evaluateMoneyball`). */
 export async function computeRows(
   db: ScoutDb, model: MoneyballModel, args: ModelArgs, team: TeamSlot[], filters: MoneyballFilters, today: GameDate, params: MoneyballParams,
 ): Promise<MoneyballRow[]> {
-  const r = await ready(db)
-  if (!r) return evaluateMoneyball(db, model, team, filters, today, params)
+  const [r, tenths] = await Promise.all([ready(db), computePartScores(db, slotParts(evaluatedSlots(team, filters)))])
+  if (!r) return evaluateMoneyball(db, model, team, filters, today, params, tenths)
   const rows = await post<CompactRow[]>(r.w, {
-    kind: 'eval', stamp: r.stamp, ratingParams: getRatingParams(), today, model: args, team, filters, params,
-  })
+    kind: 'eval', stamp: r.stamp, ratingParams: getRatingParams(), today, model: args, team, filters, params, tenths,
+  }, tenths ? [tenths.buffer] : [])
   return hydrateRows(db, team, rows)
 }

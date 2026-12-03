@@ -6,7 +6,7 @@ import {
 import { clubLeague, leagueLabel } from './leagues'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
-import { familiarityFactor, ratingParamsVersion, ratingWeights, rateWith, scoreFromAverage, type RoleRating } from './rating'
+import { familiarityFactor, getRatingParams, ratingParamsVersion, ratingWeights, rateWith, scoreFromAverage, type RoleRating } from './rating'
 import { isSeasonStat, seasonStat, type SeasonStat } from './seasonStats'
 import type { Foot, Player, RoleDefinition } from './types'
 
@@ -507,31 +507,56 @@ function bestOf(p: ScoutPlayer, roles: CompiledRole[], shown: Uint8Array, fams: 
   return { score, role }
 }
 
-const bestCache = new WeakMap<ScoutDb, { roles: RoleDefinition[]; version: number; scores: Float32Array; best: Int16Array }>()
+export interface BestScores {
+  /** Meilleure note de chaque joueur (par `index`). */
+  scores: Float32Array
+  /** Index (dans la liste de rôles) du rôle de cette note, -1 = aucun. */
+  best: Int16Array
+}
+
+/** Une entrée par base : les meilleures notes pour la dernière liste de rôles demandée. */
+const bestCache = new WeakMap<ScoutDb, BestScores & { key: string }>()
+
+/**
+ * Clé d'une liste de rôles pour les meilleures notes : leur contenu (pas l'objet, recréé par chaque page) et la version
+ * des paramètres de note.
+ */
+export function bestScoresKey(roles: readonly RoleDefinition[]): string {
+  return `${ratingParamsVersion()}|${JSON.stringify(roles.map((r) => [r.id, r.positions, r.weights]))}`
+}
+
+/** Meilleures notes déjà calculées pour ces rôles, sinon null. */
+export function cachedBestScores(db: ScoutDb, roles: readonly RoleDefinition[]): BestScores | null {
+  const entry = bestCache.get(db)
+  return entry?.key === bestScoresKey(roles) ? entry : null
+}
+
+/** Enregistre des meilleures notes calculées ailleurs (en Rust, voir `lib/fastRating.ts`), identiques à `bestScores`. */
+export function setBestScores(db: ScoutDb, roles: readonly RoleDefinition[], value: BestScores): void {
+  bestCache.set(db, { ...value, key: bestScoresKey(roles) })
+}
 
 /** Meilleure note de tous les joueurs sur tous les rôles (calculée une fois par base et par liste de rôles). */
-function bestAll(db: ScoutDb, roles: RoleDefinition[], compiled: CompiledRole[]) {
-  let entry = bestCache.get(db)
-  if (entry?.roles !== roles || entry.version !== ratingParamsVersion()) {
-    const scores = new Float32Array(db.players.length)
-    const best = new Int16Array(db.players.length)
-    const shown = displayedValues(db)
-    const fams = familiarityFactors()
-    for (const p of db.players) {
-      const b = bestOf(p, compiled, shown, fams)
-      scores[p.index] = b.score
-      best[p.index] = b.role
-    }
-    entry = { roles, version: ratingParamsVersion(), scores, best }
-    bestCache.set(db, entry)
+function bestAll(db: ScoutDb, roles: readonly RoleDefinition[], compiled: CompiledRole[]): BestScores {
+  const hit = cachedBestScores(db, roles)
+  if (hit) return hit
+  const scores = new Float32Array(db.players.length)
+  const best = new Int16Array(db.players.length)
+  const shown = displayedValues(db)
+  const fams = familiarityFactors()
+  for (const p of db.players) {
+    const b = bestOf(p, compiled, shown, fams)
+    scores[p.index] = b.score
+    best[p.index] = b.role
   }
-  return entry
+  const value = { scores, best }
+  setBestScores(db, roles, value)
+  return value
 }
 
 /** Meilleure note de chaque joueur de la base (par `index`) et rôle de cette note (-1 = aucun), gardées en mémoire par liste de rôles. */
-export function bestScores(db: ScoutDb, roles: RoleDefinition[]): { scores: Float32Array; best: Int16Array } {
-  const entry = bestCache.get(db)
-  return entry?.roles === roles && entry.version === ratingParamsVersion() ? entry : bestAll(db, roles, roles.map(compileRole))
+export function bestScores(db: ScoutDb, roles: readonly RoleDefinition[]): BestScores {
+  return cachedBestScores(db, roles) ?? bestAll(db, roles, roles.map(compileRole))
 }
 
 /** Couple rôle / poste à noter (familiarité au poste donné, sinon au meilleur poste du rôle). */
@@ -540,13 +565,8 @@ export interface RolePart {
   position?: Position
 }
 
-/**
- * Notes rapides de plusieurs couples rôle / poste pour des joueurs de la base : `rate(p, out)` écrit dans `out[j]`
- * la note du couple j. La moyenne d'attributs d'un rôle présent dans plusieurs couples n'est calculée qu'une fois.
- */
-export function scoutRater(db: ScoutDb, parts: readonly RolePart[]): (p: ScoutPlayer, out: Float64Array) => void {
-  const shown = displayedValues(db)
-  const fams = familiarityFactors()
+/** Rôles préparés (un par rôle distinct) et, pour chaque couple, son rôle et ses postes (index bruts). */
+function compileParts(parts: readonly RolePart[]): { roles: CompiledRole[]; roleOf: number[]; positions: number[][] } {
   const roles: CompiledRole[] = []
   const indexOfRole = new Map<string, number>()
   const roleOf = parts.map(({ role }) => {
@@ -554,6 +574,63 @@ export function scoutRater(db: ScoutDb, parts: readonly RolePart[]): (p: ScoutPl
     return indexOfRole.get(role.id)!
   })
   const positions = parts.map(({ role, position }) => (position ? [POSITION_INDEX[position]] : role.positions.map((x) => POSITION_INDEX[x])))
+  return { roles, roleOf, positions }
+}
+
+/** Rôle préparé tel que l'attend le calcul en Rust (`scout_rating.rs`). */
+export interface RatingPayloadRole {
+  values: number[]
+  weights: number[]
+  total: number
+  positions: number[]
+}
+
+/** Paramètres de note pour le calcul en Rust : rôles préparés, courbe de notation, facteurs de familiarité tabulés. */
+export interface RatingPayload {
+  refreshedAt: number
+  count: number
+  roles: RatingPayloadRole[]
+  curve: [number, number][]
+  familiarity: number[]
+}
+
+const payloadRole = (c: CompiledRole): RatingPayloadRole => ({
+  values: Array.from(c.values), weights: Array.from(c.weights), total: c.total, positions: c.positions,
+})
+
+function payload(db: ScoutDb, roles: CompiledRole[]): RatingPayload {
+  return {
+    refreshedAt: db.refreshedAt.getTime(), count: db.players.length, roles: roles.map(payloadRole),
+    curve: getRatingParams().ratingCurve, familiarity: Array.from(familiarityFactors()),
+  }
+}
+
+/** Demande de meilleures notes pour le calcul en Rust (même résultat que `bestScores`). */
+export function bestScoresPayload(db: ScoutDb, roles: readonly RoleDefinition[]): RatingPayload {
+  return payload(db, roles.map(compileRole))
+}
+
+/** Demande de notes par couple rôle / poste pour le calcul en Rust (même résultat que `scoutRater`). */
+export function partsPayload(db: ScoutDb, parts: readonly RolePart[]): { request: RatingPayload; parts: { role: number; positions: number[] }[] } {
+  const { roles, roleOf, positions } = compileParts(parts)
+  return { request: payload(db, roles), parts: roleOf.map((role, j) => ({ role, positions: positions[j] })) }
+}
+
+/**
+ * Notes rapides de plusieurs couples rôle / poste pour des joueurs de la base : `rate(p, out)` écrit dans `out[j]`
+ * la note du couple j. La moyenne d'attributs d'un rôle présent dans plusieurs couples n'est calculée qu'une fois.
+ * `tenths` : notes déjà calculées en Rust (en dixièmes, `parts.length` par joueur dans l'ordre des index), lues telles quelles.
+ */
+export function scoutRater(db: ScoutDb, parts: readonly RolePart[], tenths?: Uint16Array | null): (p: ScoutPlayer, out: Float64Array) => void {
+  const n = parts.length
+  if (tenths && tenths.length === db.players.length * n) {
+    return (p, out) => {
+      for (let j = 0; j < n; j++) out[j] = tenths[p.index * n + j] / 10
+    }
+  }
+  const shown = displayedValues(db)
+  const fams = familiarityFactors()
+  const { roles, roleOf, positions } = compileParts(parts)
   // note sur 100 avant familiarité, par rôle
   const bases = new Float64Array(roles.length)
   return (p, out) => {

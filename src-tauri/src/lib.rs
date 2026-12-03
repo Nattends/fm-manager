@@ -1,6 +1,7 @@
 mod fm_save;
 mod fm_screen;
 mod scout_archive;
+mod scout_rating;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -254,10 +255,43 @@ fn fm_scout_archive_clear(app: tauri::AppHandle, club_id: u32) -> Result<(), Str
 #[tauri::command]
 async fn fm_scout_data(app: tauri::AppHandle) -> Result<tauri::ipc::Response, String> {
   let file = scouting_file(&app)?;
-  let bytes = tauri::async_runtime::spawn_blocking(move || std::fs::read(file).unwrap_or_default())
-    .await
-    .map_err(|e| e.to_string())?;
+  let bytes = tauri::async_runtime::spawn_blocking(move || {
+    let bytes = std::fs::read(file).unwrap_or_default();
+    // gardée prête pour les notes calculées en Rust
+    scout_rating::remember(&bytes);
+    bytes
+  })
+  .await
+  .map_err(|e| e.to_string())?;
   Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Base de scouting du front (en mémoire, sinon relue) ; erreur si le fichier ne correspond plus.
+fn rating_matrix(app: &tauri::AppHandle, req: &scout_rating::Request) -> Result<std::sync::Arc<scout_rating::Matrix>, String> {
+  let file = scouting_file(app)?;
+  scout_rating::current(req.refreshed_at(), req.count(), || std::fs::read(file).ok()).ok_or_else(|| "base de scouting différente".to_string())
+}
+
+/// Meilleure note de chaque joueur de la base sur une liste de rôles (voir `scout_rating::best`).
+#[tauri::command]
+async fn fm_scout_best(app: tauri::AppHandle, request: scout_rating::Request) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = rating_matrix(&app, &request)?;
+    scout_rating::best(&m, &request).map(tauri::ipc::Response::new)
+  })
+  .await
+  .map_err(|e| e.to_string())?
+}
+
+/// Note de chaque joueur de la base sur des couples rôle / postes (voir `scout_rating::parts`).
+#[tauri::command]
+async fn fm_scout_rate(app: tauri::AppHandle, request: scout_rating::Request, parts: Vec<scout_rating::Part>) -> Result<tauri::ipc::Response, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let m = rating_matrix(&app, &request)?;
+    scout_rating::parts(&m, &request, &parts).map(tauri::ipc::Response::new)
+  })
+  .await
+  .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -275,6 +309,8 @@ pub fn run() {
       fm_save_stamp,
       fm_scout_refresh,
       fm_scout_data,
+      fm_scout_best,
+      fm_scout_rate,
       fm_scout_archive,
       fm_scout_history,
       fm_scout_archive_info,

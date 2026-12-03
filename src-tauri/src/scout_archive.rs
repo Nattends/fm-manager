@@ -89,7 +89,7 @@ fn clubs_at(d: &[u8]) -> Option<usize> {
 }
 
 /// Position du nombre de joueurs dans une base `FMS8` / `FMS9` (après l'en-tête, les championnats et les clubs).
-fn players_at(d: &[u8]) -> Option<usize> {
+pub(crate) fn players_at(d: &[u8]) -> Option<usize> {
   let mut r = Reader { d, p: clubs_at(d)? };
   for _ in 0..r.u32()? {
     r.take(4)?;

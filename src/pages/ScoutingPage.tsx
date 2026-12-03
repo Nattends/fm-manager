@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader, SectionTitle } from '@/components/layout'
 import { HistoryPanel } from '@/components/HistoryPanel'
 import { usePlayerHistory } from '@/lib/usePlayerHistory'
+import { useBestScoresReady } from '@/lib/fastRating'
 import { useFilterBar } from '@/lib/windowMode'
 import { PositionChip } from '@/components/chips'
 import { Flag, NationalityPicker } from '@/components/Nationality'
@@ -207,7 +208,9 @@ export function ScoutingPage() {
     }
   }
   const valueText = useValueFormat()
-  const result = useMemo(() => (db && today ? searchScouts(db, filters, today, t.scouting.free) : null), [db, today, filters, t])
+  // meilleures notes calculées en Rust avant la première recherche
+  const ready = useBestScoresReady(db, bestRoles)
+  const result = useMemo(() => (db && today && ready ? searchScouts(db, filters, today, t.scouting.free) : null), [db, today, filters, t, ready])
   const togglePosition = (p: Position, on: boolean) => {
     const next = POSITIONS.filter((x) => (x === p ? on : positions.includes(x)))
     setPositions(next)
@@ -216,7 +219,7 @@ export function ScoutingPage() {
 
   const dateLabel = (d: GameDate) => new Date(`${isoDate(d)}T00:00:00`).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' })
 
-  if (db === undefined) {
+  if (db === undefined || !ready) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db || !today || !result) {

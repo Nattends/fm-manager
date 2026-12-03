@@ -3,7 +3,7 @@ import { clubLeagueLevel, leagueLabel, leagueLevels } from './leagues'
 import { clearEleven, computeLineup } from './lineup'
 import { normalizeText } from './photoMatch'
 import type { Position } from './positions'
-import { bestScores, scoutAges, scoutKey, scoutRater, type ScoutDb, type ScoutPlayer } from './scouting'
+import { bestScores, scoutAges, scoutKey, scoutRater, type RolePart, type ScoutDb, type ScoutPlayer } from './scouting'
 import { seasonStat } from './seasonStats'
 import type { Player, RoleDefinition, TacticSlot } from './types'
 
@@ -885,12 +885,22 @@ export function evaluate(
   return row
 }
 
+/** Couples rôle / poste notés pour des postes : avec ballon puis sans ballon, poste par poste. */
+export function slotParts(slots: TeamSlot[]): RolePart[] {
+  return slots.flatMap((s) => [s.ip, s.oop])
+}
+
+/** Postes évalués : le poste visé par les filtres, sinon tous. */
+export function evaluatedSlots(team: TeamSlot[], f: Pick<MoneyballFilters, 'slotId'>): TeamSlot[] {
+  return f.slotId ? team.filter((s) => s.slotId === f.slotId) : team
+}
+
 /**
  * Notes rapides d'un joueur de la base sur chaque poste de la tactique : `rate(p)` renvoie un tableau (réutilisé
  * d'un appel à l'autre) dont la case i est la note globale sur `slots[i]` (moyenne avec et sans ballon).
  */
-export function slotRater(db: ScoutDb, slots: TeamSlot[]): (p: ScoutPlayer) => Float64Array {
-  const rate = scoutRater(db, slots.flatMap((s) => [s.ip, s.oop]))
+export function slotRater(db: ScoutDb, slots: TeamSlot[], tenths?: Uint16Array | null): (p: ScoutPlayer) => Float64Array {
+  const rate = scoutRater(db, slotParts(slots), tenths)
   const parts = new Float64Array(slots.length * 2)
   const ratings = new Float64Array(slots.length)
   return (p) => {
@@ -903,13 +913,15 @@ export function slotRater(db: ScoutDb, slots: TeamSlot[]): (p: ScoutPlayer) => F
 /**
  * Joueurs de la base qui passent les filtres, évalués (la partie lente : toute la base est notée sur chaque poste).
  * Le classement (`rankMoneyball`) se fait ensuite : changer de tri ou de poids ne refait pas ce calcul.
+ * `tenths` : notes de `slotParts(evaluatedSlots(team, f))` déjà calculées en Rust (voir `scoutRater`).
  */
 export function evaluateMoneyball(
   db: ScoutDb, model: MoneyballModel, team: TeamSlot[], f: MoneyballFilters, today: GameDate, params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS,
+  tenths?: Uint16Array | null,
 ): MoneyballRow[] {
-  const slots = f.slotId ? team.filter((s) => s.slotId === f.slotId) : team
+  const slots = evaluatedSlots(team, f)
   if (!slots.length) return []
-  const rate = slotRater(db, slots)
+  const rate = slotRater(db, slots, tenths)
   const ages = scoutAges(db, today)
   const q = normalizeText(f.search)
   const ownLeague = leagueOfClub(model, f.ownClub).level
