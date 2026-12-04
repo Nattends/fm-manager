@@ -108,7 +108,65 @@ export function leagueTable(db: Pick<ScoutDb, 'clubs' | 'leagues'> & { players: 
   return rows
 }
 
+/** Un club d'un championnat (ligne dépliée sous le championnat dans l'onglet Leagues). */
+export interface LeagueClubRow {
+  club: number
+  name: string
+  nation: string
+  /** Joueurs du club (les prêtés comptent au club qui les accueille, comme pour `clubLevels`). */
+  players: number
+  /** Niveau du club, NaN si inconnu (`clubLevels`). */
+  level: number
+  /** Meilleur joueur (index dans `players`) et sa meilleure note, -1 / NaN sans joueur noté. */
+  bestPlayer: number
+  bestScore: number
+}
+
+/** Clubs d'un championnat avec leur taille, leur niveau et leur meilleur joueur (`scores` = meilleure note par joueur). */
+export function leagueClubs(
+  db: Pick<ScoutDb, 'clubs'> & { players: readonly Pick<ScoutPlayer, 'club' | 'index'>[] },
+  league: number, clubLevels: Float32Array, scores: ArrayLike<number>,
+): LeagueClubRow[] {
+  const byClub = new Map<number, LeagueClubRow>()
+  db.clubs.forEach((c, i) => {
+    if (c.league !== league || league < 0) return
+    byClub.set(i, { club: i, name: c.name, nation: c.nation, players: 0, level: clubLevels[i] ?? NaN, bestPlayer: -1, bestScore: NaN })
+  })
+  if (!byClub.size) return []
+  for (const p of db.players) {
+    const row = byClub.get(p.club)
+    if (!row) continue
+    row.players++
+    const score = scores[p.index]
+    if (score === undefined || Number.isNaN(score)) continue
+    if (row.bestPlayer < 0 || score > row.bestScore) { row.bestPlayer = p.index; row.bestScore = score }
+  }
+  return [...byClub.values()]
+}
+
 export type LeagueSort = 'name' | 'nation' | 'clubs' | 'players' | 'level'
+
+/**
+ * Trie les clubs d'un championnat comme la liste des championnats (`clubs` = par niveau) ; niveau inconnu toujours en
+ * dernier, égalités départagées par niveau puis par nom.
+ */
+export function sortLeagueClubs(rows: readonly LeagueClubRow[], sort: LeagueSort, desc = leagueDescending(sort), nationOf: (code: string) => string = (c) => c): LeagueClubRow[] {
+  const dir = desc ? -1 : 1
+  const byLevel = (a: LeagueClubRow, b: LeagueClubRow, d = -1) => {
+    const ua = Number.isNaN(a.level), ub = Number.isNaN(b.level)
+    if (ua || ub) return ua === ub ? 0 : ua ? 1 : -1
+    return d * (a.level - b.level)
+  }
+  const byName = (a: LeagueClubRow, b: LeagueClubRow) => a.name.localeCompare(b.name)
+  const cmp: Record<LeagueSort, (a: LeagueClubRow, b: LeagueClubRow) => number> = {
+    name: (a, b) => dir * byName(a, b),
+    nation: (a, b) => dir * nationOf(a.nation).localeCompare(nationOf(b.nation)) || byLevel(a, b) || byName(a, b),
+    clubs: (a, b) => byLevel(a, b, dir) || byName(a, b),
+    players: (a, b) => dir * (a.players - b.players) || byLevel(a, b) || byName(a, b),
+    level: (a, b) => byLevel(a, b, dir) || b.players - a.players || byName(a, b),
+  }
+  return [...rows].sort(cmp[sort])
+}
 
 /** Ordre par défaut de chaque tri : décroissant pour les nombres. */
 export const leagueDescending = (sort: LeagueSort) => sort !== 'name' && sort !== 'nation'

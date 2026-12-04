@@ -651,6 +651,11 @@ export const en = {
       `Factor = 1 + ${perPoint} × (league level − yours), between ${min} and ${max}: in « Stats vs attributes », good output is multiplied by it and poor output divided by it. Bonus = ${tierPerPoint} × (league level − yours), capped at ±${tierCap}: « League bonus » criterion of the Moneyball score (before its weight). Change them in Settings › Rating method.`,
     empty: 'No league in the database: refresh it from a recent save (Settings › Data).',
     unknownLevel: (min: number) => `Unknown level: fewer than ${min} clubs with a known level (factor 1).`,
+    showClubs: 'Click to show its clubs',
+    hideClubs: 'Click to hide its clubs',
+    clubGap: 'Club level minus your club’s.',
+    clubUnknownLevel: 'Unknown level: too few players.',
+    bestPlayer: 'Best player of the club (best rating)',
     col: {
       rank: '#',
       league: 'League',
@@ -670,6 +675,7 @@ export const en = {
       gap: 'League level minus yours.',
       factor: 'Weighting of « Stats vs attributes » in Moneyball for players of this league.',
       bonus: '« League bonus » criterion of the Moneyball score for players of this league, in rating points (before its weight).',
+      best: 'Strongest club of the league; for a club, its best player.',
     },
   },
   clubCompare: {

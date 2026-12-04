@@ -1,13 +1,16 @@
-import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, SearchIcon } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, Loader2Icon, SearchIcon } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Flag } from '@/components/Nationality'
 import { EmptyState, PageHeader } from '@/components/layout'
-import { scoreColor } from '@/components/styles'
+import { scoreColor, scoreText } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
-import { clubLeague, LEAGUE_MIN_CLUBS, leagueDescending, leagueTable, sortLeagues, type LeagueRow, type LeagueSort } from '@/domain/leagues'
+import {
+  clubLeague, LEAGUE_MIN_CLUBS, leagueClubs, leagueDescending, leagueTable, sortLeagueClubs, sortLeagues,
+  type LeagueClubRow, type LeagueRow, type LeagueSort,
+} from '@/domain/leagues'
 import { clubLevels, leagueFactor, leagueTier, squadClubIndex } from '@/domain/moneyball'
 import { nationName } from '@/domain/nationalities'
 import type { ScoutDb } from '@/domain/scouting'
@@ -27,6 +30,8 @@ export function LeaguesPage() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<LeagueSort>('level')
   const [desc, setDesc] = useState<boolean | null>(null)
+  /** Championnats dépliés (leurs clubs s'affichent sous leur ligne). */
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
 
   useEffect(() => {
     if (db !== undefined) return
@@ -40,19 +45,35 @@ export function LeaguesPage() {
   // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const ready = useBestScoresReady(db, bestRoles)
+  const scores = useMemo(() => (db && ready ? clubScores(db, bestRoles).scores : null), [db, bestRoles, ready])
   const levels = useMemo(
-    () => (db && ready ? clubLevels(db, clubScores(db, bestRoles).scores, params.clubTop, params.clubMinPlayers) : null),
-    [db, bestRoles, params.clubTop, params.clubMinPlayers, ready])
+    () => (db && scores ? clubLevels(db, scores, params.clubTop, params.clubMinPlayers) : null),
+    [db, scores, params.clubTop, params.clubMinPlayers])
   const rows = useMemo(() => (db && levels ? leagueTable(db, levels) : []), [db, levels])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const own = db ? rows[clubLeague(db, ownClub)] ?? null : null
   const ownLevel = own?.level ?? NaN
+  const ownClubLevel = ownClub >= 0 && levels ? levels[ownClub] ?? NaN : NaN
 
   const nation = (code: string) => (code ? nationName(code, lang) : '')
   const shown = useMemo(() => {
     const found = rows.filter((r) => matchesSearch(search, r.label, nationName(r.nation, lang), r.nation))
     return sortLeagues(found, sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang))
   }, [rows, search, sort, desc, lang])
+  // clubs des championnats dépliés, triés comme la liste
+  const clubsOf = useMemo(() => {
+    const map = new Map<number, LeagueClubRow[]>()
+    if (!db || !levels || !scores) return map
+    for (const league of open) {
+      map.set(league, sortLeagueClubs(leagueClubs(db, league, levels, scores), sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang)))
+    }
+    return map
+  }, [db, levels, scores, open, sort, desc, lang])
+  const toggle = (league: number) => setOpen((prev) => {
+    const next = new Set(prev)
+    if (!next.delete(league)) next.add(league)
+    return next
+  })
 
   if (db === undefined || !ready) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
@@ -114,16 +135,26 @@ export function LeaguesPage() {
               {th(t.leagues.col.gap, 'level', { right: true, title: t.leagues.help.gap })}
               {th(t.leagues.col.factor, 'level', { right: true, title: t.leagues.help.factor })}
               {th(t.leagues.col.bonus, 'level', { right: true, title: t.leagues.help.bonus })}
-              {th(t.leagues.col.best, null, { className: 'max-lg:hidden' })}
+              {th(t.leagues.col.best, null, { title: t.leagues.help.best, className: 'max-lg:hidden' })}
             </tr>
           </thead>
           <tbody>
-            {shown.map((r, i) => (
-              <Row key={r.league} row={r} rank={i + 1} mine={r.league === own?.league} ownLevel={ownLevel}
-                nation={nation(r.nation)} best={r.bestClub >= 0 ? db.clubs[r.bestClub]?.name ?? '' : ''}
-                bestLevel={r.bestClub >= 0 && levels ? levels[r.bestClub] : NaN}
-                factor={leagueFactor(r.level, ownLevel, params)} bonus={leagueTier(r.level, ownLevel, params)} fmt={fmt} level={level} />
-            ))}
+            {shown.map((r, i) => {
+              const clubs = clubsOf.get(r.league)
+              return (
+                <Fragment key={r.league}>
+                  <Row row={r} rank={i + 1} mine={r.league === own?.league} ownLevel={ownLevel}
+                    nation={nation(r.nation)} best={r.bestClub >= 0 ? db.clubs[r.bestClub]?.name ?? '' : ''}
+                    bestLevel={r.bestClub >= 0 && levels ? levels[r.bestClub] : NaN}
+                    factor={leagueFactor(r.level, ownLevel, params)} bonus={leagueTier(r.level, ownLevel, params)} fmt={fmt} level={level}
+                    open={!!clubs} onToggle={() => toggle(r.league)} />
+                  {clubs?.map((c, j) => (
+                    <ClubRow key={`${r.league}-${c.club}`} row={c} rank={j + 1} mine={c.club === ownClub} ownLevel={ownClubLevel}
+                      nation={nation(c.nation)} best={c.bestPlayer >= 0 ? db.players[c.bestPlayer]?.name ?? '' : ''} fmt={fmt} level={level} />
+                  ))}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
@@ -131,7 +162,26 @@ export function LeaguesPage() {
   )
 }
 
-function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus, fmt, level }: {
+/** Écart de niveau signé (« +2,3 », « −1,0 »), coloré ; « – » si inconnu. */
+function GapCell({ gap, fmt, title }: { gap: number | null; fmt: (v: number, digits?: number) => string; title?: string }) {
+  return (
+    <td title={title} className={cn('px-2.5 py-1.5 text-right tabular-nums',
+      gap === null ? 'text-slate-600' : gap > 0.05 ? 'text-emerald-300' : gap < -0.05 ? 'text-rose-300' : 'text-slate-500')}>
+      {gap === null ? '–' : `${gap > 0.05 ? '+' : gap < -0.05 ? '−' : ''}${fmt(Math.abs(gap))}`}
+    </td>
+  )
+}
+
+function LevelBadge({ value, level }: { value: number; level: (v: number) => string }) {
+  if (Number.isNaN(value)) return <span className="text-slate-600">–</span>
+  return (
+    <span className={cn('inline-flex h-5 min-w-10 items-center justify-center rounded-md px-1 text-[11px] font-semibold tabular-nums ring-1', scoreColor(value))}>
+      {level(value)}
+    </span>
+  )
+}
+
+function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus, fmt, level, open, onToggle }: {
   row: LeagueRow
   rank: number
   mine: boolean
@@ -144,15 +194,25 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
   bonus: number | null
   fmt: (v: number, digits?: number) => string
   level: (v: number) => string
+  /** Clubs affichés sous la ligne. */
+  open: boolean
+  onToggle: () => void
 }) {
   const { t } = useI18n()
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('border-b border-border/50 hover:bg-secondary/40', mine && 'bg-emerald-500/10')}
-      title={unknown ? t.leagues.unknownLevel(LEAGUE_MIN_CLUBS) : undefined}>
+    <tr className={cn('cursor-pointer border-b border-border/50 hover:bg-secondary/40', mine && 'bg-emerald-500/10', open && 'bg-secondary/30')}
+      title={unknown ? t.leagues.unknownLevel(LEAGUE_MIN_CLUBS) : open ? t.leagues.hideClubs : t.leagues.showClubs}
+      tabIndex={0} aria-expanded={open} onClick={onToggle}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() } }}>
       <td className="px-2.5 py-1.5 text-right text-xs text-muted-foreground tabular-nums">{rank}</td>
-      <td className={cn('px-2.5 py-1.5 font-medium', mine ? 'text-emerald-300' : 'text-slate-200')}>{row.label}</td>
+      <td className={cn('px-2.5 py-1.5 font-medium', mine ? 'text-emerald-300' : 'text-slate-200')}>
+        <span className="inline-flex items-center gap-1">
+          <ChevronRightIcon className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
+          {row.label}
+        </span>
+      </td>
       <td className="px-2.5 py-1.5">
         <span className="inline-flex items-center gap-1.5 text-slate-300">
           {row.nation && <Flag code={row.nation} />}<span className="truncate">{nation}</span>
@@ -162,17 +222,8 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
         {row.ratedClubs < row.clubs ? <><span className="text-muted-foreground">{row.ratedClubs} / </span>{row.clubs}</> : row.clubs}
       </td>
       <td className="px-2.5 py-1.5 text-right tabular-nums text-slate-300 max-lg:hidden">{row.players}</td>
-      <td className="px-2.5 py-1.5 text-right">
-        {unknown ? <span className="text-slate-600">–</span> : (
-          <span className={cn('inline-flex h-5 min-w-10 items-center justify-center rounded-md px-1 text-[11px] font-semibold tabular-nums ring-1', scoreColor(row.level))}>
-            {level(row.level)}
-          </span>
-        )}
-      </td>
-      <td className={cn('px-2.5 py-1.5 text-right tabular-nums',
-        gap === null ? 'text-slate-600' : gap > 0.05 ? 'text-emerald-300' : gap < -0.05 ? 'text-rose-300' : 'text-slate-500')}>
-        {gap === null ? '–' : `${gap > 0.05 ? '+' : gap < -0.05 ? '−' : ''}${fmt(Math.abs(gap))}`}
-      </td>
+      <td className="px-2.5 py-1.5 text-right"><LevelBadge value={row.level} level={level} /></td>
+      <GapCell gap={gap} fmt={fmt} />
       <td className={cn('px-2.5 py-1.5 text-right font-semibold tabular-nums',
         unknown ? 'font-normal text-slate-600' : factor > 1.005 ? 'text-emerald-300' : factor < 0.995 ? 'text-rose-300' : 'text-slate-300')}>
         ×{fmt(factor, 2)}
@@ -186,6 +237,49 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
           <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-300">
             <span className="truncate">{best}</span>
             <span className="text-[11px] text-muted-foreground tabular-nums">{level(bestLevel)}</span>
+          </span>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+/** Un club d'un championnat déplié : mêmes colonnes, écart mesuré au niveau de votre club, meilleur joueur. */
+function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level }: {
+  row: LeagueClubRow
+  rank: number
+  mine: boolean
+  /** Niveau de votre club, NaN si inconnu. */
+  ownLevel: number
+  nation: string
+  best: string
+  fmt: (v: number, digits?: number) => string
+  level: (v: number) => string
+}) {
+  const { t } = useI18n()
+  const unknown = Number.isNaN(row.level)
+  const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
+  return (
+    <tr className={cn('border-b border-border/30 bg-card/40 text-[12px] hover:bg-secondary/30', mine && 'bg-emerald-500/10')}
+      title={unknown ? t.leagues.clubUnknownLevel : undefined}>
+      <td className="px-2.5 py-1 text-right text-[11px] text-slate-600 tabular-nums">{rank}</td>
+      <td className={cn('py-1 pr-2.5 pl-8', mine ? 'font-medium text-emerald-300' : 'text-slate-300')}>{row.name}</td>
+      <td className="px-2.5 py-1">
+        <span className="inline-flex items-center gap-1.5 text-slate-400">
+          {row.nation && <Flag code={row.nation} />}<span className="truncate">{nation}</span>
+        </span>
+      </td>
+      <td />
+      <td className="px-2.5 py-1 text-right tabular-nums text-slate-400 max-lg:hidden">{row.players}</td>
+      <td className="px-2.5 py-1 text-right"><LevelBadge value={row.level} level={level} /></td>
+      <GapCell gap={gap} fmt={fmt} title={t.leagues.clubGap} />
+      <td />
+      <td />
+      <td className="px-2.5 py-1 max-lg:hidden">
+        {best && (
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-400" title={t.leagues.bestPlayer}>
+            <span className="truncate">{best}</span>
+            <span className={cn('text-[11px] font-semibold tabular-nums', scoreText(row.bestScore))}>{row.bestScore.toFixed(0)}</span>
           </span>
         )}
       </td>

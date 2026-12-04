@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clubLeague, clubLeagueLevel, leagueLabel, leagueLevels, leagueName, leagueTable, sortLeagues } from './leagues'
+import { clubLeague, clubLeagueLevel, leagueClubs, leagueLabel, leagueLevels, leagueName, leagueTable, sortLeagueClubs, sortLeagues } from './leagues'
 
 describe('championnats', () => {
   it('donne un nom lisible aux règles du jeu', () => {
@@ -68,5 +68,34 @@ describe('championnats', () => {
     expect(sortLeagues(rows, 'name').map((r) => r.label)).toEqual(['First', 'Premier', 'Second'])
     expect(sortLeagues(rows, 'clubs').map((r) => r.league)).toEqual([0, 2, 1])
     expect(sortLeagues(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'England')).map((r) => r.league)).toEqual([2, 0, 1])
+  })
+
+  it('détaille les clubs d’un championnat, triables', () => {
+    const db = {
+      clubs: [
+        { name: 'A', nation: 'es', league: 0 }, { name: 'B', nation: 'es', league: 0 }, { name: 'C', nation: 'ad', league: 0 },
+        { name: 'D', nation: 'es', league: 1 },
+      ],
+      players: [
+        { index: 0, club: 0 }, { index: 1, club: 0 }, { index: 2, club: 1 }, { index: 3, club: 2 },
+        { index: 4, club: 3 }, { index: 5, club: -1 }, { index: 6, club: 1 },
+      ],
+    }
+    const scores = new Float32Array([60, 72, 50, NaN, 90, 99, 55])
+    const rows = leagueClubs(db, 0, new Float32Array([70, 50, NaN, 80]), scores)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatchObject({ club: 0, name: 'A', players: 2, bestPlayer: 1 })
+    expect(rows[0].bestScore).toBeCloseTo(72)
+    expect(rows[1]).toMatchObject({ club: 1, players: 2, bestPlayer: 6 })
+    expect(rows[2]).toMatchObject({ club: 2, players: 1, bestPlayer: -1 })
+    expect(rows[2].level).toBeNaN()
+    expect(leagueClubs(db, -1, new Float32Array(4), scores)).toEqual([])
+
+    expect(sortLeagueClubs(rows, 'level').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'level', false).map((r) => r.club)).toEqual([1, 0, 2]) // inconnu toujours en dernier
+    expect(sortLeagueClubs(rows, 'clubs').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'name', true).map((r) => r.name)).toEqual(['C', 'B', 'A'])
+    expect(sortLeagueClubs(rows, 'players').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'Andorra')).map((r) => r.club)).toEqual([2, 0, 1])
   })
 })
