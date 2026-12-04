@@ -4,12 +4,12 @@ import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
 import { cn } from '@/lib/utils'
-import { checkForUpdate } from '@/lib/updates'
+import { autoUpdateEnabled, checkForUpdate } from '@/lib/updates'
 import { restoreWindow, trackWindow } from '@/lib/windowMode'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ClubSwitcher } from '@/components/ClubSwitcher'
-import { offerUpdate } from '@/components/updateToast'
+import { autoInstallUpdate, offerUpdate } from '@/components/updateToast'
 import { NAV, pageKey, parsePage, SECTIONS, type PageRef, type Section, type SubPage } from './domain/navigation'
 import { useI18n } from './i18n'
 import { ClubComparePage } from './pages/ClubComparePage'
@@ -83,7 +83,11 @@ export default function App() {
     if (import.meta.env.DEV || updateChecked.current) return
     updateChecked.current = true
     checkForUpdate()
-      .then((u) => u && offerUpdate(u, t))
+      .then((u) => {
+        if (!u) return
+        if (autoUpdateEnabled()) autoInstallUpdate(u, t)
+        else offerUpdate(u, t)
+      })
       .catch((e) => console.warn('Recherche de mise à jour impossible', e))
   }, [t])
 

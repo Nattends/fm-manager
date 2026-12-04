@@ -14,7 +14,7 @@ import { useAutoRefresh } from '@/lib/useSaveWatch'
 import { Switch } from '@/components/ui/switch'
 import { archiveInfo, clearArchives, type ArchiveInfo } from '@/lib/scoutArchive'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
-import { appVersion, checkForUpdate } from '@/lib/updates'
+import { appVersion, checkForUpdate, setAutoUpdate, useAutoUpdate } from '@/lib/updates'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -130,6 +130,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const [checking, setChecking] = useState(false)
   const { refreshing, refresh: runRefresh, addOldSave } = useSaveRefresh()
   const autoRefresh = useAutoRefresh()
+  const autoUpdate = useAutoUpdate()
   const [saveLink, setSaveLinkState] = useState(() => getSaveLink(activeClub.id))
   useEffect(() => {
     appVersion().then(setVersion).catch(() => setVersion('?'))
@@ -288,6 +289,13 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             <Button variant="outline" onClick={checkUpdates} disabled={checking}>
               {checking ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}{t.updates.check}
             </Button>
+            <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-[13px]">
+              <Switch className="mt-0.5" checked={autoUpdate} onCheckedChange={setAutoUpdate} />
+              <span>
+                <span className="text-slate-200">{t.updates.auto}</span>
+                <span className="block text-xs text-muted-foreground">{t.updates.autoHint}</span>
+              </span>
+            </label>
           </Panel>
           </>}
 
