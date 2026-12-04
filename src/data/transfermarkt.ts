@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { pickClub, type ClubCandidate } from '../domain/clubMatch'
+import { clubQueries, matchClub, pickClub, type ClubCandidate } from '../domain/clubMatch'
 import { englishNationality } from '../domain/nationalities'
 import { pickCandidate, type PhotoCandidate } from '../domain/photoMatch'
 import type { Player } from '../domain/types'
@@ -76,13 +76,26 @@ export function parseClubResults(html: string): ClubCandidate[] {
   })
 }
 
+/** Pause entre deux recherches d'un même club. */
+const QUERY_PAUSE_MS = 500
+
 /**
- * Cherche le logo d'un club sur Transfermarkt d'après son nom. Renvoie null si aucun
- * club ne correspond ; lève une erreur si le site est injoignable.
+ * Cherche le logo d'un club sur Transfermarkt d'après son nom. La recherche du site compare le texte
+ * presque mot pour mot et FM abrège les noms : on essaie plusieurs écritures (`clubQueries`) jusqu'à un
+ * club qui correspond sûrement, sinon le meilleur résultat de la première. Renvoie null si aucun club ne
+ * correspond ; lève une erreur si le site est injoignable.
  */
 export async function findClubLogo(name: string): Promise<string | null> {
-  const html = new TextDecoder().decode(await get(SEARCH_URL + encodeURIComponent(name.trim())))
-  const match = pickClub(name, parseClubResults(html))
+  let match: ClubCandidate | null = null
+  let fallback: ClubCandidate | null = null
+  for (const [i, { query, match: wanted }] of clubQueries(name).entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, QUERY_PAUSE_MS))
+    const results = parseClubResults(new TextDecoder().decode(await get(SEARCH_URL + encodeURIComponent(query))))
+    match = matchClub(wanted, results)
+    if (match) break
+    if (i === 0) fallback = pickClub(query, results)
+  }
+  match ??= fallback
   if (!match?.logoUrl) return null
   // Version « head » (plus grande) du même logo ; repli sur la petite.
   const large = match.logoUrl.replace('/wappen/small/', '/wappen/head/')
