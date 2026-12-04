@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Backup, DataSource } from './data/dataSource'
 import { ManualSource } from './data/manualSource'
-import { findClubLogo, findTransfermarktPhoto } from './data/transfermarkt'
-import { clubLogoKey } from './domain/clubMatch'
+import { findTransfermarktPhoto } from './data/transfermarkt'
 import { photoCacheKey } from './domain/photoMatch'
 import { cleanStoredRoles, DEFAULT_ROLES } from './domain/defaultRoles'
 import type { HistoryEntry } from './domain/history'
@@ -19,12 +18,6 @@ interface Store {
   renameClub(id: number, name: string): Promise<void>
   /** Supprime le club avec ses joueurs et ses tactiques (impossible pour le dernier club). */
   deleteClub(id: number): Promise<void>
-  /** Logo d'un club d'après son nom : undefined = pas encore cherché, null = introuvable. */
-  clubLogo(name: string): string | null | undefined
-  /** Relance la recherche du logo d'un club. */
-  refreshClubLogo(name: string): void
-  /** Vrai pendant une recherche de logo sur Transfermarkt. */
-  logoSearching: boolean
   /** Joueurs du club actif. */
   players: Player[]
   /** Tactiques du club actif. */
@@ -70,18 +63,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [clubs, setClubs] = useState<Club[]>([])
   const [activeClubId, setActiveClubId] = useState<number | null>(loadActiveClub)
-  const [logos, setLogos] = useState<Map<string, string | null>>(new Map())
   const [allPlayers, setPlayers] = useState<Player[]>([])
   const [allTactics, setTactics] = useState<Tactic[]>([])
   const [custom, setCustom] = useState<RoleDefinition[] | null>(null)
 
   const reload = useCallback(async () => {
     try {
-      const [c, l, p, t, r] = await Promise.all([
-        source.listClubs(), source.listClubLogos(), source.listPlayers(), source.listTactics(), source.getRoles(),
+      const [c, p, t, r] = await Promise.all([
+        source.listClubs(), source.listPlayers(), source.listTactics(), source.getRoles(),
       ])
       setClubs(c)
-      setLogos(l)
       setPlayers(p)
       setTactics(t)
       // Photos déjà trouvées avant l'arrivée du cache : on les y range (sans écraser).
@@ -148,38 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })()
   }, [allPlayers, loading, photoTick])
 
-  // Logos des clubs (clubs gérés et clubs de prêt), même principe : un à la fois, avec une pause.
-  const logoAttempted = useRef(new Set<string>())
-  const logoBusy = useRef(false)
-  const [logoTick, setLogoTick] = useState(0)
-  const [logoSearching, setLogoSearching] = useState(false)
-  useEffect(() => {
-    if (loading || logoBusy.current) return
-    const names = [...clubs.map((c) => c.name), ...allPlayers.filter((p) => p.onLoan).map((p) => p.club)]
-    const name = names.find((n) => {
-      const key = clubLogoKey(n)
-      return key !== '' && !logos.has(key) && !logoAttempted.current.has(key)
-    })
-    if (!name) return
-    const key = clubLogoKey(name)
-    logoBusy.current = true
-    logoAttempted.current.add(key)
-    setLogoSearching(true)
-    void (async () => {
-      try {
-        const logo = await findClubLogo(name)
-        await source.cacheClubLogo(key, logo)
-        setLogos((m) => new Map(m).set(key, logo))
-      } catch (e) {
-        console.warn('Recherche de logo impossible', name, e)
-      } finally {
-        setLogoSearching(false)
-        await new Promise((r) => setTimeout(r, 1500))
-        logoBusy.current = false
-        setLogoTick((n) => n + 1)
-      }
-    })()
-  }, [clubs, allPlayers, logos, loading, logoTick])
+  // Logos des clubs : lib/clubLogos.ts (cache permanent, cherchés quand ils s'affichent).
 
   // Club actif : celui mémorisé s'il existe encore, sinon le premier.
   const activeClub = useMemo(
@@ -248,17 +208,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setPlayers((list) => list.filter((p) => p.clubId !== id))
         setTactics((list) => list.filter((t) => t.clubId !== id))
       },
-      clubLogo: (name) => logos.get(clubLogoKey(name)),
-      refreshClubLogo(name) {
-        const key = clubLogoKey(name)
-        logoAttempted.current.delete(key)
-        setLogos((m) => {
-          const next = new Map(m)
-          next.delete(key)
-          return next
-        })
-      },
-      logoSearching,
       players,
       tactics,
       roles: custom ?? DEFAULT_ROLES,
@@ -340,7 +289,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setClubDataTick((n) => n + 1)
       },
     }),
-    [loading, error, clubs, activeClub, logos, logoSearching, players, tactics, allPlayers, custom, reload, photoSearching, shortlist, history],
+    [loading, error, clubs, activeClub, players, tactics, allPlayers, custom, reload, photoSearching, shortlist, history],
   )
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>

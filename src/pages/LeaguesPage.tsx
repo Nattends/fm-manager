@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
+import { ClubLogo } from '@/components/ClubLogo'
 import { Flag } from '@/components/Nationality'
 import { EmptyState, PageHeader } from '@/components/layout'
 import { scoreColor, scoreText } from '@/components/styles'
@@ -235,6 +236,7 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
       <td className="px-2.5 py-1.5 max-lg:hidden">
         {best && (
           <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-300">
+            <ClubLogo name={best} size={16} />
             <span className="truncate">{best}</span>
             <span className="text-[11px] text-muted-foreground tabular-nums">{level(bestLevel)}</span>
           </span>
@@ -263,7 +265,9 @@ function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level }: {
     <tr className={cn('border-b border-border/30 bg-card/40 text-[12px] hover:bg-secondary/30', mine && 'bg-emerald-500/10')}
       title={unknown ? t.leagues.clubUnknownLevel : undefined}>
       <td className="px-2.5 py-1 text-right text-[11px] text-slate-600 tabular-nums">{rank}</td>
-      <td className={cn('py-1 pr-2.5 pl-8', mine ? 'font-medium text-emerald-300' : 'text-slate-300')}>{row.name}</td>
+      <td className={cn('py-1 pr-2.5 pl-8', mine ? 'font-medium text-emerald-300' : 'text-slate-300')}>
+        <span className="inline-flex min-w-0 items-center gap-1.5"><ClubLogo name={row.name} size={16} /><span className="truncate">{row.name}</span></span>
+      </td>
       <td className="px-2.5 py-1">
         <span className="inline-flex items-center gap-1.5 text-slate-400">
           {row.nation && <Flag code={row.nation} />}<span className="truncate">{nation}</span>

@@ -1,9 +1,12 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
-import { DatabaseIcon, DicesIcon, DownloadIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, Trash2Icon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
+import { DatabaseIcon, DicesIcon, DownloadIcon, HistoryIcon, Loader2Icon, RefreshCwIcon, SquareIcon, Trash2Icon, UploadIcon, UsersIcon, UserMinusIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { clearLogoCache, prefetchClubLogos, stopPrefetch, useLogoStatus } from '@/lib/clubLogos'
 import { askConfirm } from '@/lib/confirm'
+import { loadScouting, peekScouting } from '@/data/fmSave'
+import { clubsToPrefetch } from '@/domain/logoQueue'
 import { changeAttrThreshold, resetAttrThresholds, useAttrThresholds } from '@/lib/attrThresholds'
 import { LOGO_STYLES, setLogoStyle, useLogoStyle } from '@/lib/logoStyle'
 import { getSaveLink, setAutoRefresh } from '@/lib/saveLink'
@@ -62,6 +65,56 @@ function ArchivePanel({ clubId, busy }: { clubId: number; busy: boolean }) {
             <Trash2Icon />{t.history.archiveClear}
           </Button>
         )}
+      </div>
+    </Panel>
+  )
+}
+
+/** Cache des logos de club : téléchargement de tous les clubs de la base de scouting, progression, vidage. */
+function LogoCachePanel() {
+  const { t } = useI18n()
+  const status = useLogoStatus()
+  const [starting, setStarting] = useState(false)
+  const bulk = status.bulk
+  const start = async () => {
+    setStarting(true)
+    try {
+      const db = peekScouting() ?? await loadScouting()
+      if (!db) { toast.error(t.settings.logoCacheNoDb); return }
+      prefetchClubLogos(clubsToPrefetch(db.clubs, db.players))
+    } catch (e) {
+      toast.error(String(e))
+    } finally {
+      setStarting(false)
+    }
+  }
+  const clear = async () => {
+    if (!(await askConfirm(t.settings.logoCacheClearConfirm))) return
+    try { await clearLogoCache() } catch (e) { toast.error(String(e)) }
+  }
+  return (
+    <Panel title={t.settings.logoCache} className="md:col-span-2">
+      <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.logoCacheText}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[13px] tabular-nums">{t.settings.logoCacheInfo(status.cached, status.missing)}</span>
+        {bulk && (
+          <span className={cn('text-[13px] tabular-nums', bulk.error ? 'text-rose-300' : 'text-muted-foreground')}>
+            {bulk.error ? t.settings.logoCacheError(bulk.done, bulk.total)
+              : bulk.running ? t.clubs.logoProgress(bulk.done, bulk.total) : t.settings.logoCacheDone(bulk.done, bulk.total)}
+          </span>
+        )}
+        <div className="ml-auto flex flex-wrap gap-2">
+          {bulk?.running ? (
+            <Button variant="outline" size="sm" onClick={stopPrefetch}><SquareIcon />{t.settings.logoCacheStop}</Button>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => void start()} disabled={starting}>
+              {starting ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}{t.settings.logoCacheAll}
+            </Button>
+          )}
+          {status.cached + status.missing > 0 && (
+            <Button variant="outline" size="sm" onClick={() => void clear()}><Trash2Icon />{t.settings.logoCacheClear}</Button>
+          )}
+        </div>
       </div>
     </Panel>
   )
@@ -196,6 +249,8 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
               ))}
             </div>
           </Panel>
+
+          <LogoCachePanel />
 
           <Panel title={t.settings.attrColors} className="md:col-span-2">
             <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.attrColorsText}</p>

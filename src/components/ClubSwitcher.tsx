@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronsUpDownIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { refreshClubLogo } from '@/lib/clubLogos'
 import { askConfirm } from '@/lib/confirm'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,7 +15,7 @@ import { ClubLogo } from './ClubLogo'
 
 /** Sélecteur de club (une partie de FM par club) dans la barre du haut. */
 export function ClubSwitcher() {
-  const { clubs, activeClub, setActiveClub, createClub, renameClub, deleteClub, refreshClubLogo } = useStore()
+  const { clubs, activeClub, setActiveClub, createClub, renameClub, deleteClub } = useStore()
   const { t } = useI18n()
   /** Boîte de saisie du nom : création ou renommage du club actif. */
   const [editing, setEditing] = useState<'create' | 'rename' | null>(null)

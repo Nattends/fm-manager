@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { ClubLogo } from '@/components/ClubLogo'
 import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader } from '@/components/layout'
 import { useFilterBar } from '@/lib/windowMode'
 import { Flag } from '@/components/Nationality'
@@ -369,8 +370,9 @@ export function MoneyballPage() {
     {
       id: 'club', label: t.squad.col.club,
       cell: ({ player: p }) => (
-        <span className="block max-w-44 truncate text-slate-300" title={t.moneyball.clubLevel(level(levelOf(p.club)), level(levelOf(ownClub)))}>
-          {clubName(db, p.club) || '–'}
+        <span className="flex max-w-48 min-w-0 items-center gap-1.5 text-slate-300" title={t.moneyball.clubLevel(level(levelOf(p.club)), level(levelOf(ownClub)))}>
+          {clubName(db, p.club) && <ClubLogo name={clubName(db, p.club)} size={16} />}
+          <span className="truncate">{clubName(db, p.club) || '–'}</span>
         </span>
       ),
     },

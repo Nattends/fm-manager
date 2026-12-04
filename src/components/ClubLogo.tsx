@@ -1,4 +1,5 @@
 import { ArrowRightIcon, ShieldIcon } from 'lucide-react'
+import { useClubLogo } from '@/lib/clubLogos'
 import { useLogoStyle, type LogoStyle } from '@/lib/logoStyle'
 import { cn } from '@/lib/utils'
 import type { Player } from '@/domain/types'
@@ -11,7 +12,7 @@ const LOGO_FILTERS: Partial<Record<LogoStyle, string>> = {
   outline: 'drop-shadow(1px 0 0 #cbd5e1) drop-shadow(-1px 0 0 #cbd5e1) drop-shadow(0 1px 0 #cbd5e1) drop-shadow(0 -1px 0 #cbd5e1)',
 }
 
-/** Logo d'un club (cherché sur Transfermarkt d'après son nom), écusson neutre sinon. */
+/** Logo d'un club (cherché sur Transfermarkt d'après son nom, puis gardé en cache), écusson neutre sinon. */
 export function ClubLogo({ name, size = 18, className, variant }: {
   name: string
   size?: number
@@ -19,10 +20,9 @@ export function ClubLogo({ name, size = 18, className, variant }: {
   /** Style imposé (aperçu des réglages) ; sinon celui choisi dans Settings. */
   variant?: LogoStyle
 }) {
-  const { clubLogo } = useStore()
   const chosen = useLogoStyle()
   const style = variant ?? chosen
-  const logo = name.trim() ? clubLogo(name) : null
+  const logo = useClubLogo(name)
   if (logo && style === 'chip') {
     return (
       <span title={name} className={cn('inline-flex shrink-0 items-center justify-center rounded-md bg-slate-100 shadow-sm ring-1 ring-black/10', className)}

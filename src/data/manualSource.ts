@@ -121,10 +121,28 @@ export class ManualSource implements DataSource {
     await d.execute('DELETE FROM clubs WHERE id = $1', [id])
   }
 
-  async listClubLogos(): Promise<Map<string, string | null>> {
+  async listClubLogoIndex(): Promise<Map<string, boolean>> {
     const d = await db()
-    const rows = await d.select<{ key: string; logo: string | null }[]>('SELECT key, logo FROM club_logo_cache')
-    return new Map(rows.map((r) => [r.key, r.logo]))
+    const rows = await d.select<{ key: string; found: number | boolean }[]>('SELECT key, logo IS NOT NULL AS found FROM club_logo_cache')
+    return new Map(rows.map((r) => [r.key, Boolean(r.found)]))
+  }
+
+  async getClubLogos(keys: string[]): Promise<Map<string, string>> {
+    const d = await db()
+    const out = new Map<string, string>()
+    // par paquets : limite du nombre de paramètres d'une requête SQLite
+    for (let i = 0; i < keys.length; i += 200) {
+      const chunk = keys.slice(i, i + 200)
+      const rows = await d.select<{ key: string; logo: string | null }[]>(
+        `SELECT key, logo FROM club_logo_cache WHERE key IN (${chunk.map((_, j) => `$${j + 1}`).join(', ')})`, chunk)
+      for (const r of rows) if (r.logo) out.set(r.key, r.logo)
+    }
+    return out
+  }
+
+  async clearClubLogos(): Promise<void> {
+    const d = await db()
+    await d.execute('DELETE FROM club_logo_cache')
   }
 
   async cacheClubLogo(key: string, logo: string | null): Promise<void> {

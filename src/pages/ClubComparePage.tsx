@@ -275,6 +275,7 @@ function ClubPicker({ db, order, levels, value, onChange, placeholder }: {
               {found.map((i) => (
                 <CommandItem key={i} value={`club-${i}`} data-checked={i === value} onSelect={() => { onChange(i); setOpen(false) }}>
                   {db.clubs[i].nation ? <Flag code={db.clubs[i].nation} /> : <span className="w-4" />}
+                  <ClubLogo name={db.clubs[i].name} size={16} />
                   <span className="min-w-0 flex-1 truncate text-[13px]">{db.clubs[i].name}</span>
                   <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums" title={t.clubCompare.levelHint}>{level(i)}</span>
                 </CommandItem>

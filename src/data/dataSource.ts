@@ -30,9 +30,13 @@ export interface DataSource {
   saveClub(club: Omit<Club, 'id'> & { id?: number }): Promise<Club>
   /** Supprime le club avec ses joueurs et ses tactiques. */
   deleteClub(id: number): Promise<void>
-  /** Cache des logos de club : undefined = jamais cherché, null = aucun logo trouvé. */
-  listClubLogos(): Promise<Map<string, string | null>>
+  /** Clés du cache des logos de club : vrai = logo trouvé, faux = aucun logo ; absente = jamais cherché. */
+  listClubLogoIndex(): Promise<Map<string, boolean>>
+  /** Logos (data URL) des clés demandées ; une clé absente ou sans logo n'est pas dans le résultat. */
+  getClubLogos(keys: string[]): Promise<Map<string, string>>
   cacheClubLogo(key: string, logo: string | null): Promise<void>
+  /** Vide le cache des logos. */
+  clearClubLogos(): Promise<void>
 
   /** Joueurs de tous les clubs. */
   listPlayers(): Promise<Player[]>

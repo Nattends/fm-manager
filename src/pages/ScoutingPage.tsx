@@ -9,6 +9,7 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
+import { ClubLogo } from '@/components/ClubLogo'
 import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader, SectionTitle } from '@/components/layout'
 import { HistoryPanel } from '@/components/HistoryPanel'
 import { usePlayerHistory } from '@/lib/usePlayerHistory'
@@ -264,10 +265,14 @@ export function ScoutingPage() {
       label: t.squad.col.club, cellClass: 'max-w-56',
       cell: ({ player: p }) => {
         const owner = clubName(db, p.owner)
+        const club = clubName(db, p.club)
         return (
-          <span className="block truncate text-slate-300" title={owner ? t.scouting.loanFrom(owner) : undefined}>
-            {clubName(db, p.club) || <span className="text-muted-foreground">{t.scouting.free}</span>}
-            {owner && <span className="text-muted-foreground"> · {t.scouting.loanFrom(owner)}</span>}
+          <span className="flex min-w-0 items-center gap-1.5 text-slate-300" title={owner ? t.scouting.loanFrom(owner) : undefined}>
+            {club && <ClubLogo name={club} size={16} />}
+            <span className="truncate">
+              {club || <span className="text-muted-foreground">{t.scouting.free}</span>}
+              {owner && <span className="text-muted-foreground"> · {t.scouting.loanFrom(owner)}</span>}
+            </span>
           </span>
         )
       },

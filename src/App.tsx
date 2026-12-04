@@ -1,5 +1,6 @@
 import { LayoutGridIcon, Loader2Icon, RadarIcon, RefreshCwIcon, SettingsIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
 import { cn } from '@/lib/utils'
@@ -58,7 +59,9 @@ function loadPage(): PageRef {
 }
 
 export default function App() {
-  const { loading, error, photoSearching, logoSearching, activeClub } = useStore()
+  const { loading, error, photoSearching, activeClub } = useStore()
+  const logos = useLogoStatus()
+  const logoBulk = logos.bulk?.running ? logos.bulk : null
   const { t } = useI18n()
   const [page, setPageState] = useState<PageRef>(loadPage)
 
@@ -157,7 +160,12 @@ export default function App() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            {logoSearching && !photoSearching && (
+            {logoBulk ? (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums" title={t.clubs.logoProgress(logoBulk.done, logoBulk.total)}>
+                <Loader2Icon className="size-3.5 animate-spin" />
+                <span className="max-xl:hidden">{t.clubs.logoProgress(logoBulk.done, logoBulk.total)}</span>
+              </span>
+            ) : logos.searching && !photoSearching && (
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t.clubs.searchingLogo}>
                 <Loader2Icon className="size-3.5 animate-spin" />
                 <span className="max-xl:hidden">{t.clubs.searchingLogo}</span>
