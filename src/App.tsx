@@ -12,6 +12,7 @@ import { ClubSwitcher } from '@/components/ClubSwitcher'
 import { autoInstallUpdate, offerUpdate } from '@/components/updateToast'
 import { NAV, pageKey, parsePage, SECTIONS, type PageRef, type Section, type SubPage } from './domain/navigation'
 import { useI18n } from './i18n'
+import { ChangelogPage } from './pages/ChangelogPage'
 import { ClubComparePage } from './pages/ClubComparePage'
 import { LeaguesPage } from './pages/LeaguesPage'
 import { MoneyballPage } from './pages/MoneyballPage'
@@ -41,6 +42,7 @@ const PAGES: Record<SubPage, () => ReactNode> = {
   general: () => <SettingsPage section="general" />,
   data: () => <SettingsPage section="data" />,
   rating: () => <SettingsPage section="rating" />,
+  versions: () => <ChangelogPage />,
 }
 
 const SECTION_ICONS: Record<Section, typeof UsersIcon> = {

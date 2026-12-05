@@ -4,7 +4,7 @@ export const NAV = {
   squad: ['first', 'loaned', 'youth', 'progress', 'planning'],
   tactic: ['lineup', 'roles'],
   recruit: ['scouting', 'moneyball', 'clubs', 'leagues'],
-  settings: ['general', 'data', 'rating'],
+  settings: ['general', 'data', 'rating', 'versions'],
 } as const
 
 export type Section = keyof typeof NAV

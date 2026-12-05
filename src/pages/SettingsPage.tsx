@@ -31,7 +31,7 @@ import { randomTeam } from '@/domain/randomSquad'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
-export type SettingsSection = 'general' | 'data' | 'rating'
+export type SettingsSection = 'general' | 'data' | 'rating' // « versions » : ChangelogPage
 
 /** Archives de la base de scouting du club (historique de tous les joueurs) : taille et suppression. */
 function ArchivePanel({ clubId, busy }: { clubId: number; busy: boolean }) {

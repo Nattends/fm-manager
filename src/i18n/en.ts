@@ -50,6 +50,7 @@ export const en = {
       general: 'General',
       data: 'Data',
       rating: 'Rating method',
+      versions: 'Version history',
     } satisfies Record<SubPage, string>,
   },
   status: {
@@ -367,6 +368,12 @@ export const en = {
     noClub: 'No club found.',
     missing: (n: number) => `${n} player(s) of the app are no longer in this squad and stay unchanged.`,
     keptHint: 'Stars, value, status, notes and photos are kept: they are not read from the save. Wages are weekly, in euros.',
+  },
+  changelog: {
+    search: 'Search the changes…',
+    installed: 'Installed',
+    empty: 'No version history in this build.',
+    noMatch: 'No version matches this search.',
   },
   updates: {
     title: 'Updates',
