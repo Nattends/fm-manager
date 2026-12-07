@@ -43,6 +43,12 @@ export function sampleSize(db: ScoutDb, group: OutputGroup): number {
   return byStat ? Math.max(0, ...[...byStat.values()].map((v) => v.length)) : 0
 }
 
+/** Valeurs triées d'une stat dans l'échantillon du groupe (null si trop peu de joueurs pour un percentile). */
+export function statSample(db: ScoutDb, stat: SeasonStat, group: OutputGroup | null): Float64Array | null {
+  const sorted = group ? tableOf(db).get(group)?.get(stat) : undefined
+  return sorted && sorted.length >= PERCENTILE_MIN_SAMPLE ? sorted : null
+}
+
 /** Part (0-100) des joueurs du groupe qui font moins bien (valeur plus basse, ou plus haute si lowerBetter) ; les égalités comptent pour moitié. null si inconnu. */
 export function statPercentile(db: ScoutDb, p: ScoutPlayer, stat: SeasonStat, group = statGroupOf(p)): number | null {
   const v = seasonStat(p, stat)

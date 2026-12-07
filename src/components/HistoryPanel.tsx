@@ -1,9 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SectionTitle } from '@/components/layout'
 import { Ability, AvgRating } from '@/components/ui'
+import { dayIndex, nearestIndex, niceTicks } from '@/domain/chart'
 import { progressOf, snapshotRating, type HistoryEntry } from '@/domain/history'
 import type { RoleDefinition } from '@/domain/types'
+import { useElementWidth } from '@/lib/useElementWidth'
 import { useI18n } from '@/i18n'
 
 /** Variation signée et colorée (« +3 », « −1 »), rien si elle est nulle ou inconnue. */
@@ -17,54 +19,181 @@ export function Delta({ value, digits = 0, className }: { value: number | null; 
   )
 }
 
-const CHART_W = 320
-const CHART_H = 110
-const PAD = { left: 26, right: 8, top: 8, bottom: 16 }
+type SeriesKey = 'ca' | 'pa' | 'rating' | 'value'
+interface Row { e: HistoryEntry; rating: number }
 
-/** Courbes CA / PA (1-200) et meilleure note (0-100, ramenée sur 200) au fil des instantanés. */
-function ProgressChart({ points }: { points: { date: string; ca: number | null; pa: number | null; rating: number }[] }) {
-  const { t } = useI18n()
-  const x = (i: number) => PAD.left + (points.length === 1 ? 0 : (i / (points.length - 1)) * (CHART_W - PAD.left - PAD.right))
-  const values = points.flatMap((p) => [p.ca, p.pa, p.rating * 2]).filter((v): v is number => v !== null && v > 0)
-  const lo = Math.max(0, Math.floor((Math.min(...values) - 10) / 20) * 20)
-  const hi = Math.min(200, Math.ceil((Math.max(...values) + 10) / 20) * 20)
-  const y = (v: number) => PAD.top + (1 - (v - lo) / Math.max(1, hi - lo)) * (CHART_H - PAD.top - PAD.bottom)
-  const line = (get: (p: (typeof points)[number]) => number | null) =>
-    points.map((p, i) => [i, get(p)] as const).filter(([, v]) => v !== null && v > 0)
-      .map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v!).toFixed(1)}`).join(' ')
-  const series = [
-    { key: 'pa', label: t.squad.col.pa, cls: 'stroke-sky-400/70', dash: '4 3', get: (p: (typeof points)[number]) => p.pa },
-    { key: 'ca', label: t.squad.col.ca, cls: 'stroke-emerald-400', dash: undefined, get: (p: (typeof points)[number]) => p.ca },
-    { key: 'rating', label: t.history.ratingX2, cls: 'stroke-amber-300', dash: undefined, get: (p: (typeof points)[number]) => p.rating * 2 },
-  ]
+const SERIES_KEY = 'history.series'
+const DEFAULT_SERIES: SeriesKey[] = ['ca', 'pa', 'rating']
+
+function loadSeries(): Set<SeriesKey> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SERIES_KEY) ?? 'null') as unknown
+    if (Array.isArray(raw)) return new Set(raw.filter((k): k is SeriesKey => ['ca', 'pa', 'rating', 'value'].includes(k)))
+  } catch { /* ignoré */ }
+  return new Set(DEFAULT_SERIES)
+}
+
+function saveSeries(s: Set<SeriesKey>) {
+  try { localStorage.setItem(SERIES_KEY, JSON.stringify([...s])) } catch { /* ignoré */ }
+}
+
+const SERIES: { key: SeriesKey; stroke: string; fill: string; dash?: string; get: (r: Row) => number | null }[] = [
+  { key: 'pa', stroke: 'stroke-sky-400/80', fill: 'fill-sky-400', dash: '4 3', get: (r) => r.e.data.pa },
+  { key: 'ca', stroke: 'stroke-emerald-400', fill: 'fill-emerald-400', get: (r) => r.e.data.ca },
+  { key: 'rating', stroke: 'stroke-amber-300', fill: 'fill-amber-300', get: (r) => (r.rating > 0 ? r.rating * 2 : null) },
+  { key: 'value', stroke: 'stroke-fuchsia-400/80', fill: 'fill-fuchsia-400', dash: '1 3', get: (r) => r.e.data.value },
+]
+
+const PAD = { left: 30, right: 10, top: 10, bottom: 20 }
+
+/**
+ * Courbes CA / PA (1-200), meilleure note (0-100, ramenée sur 200) et valeur (axe de droite) au fil des instantanés,
+ * dates à l'échelle du temps. Survol : repère vertical et détail de l'instantané le plus proche (partagé avec le tableau).
+ */
+function ProgressChart({ rows, hover, onHover, compact }: {
+  rows: Row[]
+  hover: number | null
+  onHover: (i: number | null) => void
+  compact: boolean
+}) {
+  const { t, money, date } = useI18n()
+  const [ref, width] = useElementWidth()
+  const [shown, setShown] = useState(loadSeries)
+  const toggle = (key: SeriesKey) => setShown((prev) => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    saveSeries(next)
+    return next
+  })
+
+  const height = compact ? 150 : 190
+  const days = rows.map((r) => dayIndex(r.e.gameDate))
+  const valueOn = shown.has('value') && rows.some((r) => (r.e.data.value ?? 0) > 0)
+  const pad = { ...PAD, right: valueOn ? 46 : PAD.right }
+  const plotW = Math.max(10, width - pad.left - pad.right)
+  const plotH = height - pad.top - pad.bottom
+  const first = days[0]
+  const span = days[days.length - 1] - first
+  const x = (i: number) => pad.left + (span > 0 ? ((days[i] - first) / span) * plotW : plotW / 2)
+
+  const left = SERIES.filter((s) => s.key !== 'value' && shown.has(s.key))
+  const leftValues = rows.flatMap((r) => left.map((s) => s.get(r))).filter((v): v is number => v !== null && v > 0)
+  const leftAxis = niceTicks(leftValues.length ? Math.max(0, Math.min(...leftValues) - 5) : 0, leftValues.length ? Math.min(200, Math.max(...leftValues) + 5) : 200, 4)
+  const values = rows.map((r) => r.e.data.value).filter((v): v is number => v !== null && v > 0)
+  const rightAxis = niceTicks(0, values.length ? Math.max(...values) : 1, 4)
+  const yOf = (axis: { lo: number; hi: number }) => (v: number) => pad.top + (1 - (v - axis.lo) / Math.max(1e-9, axis.hi - axis.lo)) * plotH
+  const yLeft = yOf(leftAxis)
+  const yRight = yOf(rightAxis)
+  const active = SERIES.filter((s) => shown.has(s.key) && (s.key !== 'value' || valueOn))
+  const yFor = (s: (typeof SERIES)[number]) => (s.key === 'value' ? yRight : yLeft)
+
+  const path = (s: (typeof SERIES)[number]) => rows.map((r, i) => [i, s.get(r)] as const).filter(([, v]) => v !== null && v > 0)
+    .map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${yFor(s)(v!).toFixed(1)}`).join(' ')
+
+  const move = (ev: ReactPointerEvent<SVGRectElement>) => {
+    const box = ev.currentTarget.getBoundingClientRect()
+    const px = ev.clientX - box.left + pad.left
+    onHover(nearestIndex(rows.map((_, i) => x(i)), px))
+  }
+
+  const h = hover !== null && hover < rows.length ? hover : null
+  const hr = h !== null ? rows[h] : null
+  const prev = h !== null && h > 0 ? rows[h - 1] : null
+  const tipLeft = h !== null && x(h) > width / 2
+
   return (
     <div>
-      <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} className="h-auto w-full max-w-xl" role="img" aria-label={t.history.chart}>
-        {[lo, (lo + hi) / 2, hi].map((v) => (
-          <g key={v}>
-            <line x1={PAD.left} x2={CHART_W - PAD.right} y1={y(v)} y2={y(v)} className="stroke-border" strokeWidth={0.5} />
-            <text x={PAD.left - 4} y={y(v) + 3} textAnchor="end" className="fill-muted-foreground text-[8px]">{v}</text>
-          </g>
-        ))}
-        {series.map((s) => (
-          <path key={s.key} d={line(s.get)} fill="none" strokeWidth={1.6} strokeDasharray={s.dash} className={s.cls} strokeLinejoin="round" />
-        ))}
-        {points.map((p, i) => series.map((s) => {
-          const v = s.get(p)
-          return v !== null && v > 0 ? <circle key={`${s.key}${i}`} cx={x(i)} cy={y(v)} r={2} className={cn('fill-background', s.cls)} strokeWidth={1.2} /> : null
-        }))}
-        {points.length > 1 && [0, points.length - 1].map((i) => (
-          <text key={i} x={x(i)} y={CHART_H - 3} textAnchor={i ? 'end' : 'start'} className="fill-muted-foreground text-[8px]">{points[i].date}</text>
-        ))}
-      </svg>
-      <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-        {series.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5">
-            <svg width="14" height="4" aria-hidden><line x1="0" x2="14" y1="2" y2="2" strokeWidth="2" strokeDasharray={s.dash} className={s.cls} /></svg>
-            {s.label}
-          </span>
-        ))}
+      <div ref={ref} className="relative w-full select-none" style={{ height }}>
+        {width > 0 && (
+          <svg width={width} height={height} className="block" role="img" aria-label={t.history.chart}>
+            {leftAxis.ticks.map((v) => (
+              <g key={`l${v}`}>
+                <line x1={pad.left} x2={width - pad.right} y1={yLeft(v)} y2={yLeft(v)} className="stroke-border" strokeWidth={0.6} />
+                <text x={pad.left - 5} y={yLeft(v) + 3} textAnchor="end" className="fill-muted-foreground text-[10px] tabular-nums">{v}</text>
+              </g>
+            ))}
+            {valueOn && rightAxis.ticks.map((v) => (
+              <text key={`r${v}`} x={width - pad.right + 5} y={yRight(v) + 3} className="fill-fuchsia-300/70 text-[10px] tabular-nums">{money(v)}</text>
+            ))}
+            {rows.map((r, i) => (
+              <line key={r.e.gameDate} x1={x(i)} x2={x(i)} y1={height - pad.bottom} y2={height - pad.bottom + 3} className="stroke-muted-foreground/60" />
+            ))}
+            {rows.length > 1 && [0, rows.length - 1].map((i) => (
+              <text key={i} x={x(i)} y={height - 5} textAnchor={i ? 'end' : 'start'} className="fill-muted-foreground text-[10px]">{date(rows[i].e.gameDate)}</text>
+            ))}
+            {h !== null && <line x1={x(h)} x2={x(h)} y1={pad.top} y2={height - pad.bottom} className="stroke-slate-400/60" strokeDasharray="3 3" />}
+            {active.map((s) => (
+              <path key={s.key} d={path(s)} fill="none" strokeWidth={1.8} strokeDasharray={s.dash} className={s.stroke} strokeLinejoin="round" strokeLinecap="round" />
+            ))}
+            {active.map((s) => rows.map((r, i) => {
+              const v = s.get(r)
+              if (v === null || v <= 0) return null
+              const on = i === h
+              return <circle key={`${s.key}${i}`} cx={x(i)} cy={yFor(s)(v)} r={on ? 4 : 2.4}
+                className={cn(on ? s.fill : 'fill-background', s.stroke)} strokeWidth={1.4} />
+            }))}
+            <rect x={pad.left} y={0} width={plotW} height={height} fill="transparent" className="cursor-crosshair"
+              onPointerMove={move} onPointerDown={move} onPointerLeave={() => onHover(null)} />
+          </svg>
+        )}
+        {hr && h !== null && (
+          <div className={cn('pointer-events-none absolute top-1 z-10 w-48 rounded-md border border-border bg-popover/95 px-2.5 py-2 text-[11px] shadow-lg shadow-black/40',
+            tipLeft ? '-translate-x-[calc(100%+10px)]' : 'translate-x-[10px]')}
+            style={{ left: x(h) }}>
+            <div className="mb-1 flex items-baseline justify-between gap-2">
+              <span className="font-semibold text-slate-100">{date(hr.e.gameDate)}</span>
+              {hr.e.data.age > 0 && <span className="text-muted-foreground">{t.player.ageValue(hr.e.data.age)}</span>}
+            </div>
+            {hr.e.data.club && <div className="mb-1 truncate text-muted-foreground">{hr.e.data.club}</div>}
+            <TipRow swatch="bg-emerald-400" label={t.squad.col.ca}>
+              <Ability value={hr.e.data.ca} kind="ca" />
+              <Delta value={prev && hr.e.data.ca !== null && prev.e.data.ca !== null ? hr.e.data.ca - prev.e.data.ca : null} className="w-8 text-right" />
+            </TipRow>
+            <TipRow swatch="bg-sky-400" label={t.squad.col.pa}>
+              <Ability value={hr.e.data.pa} kind="pa" />
+              <Delta value={prev && hr.e.data.pa !== null && prev.e.data.pa !== null ? hr.e.data.pa - prev.e.data.pa : null} className="w-8 text-right" />
+            </TipRow>
+            <TipRow swatch="bg-amber-300" label={t.history.bestRating}>
+              <span className="tabular-nums text-slate-100">{hr.rating ? hr.rating.toFixed(1) : '–'}</span>
+              <Delta value={prev ? hr.rating - prev.rating : null} digits={1} className="w-8 text-right" />
+            </TipRow>
+            <TipRow swatch="bg-fuchsia-400" label={t.player.value}>
+              <span className="tabular-nums text-slate-100">{money(hr.e.data.value)}</span>
+              <span className="w-8" />
+            </TipRow>
+            <TipRow label={t.rating.avg}>
+              <AvgRating value={hr.e.data.avgRating} matches={hr.e.data.ratedMatches} />
+              <span className="w-8" />
+            </TipRow>
+          </div>
+        )}
       </div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
+        {SERIES.map((s) => {
+          const on = shown.has(s.key)
+          return (
+            <button key={s.key} type="button" onClick={() => toggle(s.key)} aria-pressed={on} title={t.history.toggleSeries}
+              className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 transition-colors',
+                on ? 'border-border bg-secondary/60 text-slate-200 hover:bg-secondary' : 'border-dashed border-border/70 text-slate-500 hover:text-slate-300')}>
+              <svg width="14" height="4" aria-hidden className={on ? '' : 'opacity-40'}>
+                <line x1="0" x2="14" y1="2" y2="2" strokeWidth="2" strokeDasharray={s.dash} className={s.stroke} />
+              </svg>
+              {s.key === 'rating' ? t.history.ratingX2 : s.key === 'value' ? t.player.value : s.key === 'ca' ? t.squad.col.ca : t.squad.col.pa}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function TipRow({ swatch, label, children }: { swatch?: string; label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-1.5 py-px">
+      <span className={cn('size-1.5 shrink-0 rounded-full', swatch ?? 'bg-transparent')} />
+      <span className="flex-1 text-muted-foreground">{label}</span>
+      {children}
     </div>
   )
 }
@@ -74,13 +203,14 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
   const { t, money, date } = useI18n()
   const rows = useMemo(() => history.map((e) => ({ e, rating: snapshotRating(e.data, roles) })), [history, roles])
   const progress = useMemo(() => progressOf(history, roles), [history, roles])
+  const [hover, setHover] = useState<number | null>(null)
   if (!history.length) return <p className="text-sm text-muted-foreground">{t.history.empty}</p>
-  const shown = compact ? rows.slice(-4) : rows
+  // en compact, seules les dernières lignes du tableau (le graphique garde tout l'historique)
+  const offset = compact ? Math.max(0, rows.length - 4) : 0
+  const shown = rows.slice(offset)
   return (
     <div className="space-y-4">
-      {history.length > 1 && (
-        <ProgressChart points={rows.map(({ e, rating }) => ({ date: e.gameDate, ca: e.data.ca, pa: e.data.pa, rating }))} />
-      )}
+      {history.length > 1 && <ProgressChart rows={rows} hover={hover} onHover={setHover} compact={compact} />}
       {progress && (
         <div>
           <SectionTitle>{t.history.since(date(progress.first.gameDate))}</SectionTitle>
@@ -102,7 +232,7 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-xs" onPointerLeave={() => setHover(null)}>
           <thead className="text-left text-[11px] text-muted-foreground">
             <tr>
               <th className="py-1 pr-2 font-normal">{t.history.date}</th>
@@ -117,11 +247,13 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
             </tr>
           </thead>
           <tbody>
-            {shown.map(({ e, rating }, i) => {
-              const prev = i > 0 ? shown[i - 1] : null
+            {shown.map(({ e, rating }, k) => {
+              const i = offset + k
+              const prev = i > 0 ? rows[i - 1] : null
               return (
-                <tr key={e.gameDate} className="border-t border-border/50">
-                  <td className="py-1 pr-2 text-slate-300">{date(e.gameDate)}</td>
+                <tr key={e.gameDate} onPointerEnter={() => setHover(i)}
+                  className={cn('border-t border-border/50 transition-colors', hover === i && 'bg-secondary/60')}>
+                  <td className="py-1 pr-2 pl-1 text-slate-300">{date(e.gameDate)}</td>
                   <td className="py-1 pr-2 text-right tabular-nums">{e.data.age || '–'}</td>
                   <td className="py-1 pr-2 text-right"><Ability value={e.data.ca} kind="ca" className="text-[11px]" /></td>
                   <td className="py-1 pr-2 text-right"><Ability value={e.data.pa} kind="pa" className="text-[11px]" /></td>

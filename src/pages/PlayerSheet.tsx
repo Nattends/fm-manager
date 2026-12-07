@@ -17,11 +17,12 @@ import { Nationality } from '@/components/Nationality'
 import { PositionPitch } from '@/components/PositionPitch'
 import { HistoryPanel } from '@/components/HistoryPanel'
 import { EmptyState, SectionTitle } from '@/components/layout'
-import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars, StatBar } from '@/components/ui'
-import { attrColor } from '@/components/styles'
-import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
+import { AttributeGrid, BestRoleList } from '@/components/RoleFocus'
+import { useRoleFocus } from '@/lib/useRoleFocus'
+import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
+import type { AttributeGroup } from '@/domain/attributes'
 import { POSITIONS } from '@/domain/positions'
-import { allRoleRatings, bestRole } from '@/domain/rating'
+import { allRoleRatings, rolesForPlayer } from '@/domain/rating'
 import { matchesSearch } from '@/domain/search'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useI18n } from '@/i18n'
@@ -40,10 +41,14 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
   const [roleSearch, setRoleSearch] = useState('')
   const [playedOnly, setPlayedOnly] = useState(true)
   const playerHistory = usePlayerHistory({ playerId })
+  const [tab, setTab] = useState('attributes')
+  // rôle survolé / épinglé : ses attributs clés ressortent dans l'onglet Attributs, ses postes sur le mini-terrain
+  const focus = useRoleFocus()
   const player = players.find((p) => p.id === playerId)
   if (!player) return null
 
-  const best = bestRole(player, roles)
+  const best5 = rolesForPlayer(player, roles).slice(0, 5)
+  const best = best5[0]
   const isGk = player.positions.GK !== undefined
   const groups: AttributeGroup[] = isGk ? ['goalkeeping', 'technical', 'mental', 'physical'] : ['technical', 'mental', 'physical']
   const hasAttrs = Object.keys(player.attributes).length > 0
@@ -144,7 +149,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
         {/* Corps : onglets, et le mini-terrain des postes sur le côté en ≥ xl (intégré sous les attributs en < xl) */}
         <div className="flex min-h-[24rem] min-w-0 flex-1 overflow-hidden">
-        <Tabs defaultValue="attributes" className="min-h-0 min-w-0 flex-1 gap-0">
+        <Tabs value={tab} onValueChange={setTab} className="min-h-0 min-w-0 flex-1 gap-0">
           <TabsList variant="line" className="w-full justify-start border-b border-border px-4 xl:px-5">
             <TabsTrigger value="attributes" className="flex-none px-3">{t.player.tabAttributes}</TabsTrigger>
             <TabsTrigger value="roles" className="flex-none px-3">{t.player.tabRoles}</TabsTrigger>
@@ -160,28 +165,14 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
           <TabsContent value="attributes" className="min-h-0 overflow-y-auto p-4 xl:p-5">
             {hasAttrs ? (
               <div className="space-y-5">
-                <div className={cn('grid gap-5', groups.length === 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')}>
-                  {groups.map((g) => (
-                    <div key={g}>
-                      <SectionTitle>{t.attributeGroups[g]}</SectionTitle>
-                      <div className="space-y-0.5">
-                        {attributesOf(g).map((a) => (
-                          <div key={a} className={cn('grid grid-cols-[minmax(0,1fr)_3.5rem_1.5rem] items-center gap-2 rounded px-1.5 py-0.5 text-[13px] odd:bg-secondary/30',
-                            // trait au-dessus des coups de pied arrêtés (sans élément en plus, pour garder l'alternance des lignes)
-                            a === FIRST_SET_PIECE && 'relative mt-3 before:absolute before:inset-x-1.5 before:-top-[7px] before:border-t before:border-border')}>
-                            <span className="truncate text-slate-300">{t.attributes[a]}</span>
-                            <StatBar value={player.attributes[a]} max={20} kind="attr" className="h-1" />
-                            <span className={cn('text-right font-semibold tabular-nums', attrColor(player.attributes[a]))}>{player.attributes[a] ?? '–'}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="border-t border-border pt-4 xl:hidden">
-                  <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
-                  <div className="max-w-52">
-                    <PositionPitch positions={player.positions} />
+                <AttributeGrid attributes={player.attributes} groups={groups} focus={focus}
+                  className={cn('grid gap-5', groups.length === 4 ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')} />
+                {/* < xl : meilleurs rôles et postes côte à côte sous les attributs, sur toute la largeur */}
+                <div className="grid grid-cols-[minmax(0,1fr)_9rem] gap-5 border-t border-border pt-4 sm:grid-cols-[minmax(0,1fr)_11rem] xl:hidden">
+                  <BestRoleList items={best5} focus={focus} />
+                  <div className="min-w-0">
+                    <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
+                    <PositionPitch positions={player.positions} highlight={focus.focus?.positions} />
                   </div>
                 </div>
               </div>
@@ -207,7 +198,10 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 xl:px-5">
               <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
                 {ratings.map(({ role, rating, playsPosition }) => (
-                  <div key={role.id} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-secondary/40">
+                  <button key={role.id} type="button" title={t.player.focusRoleOpen}
+                    onClick={() => { focus.pin(role); setTab('attributes') }}
+                    className={cn('flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left hover:bg-secondary/40',
+                      focus.pinned?.id === role.id && 'bg-emerald-500/10 ring-1 ring-emerald-500/40')}>
                     <span className="min-w-0">
                       <span className={cn('block truncate text-[13px]', playsPosition ? 'text-slate-200' : 'text-slate-500')}>{roleName(role)}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">
@@ -223,7 +217,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
                       )}
                       <RatingBadge rating={rating} />
                     </span>
-                  </div>
+                  </button>
                 ))}
               </div>
               {ratings.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t.tactic.noRole}</p>}
@@ -255,9 +249,12 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             </div>
           </TabsContent>
         </Tabs>
-          <aside className="hidden w-64 shrink-0 flex-col border-l border-border p-4 xl:flex">
-            <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
-            <PositionPitch positions={player.positions} fill className="min-h-0 flex-1" />
+          <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4 xl:flex">
+            <BestRoleList items={best5} focus={focus} />
+            <div className="flex min-h-56 flex-1 flex-col">
+              <SectionTitle>{t.player.positions.replace(' *', '')}</SectionTitle>
+              <PositionPitch positions={player.positions} highlight={focus.focus?.positions} fill className="min-h-0 flex-1" />
+            </div>
           </aside>
         </div>
 

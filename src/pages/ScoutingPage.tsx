@@ -481,7 +481,7 @@ export function ScoutingPage() {
               extra={<>
                 <ScoutStats db={db} player={selected} />
                 {selectedHistory.length > 1 && (
-                  <div className="border-b border-border p-4">
+                  <div>
                     <SectionTitle>{t.history.shortlistHistory}</SectionTitle>
                     <HistoryPanel history={selectedHistory} roles={bestRoles} compact />
                   </div>

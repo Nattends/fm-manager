@@ -196,6 +196,10 @@ export const en = {
     positionRequired: 'Select at least one position.',
     noAttributes: 'No attributes entered yet, so this player has no role rating. Click “Edit” to add attributes.',
     positionNotPlayed: 'position not played',
+    focusRole: 'Hover to highlight the key attributes and positions of this role, click to keep it highlighted',
+    focusRoleOpen: 'Click to highlight the attributes of this role',
+    keyAttribute: 'Key',
+    preferredAttribute: 'Preferable',
     lowerFamiliarity: 'Lower',
     baseRatingTitle: 'Rating from attributes alone × position familiarity penalty',
     deleteConfirm: (name: string) => `Delete ${name}? This cannot be undone.`,
@@ -567,7 +571,10 @@ export const en = {
     statsNone: 'No stats this season.',
     statsBasic: 'Only goals and ratings are tracked in this league.',
     statsOld: 'Refresh the database to see crosses, aerial duels, fouls and goalkeeping stats.',
-    statsGroup: {
+    statOpen: 'Click to see how this stat is spread among players of the same position',
+    distribution: (median: string, pct: number, n: number, group: string) =>
+      `Median ${median} · better than ${pct}% of ${n.toLocaleString()} ${group}`,
+    distributionBin: (from: string, to: string, n: number) => `${from} – ${to}: ${n.toLocaleString()} player${n > 1 ? 's' : ''}`,    statsGroup: {
       attack: 'Shooting', creation: 'Creation & passing', defence: 'Defending & duels', discipline: 'Discipline', goalkeeping: 'Goalkeeping',
     },
     percentileHint: (group: string, n: number, minutes: number) =>
@@ -641,6 +648,7 @@ export const en = {
     season: (minutes: string) => `Season · ${minutes} min`,
     per90: 'per 90',
     groupMean: 'position avg.',
+    versusMean: (gap: string) => `${gap} vs the position average`,
     stat: { goals: 'Goals', assists: 'Assists', xg: 'xG', xa: 'xA', shotsOnTarget: 'Shots on target', dribbles: 'Dribbles', tacklesWon: 'Tackles won', passes: 'Passes', passPct: 'Pass completion',
       aerialsWon: 'Aerial duels won', aerialPct: 'Aerial success', crossPct: 'Cross completion', savePct: 'Save rate', conceded: 'Goals conceded', rating: 'Average rating' },
     limits: 'Missing data in the save: contract end and wage unknown for about half of the players, transfer value for a quarter, detailed stats for leagues without tracking. Progressive passes, interceptions and clean sheets are not decoded yet.',
@@ -741,6 +749,7 @@ export const en = {
     hint: 'One snapshot per game date, taken when the save is read. Refresh after each in-game session to follow progress.',
     chart: 'CA, PA and best rating over time',
     ratingX2: 'Best rating ×2',
+    toggleSeries: 'Show / hide this curve',
     since: (date: string) => `Since ${date}`,
     bestRating: 'Best rating',
     attributes: 'Attributes',

@@ -194,7 +194,7 @@ export function YouthPage() {
           </div>
           <DetailPane open={!!selected} onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}>
             {selected && <PlayerDetail player={selected} roles={bestRoles} onCompare={setComparing}
-              extra={selectedHistory.length > 1 ? <div className="border-b border-border p-4"><SectionTitle>{t.history.tab}</SectionTitle><HistoryPanel history={selectedHistory} roles={bestRoles} compact /></div> : undefined} />}
+              extra={selectedHistory.length > 1 ? <div><SectionTitle>{t.history.tab}</SectionTitle><HistoryPanel history={selectedHistory} roles={bestRoles} compact /></div> : undefined} />}
           </DetailPane>
         </div>
       )}

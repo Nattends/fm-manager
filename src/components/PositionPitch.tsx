@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import { POSITION_GRID } from '@/domain/positions'
+import { POSITION_GRID, type Position } from '@/domain/positions'
 import type { PositionFamiliarity } from '@/domain/types'
 import { useI18n } from '@/i18n'
 import { familiaritySolid } from './styles'
@@ -14,8 +14,15 @@ const LEGEND = [20, 17, 14, 10] as const
  * Mini-terrain illustrant les postes d'un joueur, colorés selon sa familiarité.
  * Avec `fill`, le terrain grandit pour occuper toute la place disponible (en gardant ses proportions).
  */
-export function PositionPitch({ positions, fill, className }: { positions: PositionFamiliarity; fill?: boolean; className?: string }) {
+export function PositionPitch({ positions, fill, highlight, className }: {
+  positions: PositionFamiliarity
+  fill?: boolean
+  /** Postes à faire ressortir (ceux d'un rôle survolé) ; les autres s'estompent. */
+  highlight?: readonly Position[]
+  className?: string
+}) {
   const { t, familiarity } = useI18n()
+  const focused = highlight && highlight.length > 0 ? new Set(highlight) : null
   const pitch = (
       <div className={cn('relative overflow-hidden rounded-md ring-1 ring-emerald-800', !fill && 'aspect-[68/90] w-full')}
         style={{
@@ -39,9 +46,10 @@ export function PositionPitch({ positions, fill, className }: { positions: Posit
               <span key={pos} title={`${t.positions[pos]} · ${value ? familiarity(value) : t.tactic.neverPlayed}`}
                 style={{ left: `${COL_X[c]}%`, top: `${ROW_Y[r]}%` }}
                 className={cn(
-                  'absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-bold',
+                  'absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-bold transition-[opacity,box-shadow]',
                   fill ? 'h-6 min-w-10 px-1.5 text-[11px]' : 'h-5 min-w-8 px-1 text-[10px]',
                   familiaritySolid(value),
+                  focused && (focused.has(pos) ? 'z-[1] ring-2 ring-white shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'opacity-30'),
                 )}>
                 {t.positions[pos]}
               </span>

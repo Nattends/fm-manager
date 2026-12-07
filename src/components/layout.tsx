@@ -119,11 +119,18 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
 }
 
 /** Barre de poignée visuelle pour redimensionner un panneau empilé verticalement. */
-export function ResizeHandle({ onPointerDown, title }: { onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void; title?: string }) {
+export function ResizeHandle({ onPointerDown, title, children }: {
+  onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void
+  title?: string
+  /** Bouton posé sur la barre, à droite (fermeture du volet) : la barre est alors plus haute. */
+  children?: ReactNode
+}) {
   return (
     <div onPointerDown={onPointerDown} title={title} role="separator" aria-orientation="horizontal"
-      className="group flex h-3 shrink-0 cursor-row-resize items-center justify-center border-t border-border bg-card/90 transition-colors hover:bg-secondary/70">
+      className={cn('group relative flex shrink-0 cursor-row-resize items-center justify-center border-t border-border bg-card/90 transition-colors hover:bg-secondary/70',
+        children ? 'h-8 border-b border-b-border/60' : 'h-3')}>
       <span className="h-1 w-12 rounded-full bg-slate-600 transition-colors group-hover:bg-emerald-400" />
+      {children}
     </div>
   )
 }
@@ -152,16 +159,16 @@ export function DetailPane({ open, onClose, closeLabel, resizeLabel, closeButton
     return (
       <aside style={{ height: `${Math.round(ratio * 100)}%` }}
         className="@container flex min-h-[210px] w-full shrink-0 flex-col bg-card/85 shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.6)]">
-        <ResizeHandle onPointerDown={startResize} title={resizeLabel} />
-        <div className="relative min-h-0 flex-1 overflow-y-auto">
+        {/* poignée et fermeture sur la même barre : le contenu garde toute la largeur (un bouton flottant la rognait) */}
+        <ResizeHandle onPointerDown={startResize} title={resizeLabel}>
           {closeButton && (
-            <div className="sticky top-0 z-10 float-right p-2">
-              <button onClick={onClose} title={closeLabel} aria-label={closeLabel}
-                className="rounded-md bg-secondary/90 p-1.5 text-muted-foreground hover:bg-secondary hover:text-slate-100">
-                <XIcon className="size-4" />
-              </button>
-            </div>
+            <button onClick={onClose} onPointerDown={(e) => e.stopPropagation()} title={closeLabel} aria-label={closeLabel}
+              className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-slate-100">
+              <XIcon className="size-4" />
+            </button>
           )}
+        </ResizeHandle>
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
           {children}
         </div>
       </aside>

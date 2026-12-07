@@ -28,7 +28,7 @@ import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
 import { computeModel, computeRows, rankEvaluated, type Evaluated } from '@/lib/moneyballWorker'
 import {
-  DEFAULT_WEIGHTS, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_PCT_STATS, primaryPosition,
+  DEFAULT_WEIGHTS, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_LOWER_BETTER, OUTPUT_PCT_STATS, primaryPosition,
   reachOf,
   statValue, squadClubIndex, teamSlots,
   type MoneyballModel, type MoneyballParams, type MoneyballRank, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type OutputStat, type TeamSlot,
@@ -83,6 +83,23 @@ function Signed({ value, className }: { value: number | null; className?: string
   )
 }
 
+/** Barre centrée sur la moyenne du poste : vers la droite (vert) quand le joueur fait mieux, vers la gauche (rouge) sinon. */
+function VersusMean({ value, mean, lowerBetter }: { value: number | null | undefined; mean: number | undefined; lowerBetter: boolean }) {
+  const { t } = useI18n()
+  if (value === null || value === undefined || !mean) return null
+  const ratio = value / mean
+  // écart relatif, borné à ±100 % (demi-barre)
+  const gap = Math.max(-1, Math.min(1, (lowerBetter ? -1 : 1) * (ratio - 1)))
+  const pct = Math.round((ratio - 1) * 100)
+  return (
+    <span className="relative block h-1.5 rounded-full bg-secondary" title={t.moneyball.versusMean(`${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)} %`)}>
+      <span className="absolute inset-y-[-2px] left-1/2 w-px bg-slate-400" />
+      <span className={cn('absolute inset-y-0 rounded-full', gap >= 0 ? 'left-1/2 bg-emerald-400' : 'right-1/2 bg-rose-400')}
+        style={{ width: `${Math.abs(gap) * 50}%` }} />
+    </span>
+  )
+}
+
 /** Détail du score d'un joueur : chaque critère, son poids et sa part du score. */
 function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose }: {
   row: MoneyballRow
@@ -129,48 +146,59 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
           </span>
         </p>
       )}
-      <table className="w-full text-xs">
-        <tbody>
-          {CRITERIA.map((c) => (
-            <tr key={c} title={criterionHelp(t, c, params)} className="border-t border-border/50">
-              <td className="py-1 text-slate-300">{t.moneyball.col[c]}</td>
-              <td className="py-1 text-right"><Signed value={row[c]} /></td>
-              <td className="py-1 pl-2 text-right text-muted-foreground tabular-nums">×{weights[c]}</td>
-              <td className="py-1 pl-2 text-right font-medium"><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {row.perfRaw !== null && row.perfFactor !== 1 && (
-        <p className="text-[11px] text-muted-foreground">
-          {t.moneyball.leagueWeighting(
-            `${row.perfRaw > 0 ? '+' : row.perfRaw < 0 ? '−' : ''}${Math.abs(row.perfRaw).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`,
-            row.perfFactor.toLocaleString(lang, { maximumFractionDigits: 2 }),
+      {/* volet large (fenêtre verticale) : critères et stats côte à côte plutôt qu'étirés sur toute la largeur */}
+      <div className="grid grid-cols-1 items-start gap-x-8 gap-y-2 @[42rem]:grid-cols-2">
+        <div className="space-y-2">
+          <table className="w-full text-xs">
+            <tbody>
+              {CRITERIA.map((c) => (
+                <tr key={c} title={criterionHelp(t, c, params)} className="border-t border-border/50 hover:bg-secondary/40">
+                  <td className="py-1 text-slate-300">{t.moneyball.col[c]}</td>
+                  <td className="py-1 text-right"><Signed value={row[c]} /></td>
+                  <td className="py-1 pl-2 text-right text-muted-foreground tabular-nums">×{weights[c]}</td>
+                  <td className="py-1 pl-2 text-right font-medium"><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {row.perfRaw !== null && row.perfFactor !== 1 && (
+            <p className="text-[11px] text-muted-foreground">
+              {t.moneyball.leagueWeighting(
+                `${row.perfRaw > 0 ? '+' : row.perfRaw < 0 ? '−' : ''}${Math.abs(row.perfRaw).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`,
+                row.perfFactor.toLocaleString(lang, { maximumFractionDigits: 2 }),
+              )}
+            </p>
           )}
-        </p>
-      )}
-      {p.stats && (
-        <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
-          <thead>
-            <tr className="text-muted-foreground">
-              <th className="py-1 text-left font-normal">
-                {t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}
-              </th>
-              <th className="py-1 text-right font-normal">{t.moneyball.per90}</th>
-              <th className="py-1 pl-2 text-right font-normal">{t.moneyball.groupMean}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((stat) => (
-              <tr key={stat} className="border-t border-border/50">
-                <td className="py-1 text-slate-300">{t.moneyball.stat[stat]}</td>
-                <td className="py-1 text-right tabular-nums text-slate-100">{fmt(stat, statValue(p, stat))}</td>
-                <td className="py-1 pl-2 text-right tabular-nums text-muted-foreground">{fmt(stat, norms?.get(stat)?.mean)}</td>
+        </div>
+        {p.stats && (
+          <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
+            <thead>
+              <tr className="text-muted-foreground">
+                <th className="py-1 text-left font-normal">
+                  {t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}
+                </th>
+                <th className="py-1 text-right font-normal">{t.moneyball.per90}</th>
+                <th className="w-16 py-1 pl-2 font-normal" />
+                <th className="py-1 pl-2 text-right font-normal">{t.moneyball.groupMean}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {stats.map((stat) => {
+                const v = statValue(p, stat)
+                const mean = norms?.get(stat)?.mean
+                return (
+                  <tr key={stat} className="border-t border-border/50 hover:bg-secondary/40">
+                    <td className="py-1 text-slate-300">{t.moneyball.stat[stat]}</td>
+                    <td className="py-1 text-right tabular-nums text-slate-100">{fmt(stat, v)}</td>
+                    <td className="py-1 pl-2"><VersusMean value={v} mean={mean} lowerBetter={OUTPUT_LOWER_BETTER.includes(stat)} /></td>
+                    <td className="py-1 pl-2 text-right tabular-nums text-muted-foreground">{fmt(stat, mean)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   )
 }
