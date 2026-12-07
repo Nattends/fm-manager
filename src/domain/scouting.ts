@@ -401,6 +401,15 @@ export interface ScoutRow {
 /** Familiarité minimale pour qu'un joueur « joue » à un poste (Compétent). */
 export const SCOUT_PLAYS_AT = 14
 
+/** Postes joués (Compétent et plus), du meilleur au moins bon, `limit` au plus. */
+export function playedPositions(p: Pick<ScoutPlayer, 'positions'>, limit = 3): { pos: Position; v: number }[] {
+  return SAVE_POSITIONS
+    .map((pos, i) => ({ pos, v: p.positions[i] }))
+    .filter((x): x is { pos: Position; v: number } => x.pos !== null && x.v >= SCOUT_PLAYS_AT)
+    .sort((a, b) => b.v - a.v)
+    .slice(0, limit)
+}
+
 const searchNames = new WeakMap<ScoutDb, string[]>()
 
 /** Noms de tous les joueurs passés par `normalizeText`, par `index` (calculés une fois par base). */

@@ -5,22 +5,23 @@ import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { ClubLogo } from '@/components/ClubLogo'
 import { Flag } from '@/components/Nationality'
-import { EmptyState, PageHeader } from '@/components/layout'
+import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
 import { scoreColor, scoreText } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
 import {
-  clubLeague, LEAGUE_MIN_CLUBS, leagueClubs, leagueDescending, leagueTable, sortLeagueClubs, sortLeagues,
+  clubLeague, LEAGUE_MIN_CLUBS, leagueClubs, leagueDescending, leagueLabel, leagueTable, sortLeagueClubs, sortLeagues,
   type LeagueClubRow, type LeagueRow, type LeagueSort,
 } from '@/domain/leagues'
 import { clubLevels, leagueFactor, leagueTier, squadClubIndex } from '@/domain/moneyball'
 import { nationName } from '@/domain/nationalities'
-import type { ScoutDb } from '@/domain/scouting'
+import { bestScores, type ScoutDb } from '@/domain/scouting'
 import { matchesSearch } from '@/domain/search'
 import { clubScores } from '@/lib/moneyballCache'
 import { useBestScoresReady } from '@/lib/fastRating'
 import { useMoneyballSettings } from '@/lib/scoringParams'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
+import { ClubSquadPanel } from './ClubSquadPanel'
 
 /** Championnats de la sauvegarde : niveau et coefficient de la pondération inter-ligues du Moneyball. */
 export function LeaguesPage() {
@@ -33,6 +34,8 @@ export function LeaguesPage() {
   const [desc, setDesc] = useState<boolean | null>(null)
   /** Championnats dépliés (leurs clubs s'affichent sous leur ligne). */
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
+  /** Club dont l'effectif est affiché dans le volet. */
+  const [squadClub, setSquadClub] = useState<number | null>(null)
 
   useEffect(() => {
     if (db !== undefined) return
@@ -47,6 +50,8 @@ export function LeaguesPage() {
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const ready = useBestScoresReady(db, bestRoles)
   const scores = useMemo(() => (db && ready ? clubScores(db, bestRoles).scores : null), [db, bestRoles, ready])
+  // rôle de la meilleure note de chaque joueur (effectif d'un club)
+  const best = useMemo(() => (db && ready ? bestScores(db, bestRoles).best : null), [db, bestRoles, ready])
   const levels = useMemo(
     () => (db && scores ? clubLevels(db, scores, params.clubTop, params.clubMinPlayers) : null),
     [db, scores, params.clubTop, params.clubMinPlayers])
@@ -123,7 +128,8 @@ export function LeaguesPage() {
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         <table className="w-full text-[13px]">
           <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
             <tr className="border-b border-border">
@@ -151,13 +157,24 @@ export function LeaguesPage() {
                     open={!!clubs} onToggle={() => toggle(r.league)} />
                   {clubs?.map((c, j) => (
                     <ClubRow key={`${r.league}-${c.club}`} row={c} rank={j + 1} mine={c.club === ownClub} ownLevel={ownClubLevel}
-                      nation={nation(c.nation)} best={c.bestPlayer >= 0 ? db.players[c.bestPlayer]?.name ?? '' : ''} fmt={fmt} level={level} />
+                      nation={nation(c.nation)} best={c.bestPlayer >= 0 ? db.players[c.bestPlayer]?.name ?? '' : ''} fmt={fmt} level={level}
+                      selected={c.club === squadClub} onSelect={() => setSquadClub((prev) => (prev === c.club ? null : c.club))} />
                   ))}
                 </Fragment>
               )
             })}
           </tbody>
         </table>
+      </div>
+      <DetailPane open={squadClub !== null} onClose={() => setSquadClub(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}
+        widthClass="w-[34rem] 2xl:w-[46rem]">
+        {squadClub !== null && best && scores && (
+          <ClubSquadPanel key={squadClub} db={db} club={squadClub} roles={bestRoles} scores={scores} best={best}
+            level={levels?.[squadClub] ?? NaN}
+            gap={levels && !Number.isNaN(levels[squadClub]) && !Number.isNaN(ownClubLevel) && squadClub !== ownClub ? levels[squadClub] - ownClubLevel : null}
+            league={(() => { const l = clubLeague(db, squadClub); return l >= 0 ? leagueLabel(db.leagues[l]) : '' })()} />
+        )}
+      </DetailPane>
       </div>
     </div>
   )
@@ -247,7 +264,7 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
 }
 
 /** Un club d'un championnat déplié : mêmes colonnes, écart mesuré au niveau de votre club, meilleur joueur. */
-function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level }: {
+function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level, selected, onSelect }: {
   row: LeagueClubRow
   rank: number
   mine: boolean
@@ -257,13 +274,19 @@ function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level }: {
   best: string
   fmt: (v: number, digits?: number) => string
   level: (v: number) => string
+  /** Effectif du club affiché dans le volet. */
+  selected: boolean
+  onSelect: () => void
 }) {
   const { t } = useI18n()
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('border-b border-border/30 bg-card/40 text-[12px] hover:bg-secondary/30', mine && 'bg-emerald-500/10')}
-      title={unknown ? t.leagues.clubUnknownLevel : undefined}>
+    <tr className={cn('cursor-pointer border-b border-border/30 bg-card/40 text-[12px] hover:bg-secondary/30', mine && 'bg-emerald-500/10',
+      selected && 'bg-emerald-950/70 shadow-[inset_2px_0_0_0_var(--color-emerald-400)]')}
+      title={unknown ? `${t.leagues.clubUnknownLevel}\n${t.leagues.showSquad}` : t.leagues.showSquad}
+      tabIndex={0} aria-selected={selected} onClick={onSelect}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect() } }}>
       <td className="px-2.5 py-1 text-right text-[11px] text-slate-600 tabular-nums">{rank}</td>
       <td className={cn('py-1 pr-2.5 pl-8', mine ? 'font-medium text-emerald-300' : 'text-slate-300')}>
         <span className="inline-flex min-w-0 items-center gap-1.5"><ClubLogo name={row.name} size={16} /><span className="truncate">{row.name}</span></span>

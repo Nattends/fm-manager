@@ -141,13 +141,15 @@ export function ResizeHandle({ onPointerDown, title, children }: {
  * - Fenêtre compacte / verticale (`< xl`, ex. 1080×1920 ou 1080×940) : volet inférieur pleine largeur, redimensionnable à la souris.
  * Le parent doit utiliser `flex flex-col xl:flex-row`.
  */
-export function DetailPane({ open, onClose, closeLabel, resizeLabel, closeButton = true, children }: {
+export function DetailPane({ open, onClose, closeLabel, resizeLabel, closeButton = true, widthClass = 'w-[26rem]', children }: {
   open: boolean
   onClose: () => void
   closeLabel: string
   resizeLabel?: string
   /** false quand le contenu a déjà son propre bouton de fermeture. */
   closeButton?: boolean
+  /** Largeur de la colonne de droite (≥ xl), pour un contenu plus large qu'une fiche (tableau). */
+  widthClass?: string
   children: ReactNode
 }) {
   const compact = useIsCompactWidth()
@@ -176,7 +178,7 @@ export function DetailPane({ open, onClose, closeLabel, resizeLabel, closeButton
   }
 
   return (
-    <aside className="@container w-[26rem] shrink-0 overflow-y-auto border-l border-border bg-card/40">
+    <aside className={cn('@container shrink-0 overflow-y-auto border-l border-border bg-card/40', widthClass)}>
       {closeButton && <div className="sticky top-0 z-10 flex justify-end p-1.5 pb-0">
         <button onClick={onClose} title={closeLabel} aria-label={closeLabel}
           className="rounded-md bg-card/90 p-1.5 text-muted-foreground hover:bg-secondary hover:text-slate-200">

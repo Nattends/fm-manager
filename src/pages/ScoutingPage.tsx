@@ -21,16 +21,17 @@ import { ColumnDnd, ReorderableTh } from '@/components/ReorderableColumns'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { ScoutStats } from '@/components/ScoutStats'
+import { ShortlistStar } from '@/components/ShortlistStar'
 import { formatStat, isSeasonStat, SEASON_STATS, seasonStat, type SeasonStat } from '@/domain/seasonStats'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { RoleSelect } from '@/components/RoleSelect'
 import { Ability, AbilityMinSelect, AvgRating, RatingBadge } from '@/components/ui'
 import { loadScouting, peekScouting, refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
-import { isoDate, SAVE_POSITIONS, type GameDate } from '@/domain/fmSave'
+import { isoDate, type GameDate } from '@/domain/fmSave'
 import { POSITIONS, type Position } from '@/domain/positions'
 import {
-  clubName, defaultDescending, parseValueFilter, parseWageFilter, SCOUT_PLAYS_AT, scoutAsPlayer, scoutFoot, scoutKey, scoutToday,
+  clubName, defaultDescending, parseValueFilter, parseWageFilter, playedPositions, scoutAsPlayer, scoutFoot, scoutKey, scoutToday,
   type ScoutDb, type ScoutPlayer, type ScoutRow, type ScoutSort,
 } from '@/domain/scouting'
 import { clubLeague, leagueLabel } from '@/domain/leagues'
@@ -77,27 +78,6 @@ function RangeInputs({ label, title, min, max, onMin, onMax }: {
   )
 }
 
-/** Postes joués (Compétent et plus), du meilleur au moins bon. */
-function playedPositions(p: ScoutPlayer) {
-  return SAVE_POSITIONS
-    .map((pos, i) => ({ pos, v: p.positions[i] }))
-    .filter((x): x is { pos: Position; v: number } => x.pos !== null && x.v >= SCOUT_PLAYS_AT)
-    .sort((a, b) => b.v - a.v)
-    .slice(0, 3)
-}
-
-/** Étoile d'ajout à la shortlist (ne déclenche pas la sélection de la ligne). */
-function ShortlistStar({ on, onToggle, className }: { on: boolean; onToggle: () => void; className?: string }) {
-  const { t } = useI18n()
-  const label = on ? t.scouting.shortlistRemove : t.scouting.shortlistAdd
-  return (
-    <button type="button" title={label} aria-label={label} aria-pressed={on}
-      onClick={(e) => { e.stopPropagation(); onToggle() }}
-      className={cn('shrink-0 rounded p-0.5 text-slate-500 hover:text-amber-300', on && 'text-amber-300', className)}>
-      <StarIcon className={cn('size-4', on && 'fill-current')} />
-    </button>
-  )
-}
 
 export function ScoutingPage() {
   const { t, lang, roleName } = useI18n()
