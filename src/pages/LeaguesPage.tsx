@@ -26,9 +26,10 @@ import { ClubSquadPanel } from './ClubSquadPanel'
 /** Championnats de la sauvegarde : niveau et coefficient de la pondération inter-ligues du Moneyball. */
 export function LeaguesPage() {
   const { t, lang } = useI18n()
-  const { players, roles } = useStore()
+  const { players, roles, activeClub } = useStore()
+  const saveId = activeClub.saveId ?? null
   const params = useMoneyballSettings()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<LeagueSort>('level')
   const [desc, setDesc] = useState<boolean | null>(null)
@@ -40,11 +41,11 @@ export function LeaguesPage() {
   useEffect(() => {
     if (db !== undefined) return
     let cancelled = false
-    loadScouting()
+    loadScouting(saveId)
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [db])
+  }, [db, saveId])
 
   // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])

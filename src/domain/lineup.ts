@@ -7,6 +7,7 @@ import { formationName, isFieldCell, narrowCells, positionAt } from './pitch'
 import type { Position } from './positions'
 import type { AttributeKey } from './attributes'
 import { rateRole, roleWeights, type RoleRating } from './rating'
+import { sanitizePlayerInstructions } from './tacticInstructions'
 import type { Phase, Player, RoleDefinition, SlotShape, TacticSlot } from './types'
 
 export const BACKUPS_PER_SLOT = 2
@@ -57,7 +58,7 @@ export function mergePhase(slots: TacticSlot[], phase: Phase, view: TacticSlot[]
     const v = view.find((x) => x.slotId === s.slotId)
     if (!v) return s
     const merged: TacticSlot = phase === 'ip'
-      ? { ...s, ...shapeOf(v), lockedPlayerId: v.lockedPlayerId }
+      ? { ...s, ...shapeOf(v), lockedPlayerId: v.lockedPlayerId, ...(v.instructions?.length ? { instructions: v.instructions } : { instructions: undefined }) }
       : { ...s, oop: shapeOf(v), lockedPlayerId: v.lockedPlayerId }
     return s.pinned ? followCell(merged, phase, roles) : merged
   })
@@ -133,8 +134,16 @@ export function normalizeTacticSlots(slots: Partial<TacticSlot>[], formationId: 
   return base.map((s) => {
     // le devoir des anciennes tactiques (FM24) n'est pas repris
     const shape: SlotShape = { row: s.row!, col: s.col!, roleId: s.roleId! }
-    const oop = s.oop ? shapeOf(s.oop) : { ...shape, roleId: defaultRoleFor(positionAt(shape.row, shape.col) ?? 'MC', 'oop') }
-    const slot: TacticSlot = { slotId: s.slotId!, ...shape, oop, lockedPlayerId: s.lockedPlayerId ?? null }
+    const ipPos = positionAt(shape.row, shape.col) ?? 'MC'
+    const oop = s.oop ? shapeOf(s.oop) : { ...shape, roleId: defaultRoleFor(ipPos, 'oop') }
+    const instructions = sanitizePlayerInstructions(s.instructions, ipPos)
+    const slot: TacticSlot = {
+      slotId: s.slotId!,
+      ...shape,
+      oop,
+      lockedPlayerId: s.lockedPlayerId ?? null,
+      ...(instructions.length ? { instructions } : {}),
+    }
     // un poste verrouillé reste sur sa case avec ballon
     return s.pinned ? pin({ ...slot, pinned: true }, DEFAULT_ROLES) : slot
   })
@@ -169,10 +178,12 @@ export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: 
     const position = positionAt(r, c)!
     const role = resolveRole(s.roleId, roles, position)
     const keepRole = role.id === s.roleId && role.positions.includes(position)
+    const instructions = s.instructions ? sanitizePlayerInstructions(s.instructions, position) : undefined
+    const nextInst = instructions && instructions.length ? { instructions } : { instructions: undefined }
     // rôle remplacé par le rôle par défaut du poste, dans la même phase (avec / sans ballon)
     return keepRole
-      ? { ...s, row: r, col: c }
-      : { ...s, row: r, col: c, roleId: defaultRoleFor(position, role.phase ?? 'ip') }
+      ? { ...s, row: r, col: c, ...nextInst }
+      : { ...s, row: r, col: c, roleId: defaultRoleFor(position, role.phase ?? 'ip'), ...nextInst }
   }
 
   return slots.map((s) => {

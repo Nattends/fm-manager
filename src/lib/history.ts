@@ -21,6 +21,7 @@ export interface RecordResult {
  */
 export async function recordSaveImport(opts: {
   clubId: number
+  saveId: number | null
   clubName: string
   gameDate: GameDate
   imported: ImportedPlayer[]
@@ -38,7 +39,7 @@ export async function recordSaveImport(opts: {
   const followed = new Set([...opts.shortlist].filter((k) => !squad.has(k)))
   if (opts.withScouting && followed.size) {
     try {
-      const db = await loadScouting()
+      const db = await loadScouting(opts.saveId)
       if (db) {
         for (const p of db.players) {
           const key = scoutKey(p)

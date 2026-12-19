@@ -36,7 +36,8 @@ const targetKey = (t: TacticTarget) => `${t.tacticId}:${t.slotId}`
  */
 export function ReplacementsTab({ player, onCompare }: { player: Player; onCompare: (other: Player, role: RoleDefinition) => void }) {
   const { t, roleName, money } = useI18n()
-  const { players, roles, tactics } = useStore()
+  const { players, roles, tactics, activeClub } = useStore()
+  const saveId = activeClub.saveId ?? null
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
 
   // postes de toutes les tactiques du club, du gardien à l'attaque
@@ -67,11 +68,11 @@ export function ReplacementsTab({ player, onCompare }: { player: Player; onCompa
 
   useEffect(() => {
     let cancelled = false
-    loadScouting()
+    loadScouting(saveId)
       .then((d) => { if (!cancelled) setDb(d) })
       .catch(() => { if (!cancelled) setDb(null) })
     return () => { cancelled = true }
-  }, [])
+  }, [saveId])
 
   const own = parts ? rateTarget(player, parts) : null
   const squadRows = useMemo(() => (parts ? squadReplacements(player, players, parts) : []), [player, players, parts])

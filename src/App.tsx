@@ -61,7 +61,7 @@ function loadPage(): PageRef {
 }
 
 export default function App() {
-  const { loading, error, photoSearching, activeClub } = useStore()
+  const { loading, error, photoSearching, activeClub, activeSave } = useStore()
   const logos = useLogoStatus()
   const logoBulk = logos.bulk?.running ? logos.bulk : null
   const { t } = useI18n()
@@ -100,7 +100,7 @@ export default function App() {
     if (await refresh(false, auto)) setRefreshCount((n) => n + 1)
   }
   // relecture automatique quand le jeu réécrit la sauvegarde liée au club
-  useSaveWatch(loading || error ? undefined : activeClub?.id, () => quickRefresh(true))
+  useSaveWatch(loading || error ? null : activeSave, () => quickRefresh(true))
   const setPage = (next: PageRef) => {
     setPageState(next)
     try {
@@ -201,8 +201,8 @@ export default function App() {
               <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
             </div>
           ) : (
-            // Changer de club remonte la page (la tactique en cours est celle du nouveau club).
-            <Fragment key={`${pageKey(page)}:${activeClub.id}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+            // Changer de club ou de sauvegarde liée remonte la page (tactiques, scouting et jeunes suivent).
+            <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
           )}
         </main>
         <Toaster position="bottom-right" richColors />

@@ -36,7 +36,8 @@ function loadOptions(): PlanOptions {
 /** Planification : couverture de chaque poste d'une tactique au fil des saisons (contrats, âge), et contrats de l'effectif. */
 export function PlanningPage() {
   const { t, roleName, date } = useI18n()
-  const { players, roles, tactics, history } = useStore()
+  const { players, roles, tactics, history, activeClub } = useStore()
+  const saveId = activeClub.saveId ?? null
   const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
   const [opts, setOpts] = useState(loadOptions)
   const [openId, setOpenId] = useState<number | null>(null)
@@ -47,8 +48,8 @@ export function PlanningPage() {
   // date du jeu : dernière lecture de la sauvegarde (historique), sinon base de scouting, sinon aujourd'hui
   const today = useMemo(() => {
     const last = historyDates(history).at(-1)
-    return last ? gameDateOf(last) : peekScouting()?.gameDate ?? todayGameDate()
-  }, [history])
+    return last ? gameDateOf(last) : peekScouting(saveId)?.gameDate ?? todayGameDate()
+  }, [history, saveId])
   const seasons = useMemo(() => seasonsFrom(today, opts.seasons), [today, opts.seasons])
   const plan = useMemo(() => (tactic ? squadPlan(tactic.slots, players, roles, today, opts) : []), [tactic, players, roles, today, opts])
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])

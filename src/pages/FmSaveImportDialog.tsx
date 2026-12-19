@@ -9,14 +9,15 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { LoanBadge, PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
-import { refreshScouting, savePlayers, scanSave } from '@/data/fmSave'
+import { refreshScouting, savePlayers, saveStamp, scanSave } from '@/data/fmSave'
 import {
   FM_NATIONS, isoDate, pickSaveClub, planSaveImport, SAVE_POSITIONS, todayGameDate, type SaveClub, type SavePlayer, type SaveSummary,
 } from '@/domain/fmSave'
 import { normalizeText } from '@/domain/photoMatch'
 import type { Position } from '@/domain/positions'
+import { normalizeSavePath } from '@/domain/saves'
 import { recordSaveImport, type ImportedPlayer } from '@/lib/history'
-import { getSaveLink, lastSavePath, setSaveLink } from '@/lib/saveLink'
+import { lastSavePath, setSaveStamp } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -82,7 +83,7 @@ function mainPositions(p: SavePlayer) {
 
 export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const { t, lang } = useI18n()
-  const { players, activeClub, savePlayer, shortlist, recordHistory, unshortlist } = useStore()
+  const { players, activeClub, activeSave, linkClubToSave, savePlayer, shortlist, recordHistory, unshortlist } = useStore()
   const [path, setPath] = useState<string | null>(null)
   const [summary, setSummary] = useState<SaveSummary | null>(null)
   const [clubId, setClubId] = useState<number | null>(null)
@@ -91,7 +92,11 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const [applying, setApplying] = useState(false)
 
   const pick = async () => {
-    const picked = await open({ title: t.fmSave.pickTitle, defaultPath: lastSavePath(), filters: [{ name: 'Football Manager', extensions: ['fm'] }] })
+    const picked = await open({
+      title: t.fmSave.pickTitle,
+      defaultPath: activeSave?.path ?? lastSavePath(),
+      filters: [{ name: 'Football Manager', extensions: ['fm'] }],
+    })
     if (typeof picked !== 'string') return
     setPath(picked)
     setSummary(null)
@@ -101,8 +106,8 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
       const s = await scanSave(picked)
       setSummary(s)
       // club retenu au dernier import, seulement pour la même partie (les identifiants changent d'une partie à l'autre)
-      const link = getSaveLink(activeClub.id)
-      const id = (pickSaveClub(s, activeClub.name, link?.path === picked ? link.saveClubId : null) ?? s.clubs[0])?.id
+      const sameSave = activeSave !== null && normalizeSavePath(activeSave.path) === normalizeSavePath(picked)
+      const id = (pickSaveClub(s, activeClub.name, sameSave ? activeClub.saveClubId : null) ?? s.clubs[0])?.id
       if (id !== undefined) await loadClub(picked, id)
     } catch (e) {
       toast.error(t.fmSave.readError(String(e)))
@@ -139,17 +144,18 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
         else updated++
       }
       toast.success(t.fmImport.done(created, updated))
-      const record = (withScouting: boolean) => recordSaveImport({
-        clubId: activeClub.id, clubName: activeClub.name, gameDate: today, imported, shortlist, withScouting, recordHistory, unshortlist,
+      const record = (withScouting: boolean, saveId: number | null) => recordSaveImport({
+        clubId: activeClub.id, saveId, clubName: activeClub.name, gameDate: today, imported, shortlist, withScouting, recordHistory, unshortlist,
       })
       if (path) {
         // le club de l'appli est désormais lié à cette sauvegarde (Réglages › Rafraîchir), et la base de scouting suit
-        setSaveLink(activeClub.id, { path, saveClubId: clubId })
-        refreshScouting(path, activeClub.id)
-          .then(() => record(true), (e) => { console.warn('Base de scouting', e); return record(false) })
+        const linked = await linkClubToSave(activeClub.id, path, clubId)
+        saveStamp(path).then((s) => s && setSaveStamp(linked.id, path, s)).catch(() => undefined)
+        refreshScouting(path, { saveId: linked.id, clubId: activeClub.id })
+          .then(() => record(true, linked.id), (e) => { console.warn('Base de scouting', e); return record(false, linked.id) })
           .catch((e) => console.warn('Historique', e))
       } else {
-        record(false).catch((e) => console.warn('Historique', e))
+        record(false, activeClub.saveId ?? null).catch((e) => console.warn('Historique', e))
       }
       onClose()
     } catch (e) {

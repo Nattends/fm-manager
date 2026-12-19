@@ -1,15 +1,18 @@
 import type { HistoryEntry } from '../domain/history'
-import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic } from '../domain/types'
+import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, SaveFile, Tactic } from '../domain/types'
 
 /** Contenu complet d'une sauvegarde (export / import JSON). */
 export interface Backup {
   app: 'fm27-manager'
   /**
    * 1 : un seul club (avant la v0.2), 2 : plusieurs clubs, 3 : grille avec demi-espaces (9 colonnes),
-   * 4 : retour aux 5 couloirs de FM (même grille que les versions 1 et 2), 5 : historique et shortlist.
+   * 4 : retour aux 5 couloirs de FM (même grille que les versions 1 et 2), 5 : historique et shortlist,
+   * 6 : sauvegardes FM27 reliées aux clubs.
    */
-  version: 1 | 2 | 3 | 4 | 5
+  version: 1 | 2 | 3 | 4 | 5 | 6
   exportedAt: string
+  /** Absentes avant la version 6. */
+  saves?: SaveFile[]
   /** Absent des sauvegardes version 1. */
   clubs?: Club[]
   /** Absents avant la version 5 (identifiants de club et de joueur de la sauvegarde exportée). */
@@ -26,6 +29,10 @@ export interface Backup {
  * les joueurs via la même interface.
  */
 export interface DataSource {
+  listSaves(): Promise<SaveFile[]>
+  saveSaveFile(save: Omit<SaveFile, 'id'> & { id?: number }): Promise<SaveFile>
+  /** Supprime la sauvegarde et détache les clubs qui y étaient reliés (sans supprimer leurs données). */
+  deleteSaveFile(id: number): Promise<void>
   listClubs(): Promise<Club[]>
   saveClub(club: Omit<Club, 'id'> & { id?: number }): Promise<Club>
   /** Supprime le club avec ses joueurs et ses tactiques. */

@@ -8,16 +8,18 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { askConfirm } from './confirm'
 import { recordSaveImport } from './history'
-import { archiveOldSave } from './scoutArchive'
 import { refreshFromSave } from './refreshFromSave'
-import { lastSavePath, setSaveLink, getSaveLink, setSaveStamp } from './saveLink'
+import { lastSavePath, setSaveStamp } from './saveLink'
+import { archiveOldSave } from './scoutArchive'
 
 /**
  * Rafraîchissement depuis la sauvegarde liée au club actif (bouton de l'en-tête et Réglages) :
  * effectif puis base de scouting, résultat en notification. Renvoie vrai si le rafraîchissement a abouti.
  */
 export function useSaveRefresh() {
-  const { players, activeClub, savePlayer, deletePlayer, shortlist, history, recordHistory, unshortlist } = useStore()
+  const {
+    players, activeClub, activeSave, linkClubToSave, savePlayer, deletePlayer, shortlist, history, recordHistory, unshortlist,
+  } = useStore()
   const { t, date } = useI18n()
   const [refreshing, setRefreshing] = useState(false)
 
@@ -34,19 +36,35 @@ export function useSaveRefresh() {
     if (refreshing) return false
     setRefreshing(true)
     try {
+      let targetSave = activeSave
       if (choose) {
-        const path = await pickSave(getSaveLink(activeClub.id)?.path ?? lastSavePath())
+        const path = await pickSave(activeSave?.path ?? lastSavePath())
         if (!path) return false
-        setSaveLink(activeClub.id, { path, saveClubId: null })
+        targetSave = await linkClubToSave(activeClub.id, path, null)
       }
-      const r = await refreshFromSave(activeClub, players, savePlayer, pickSave, deletePlayer,
-        (gone) => askConfirm(t.settings.refreshRemoveConfirm(gone.map((p) => p.name).join('\n'), gone.length)))
+      const r = await refreshFromSave(
+        activeClub,
+        targetSave,
+        players,
+        savePlayer,
+        pickSave,
+        (path, saveClubId) => linkClubToSave(activeClub.id, path, saveClubId),
+        deletePlayer,
+        (gone) => askConfirm(t.settings.refreshRemoveConfirm(gone.map((p) => p.name).join('\n'), gone.length)),
+      )
       if (!r) return false
       // état du fichier relu : la surveillance ne le relira pas une seconde fois
-      await saveStamp(r.path).then((s) => s && setSaveStamp(activeClub.id, r.path, s)).catch(() => undefined)
+      await saveStamp(r.path).then((s) => s && setSaveStamp(r.saveId, r.path, s)).catch(() => undefined)
       const recorded = await recordSaveImport({
-        clubId: activeClub.id, clubName: activeClub.name, gameDate: r.gameDate, imported: r.imported, shortlist,
-        withScouting: true, recordHistory, unshortlist,
+        clubId: activeClub.id,
+        saveId: r.saveId,
+        clubName: activeClub.name,
+        gameDate: r.gameDate,
+        imported: r.imported,
+        shortlist,
+        withScouting: true,
+        recordHistory,
+        unshortlist,
       }).catch((e) => { console.warn('Historique non enregistré', e); return null })
       const notes = [
         auto && t.settings.autoRefreshed,
@@ -66,18 +84,19 @@ export function useSaveRefresh() {
   /** Ajoute à l'historique l'effectif d'une ancienne sauvegarde du club, sans modifier l'effectif. */
   const addOldSave = async (): Promise<boolean> => {
     if (refreshing) return false
-    const path = await pickSave(getSaveLink(activeClub.id)?.path ?? lastSavePath())
+    const path = await pickSave(activeSave?.path ?? lastSavePath())
     if (!path) return false
     setRefreshing(true)
     try {
       const summary = await scanSave(path)
-      const saveClub = pickSaveClub(summary, activeClub.name, getSaveLink(activeClub.id)?.saveClubId)
+      const saveClub = pickSaveClub(summary, activeClub.name, activeClub.saveClubId)
       if (!saveClub) throw new Error('club introuvable dans la sauvegarde')
       const gameDate = summary.gameDate ?? todayGameDate()
       const entries = oldSaveEntries(await savePlayers(path, saveClub.id), players, history, gameDate, activeClub.name)
       await recordHistory(activeClub.id, entries)
-      // tous les joueurs de la sauvegarde, pour l'historique des joueurs hors effectif
-      const archived = await archiveOldSave(path, activeClub.id).catch((e) => { console.warn('Archive de scouting', e); return 0 })
+      // tous les joueurs de la sauvegarde, pour l'historique des joueurs hors effectif (partagé par sauvegarde)
+      const archived = await archiveOldSave(path, { saveId: activeClub.saveId ?? null, clubId: activeClub.id })
+        .catch((e) => { console.warn('Archive de scouting', e); return 0 })
       toast.success(t.history.addedOldSave(entries.length, date(historyDate(gameDate)), archived))
       return true
     } catch (e) {

@@ -1,13 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
 import { isoDate } from '@/domain/fmSave'
 import { scoutSnapshot, type HistoryEntry } from '@/domain/history'
+import { archiveScopeKey } from '@/domain/saves'
 import { decodeScoutRecord, parseScoutKey } from '@/domain/scouting'
 
 /**
  * Archives de la base de scouting (`scout_archive.rs`) : chaque sauvegarde lue garde tous ses joueurs, compressés par
- * rapport à la sauvegarde la plus proche. L'historique de n'importe quel joueur s'y retrouve, même s'il n'était ni dans
- * l'effectif ni dans la shortlist au moment de la lecture.
+ * rapport à la sauvegarde la plus proche. Les archives sont partagées entre tous les clubs reliés à une même sauvegarde
+ * (`saveId`), ou propres au club (`clubId`) s'il n'est relié à aucune sauvegarde.
  */
+
+export interface ArchiveScope {
+  saveId: number | null
+  clubId: number
+}
 
 interface ArchivedPlayer {
   /** Index de la requête. */
@@ -24,10 +30,12 @@ export interface ArchiveInfo {
   bytes: number
 }
 
-/** Instantanés archivés, par club de l'application et identité. */
+/** Instantanés archivés, par portée (sauvegarde ou club) et identité. */
 const cache = new Map<string, Promise<HistoryEntry[]>>()
 let version = 0
 const listeners = new Set<() => void>()
+
+const cacheKey = (scope: ArchiveScope, subject: string) => `${archiveScopeKey(scope.saveId, scope.clubId)}#${subject}`
 
 /** Change à chaque invalidation du cache. */
 export function archiveVersion(): number {
@@ -41,8 +49,8 @@ export function onArchiveChange(listener: () => void): () => void {
 }
 
 /** Instantanés archivés déjà demandés pour une identité. */
-export function archivedOf(clubId: number, subject: string): Promise<HistoryEntry[]> {
-  return cache.get(`${clubId}#${subject}`) ?? Promise.resolve([])
+export function archivedOf(scope: ArchiveScope, subject: string): Promise<HistoryEntry[]> {
+  return cache.get(cacheKey(scope, subject)) ?? Promise.resolve([])
 }
 
 /** À appeler quand les archives changent (nouvelle lecture, ancienne sauvegarde ajoutée, archives vidées). */
@@ -53,28 +61,29 @@ export function clearArchiveCache(): void {
 }
 
 /** Ajoute une ancienne sauvegarde aux archives sans toucher à la base de scouting ; renvoie le nombre de joueurs. */
-export async function archiveOldSave(path: string, clubId: number): Promise<number> {
-  const n = await invoke<number>('fm_scout_archive', { path, clubId })
+export async function archiveOldSave(path: string, scope: ArchiveScope): Promise<number> {
+  const n = await invoke<number>('fm_scout_archive', { path, saveId: scope.saveId, clubId: scope.clubId })
   clearArchiveCache()
   return n
 }
 
-export function archiveInfo(clubId: number): Promise<ArchiveInfo> {
-  return invoke<ArchiveInfo>('fm_scout_archive_info', { clubId })
+export function archiveInfo(scope: ArchiveScope): Promise<ArchiveInfo> {
+  return invoke<ArchiveInfo>('fm_scout_archive_info', { saveId: scope.saveId, clubId: scope.clubId })
 }
 
-export async function clearArchives(clubId: number): Promise<void> {
-  await invoke('fm_scout_archive_clear', { clubId })
+export async function clearArchives(scope: ArchiveScope): Promise<void> {
+  await invoke('fm_scout_archive_clear', { saveId: scope.saveId, clubId: scope.clubId })
   clearArchiveCache()
 }
 
 /** Instantanés archivés de chaque identité (`scoutKey`), lus en une seule passe sur les archives. */
-export function fetchArchived(clubId: number, subjects: string[]): void {
-  const missing = subjects.filter((s) => !cache.has(`${clubId}#${s}`))
+export function fetchArchived(scope: ArchiveScope, subjects: string[]): void {
+  const missing = subjects.filter((s) => !cache.has(cacheKey(scope, s)))
   const queries = missing.map((s) => ({ subject: s, key: parseScoutKey(s) })).filter((q) => q.key)
   if (!queries.length) return
   const all = invoke<ArchivedPlayer[]>('fm_scout_history', {
-    clubId,
+    saveId: scope.saveId,
+    clubId: scope.clubId,
     players: queries.map((q) => ({ name: q.key!.name, day: q.key!.birth.day, year: q.key!.birth.year })),
   }).then((found) => {
     const out: HistoryEntry[][] = queries.map(() => [])
@@ -92,5 +101,5 @@ export function fetchArchived(clubId: number, subjects: string[]): void {
     console.warn('Archives de scouting', e)
     return queries.map(() => [] as HistoryEntry[])
   })
-  queries.forEach((q, i) => cache.set(`${clubId}#${q.subject}`, all.then((r) => r[i])))
+  queries.forEach((q, i) => cache.set(cacheKey(scope, q.subject), all.then((r) => r[i])))
 }

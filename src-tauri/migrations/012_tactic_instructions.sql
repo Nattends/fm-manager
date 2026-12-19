@@ -1,0 +1,1 @@
+ALTER TABLE tactics ADD COLUMN instructions TEXT NOT NULL DEFAULT '{}';

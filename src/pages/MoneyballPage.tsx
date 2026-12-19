@@ -216,7 +216,8 @@ function useStableBy<T>(value: T, key: string): T {
 export function MoneyballPage() {
   const { t, lang, roleName } = useI18n()
   const { players, roles, tactics, activeClub } = useStore()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
+  const saveId = activeClub.saveId ?? null
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [builtModel, setBuiltModel] = useState<{ db: ScoutDb; key: string; model: MoneyballModel } | null>(null)
   const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
   const [slotId, setSlotId] = useState(ALL_SLOTS)
@@ -257,11 +258,11 @@ export function MoneyballPage() {
   useEffect(() => {
     if (db !== undefined) return
     let cancelled = false
-    loadScouting()
+    loadScouting(saveId)
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [db])
+  }, [db, saveId])
 
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   // mêmes rôles que la meilleure note du Scouting : rôles avec ballon et rôles perso

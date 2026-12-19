@@ -19,7 +19,6 @@ import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
 import { SCOUT_PLAYS_AT } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
 import { clearYouthCache, getCachedYouth, setCachedYouth } from '@/lib/moneyballCache'
-import { getSaveLink } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
@@ -53,15 +52,16 @@ function asPlayer(y: YouthPlayer, index: number, team: string, today: GameDate):
 /** Équipes de jeunes (U19…) et affiliées (B, C…) du club actif, lues dans la sauvegarde liée. */
 export function YouthPage() {
   const { t, roleName } = useI18n()
-  const { roles, activeClub, recordHistory } = useStore()
-  const link = getSaveLink(activeClub.id)
+  const { roles, activeClub, activeSave, recordHistory } = useStore()
+  const savePath = activeSave?.path ?? null
+  const saveClubId = activeClub.saveClubId ?? null
   // rôles avec ballon : les rôles sans ballon n'ont que 2-3 attributs clés
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const cacheKey = useMemo(
-    () => (link ? `${activeClub.id}|${activeClub.name}|${link.path}|${link.saveClubId ?? ''}|${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}` : null),
-    [activeClub.id, activeClub.name, link, bestRoles])
+    () => (savePath ? `${activeClub.id}|${activeClub.name}|${savePath}|${saveClubId ?? ''}|${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}` : null),
+    [activeClub.id, activeClub.name, savePath, saveClubId, bestRoles])
   const [rows, setRows] = useState<YouthRow[] | null>(() => (cacheKey ? getCachedYouth<YouthRow[]>(cacheKey) : null))
-  const [loading, setLoading] = useState(() => !!link && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
+  const [loading, setLoading] = useState(() => !!savePath && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
   const [selected, setSelected] = useState<Player | null>(null)
   const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
@@ -69,17 +69,17 @@ export function YouthPage() {
 
   const [reloads, setReloads] = useState(0)
   useEffect(() => {
-    if (!link || !cacheKey) return
+    if (!savePath || !cacheKey) return
     const cached = getCachedYouth<YouthRow[]>(cacheKey)
     if (cached) return
     let cancelled = false
     ;(async () => {
       try {
-        const summary = await scanSave(link.path)
-        const saveClub = pickSaveClub(summary, activeClub.name, link.saveClubId)
+        const summary = await scanSave(savePath)
+        const saveClub = pickSaveClub(summary, activeClub.name, saveClubId)
         if (!saveClub) throw new Error('club introuvable dans la sauvegarde')
         const today = summary.gameDate ?? todayGameDate()
-        const youth = await saveYouth(link.path, saveClub.id)
+        const youth = await saveYouth(savePath, saveClub.id)
         if (cancelled) return
         const labels = youthTeamLabels(youth, today, (FM_NATIONS[saveClub.nation] ?? '').startsWith('gb-'))
         const computed = youth.map((y, i) => {
@@ -103,7 +103,7 @@ export function YouthPage() {
       }
     })()
     return () => { cancelled = true }
-  }, [link?.path, link?.saveClubId, cacheKey, bestRoles, t, reloads]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [savePath, saveClubId, cacheKey, bestRoles, t, reloads]) // eslint-disable-line react-hooks/exhaustive-deps
   const reload = () => {
     if (cacheKey) clearYouthCache(cacheKey)
     setLoading(true)
@@ -115,7 +115,7 @@ export function YouthPage() {
       .sort((a, b) => (b.best?.rating.score ?? 0) - (a.best?.rating.score ?? 0)),
     [rows, team])
 
-  if (!link) {
+  if (!savePath) {
     return (
       <div className="flex h-full flex-col">
         <PageHeader title={t.youth.title} />

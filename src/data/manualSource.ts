@@ -4,7 +4,8 @@ import { isRoleList } from '../domain/defaultRoles'
 import { parseSnapshot, type HistoryEntry, type Snapshot } from '../domain/history'
 import { narrowHalfSpaceGrid, normalizeTacticSlots } from '../domain/lineup'
 import { HALF_SPACE_GRID, PITCH_COLS } from '../domain/pitch'
-import type { Attributes, Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic, TacticSlot } from '../domain/types'
+import { defaultTacticInstructions, normalizeTacticInstructions } from '../domain/tacticInstructions'
+import type { Attributes, Club, NewPlayer, NewTactic, Player, RoleDefinition, SaveFile, Tactic, TacticSlot } from '../domain/types'
 import type { Backup, DataSource } from './dataSource'
 
 const DB_URL = 'sqlite:fm27.db'
@@ -52,8 +53,14 @@ interface TacticRow {
   slots: string
   excluded: string
   notes: string
+  instructions: string
   /** Nombre de colonnes de la grille des slots enregistrés : 5 couloirs, ou 9 avec les demi-espaces. */
   grid: number
+}
+
+function parseInstructions(raw: string | undefined) {
+  if (!raw) return defaultTacticInstructions()
+  try { return normalizeTacticInstructions(JSON.parse(raw)) } catch { return defaultTacticInstructions() }
 }
 
 /** Slots enregistrés avec la grille à demi-espaces (9 colonnes) : ramenés sur les 5 couloirs. */
@@ -95,20 +102,63 @@ function rowToPlayer(row: PlayerRow, attributes: Attributes): Player {
   }
 }
 
+interface ClubRow {
+  id: number
+  name: string
+  save_id: number | null
+  save_club_id: number | null
+}
+
+interface SaveRow {
+  id: number
+  name: string
+  path: string
+}
+
 export class ManualSource implements DataSource {
+  async listSaves(): Promise<SaveFile[]> {
+    const d = await db()
+    const rows = await d.select<SaveRow[]>('SELECT id, name, path FROM saves ORDER BY id')
+    return rows.map((r) => ({ id: r.id, name: r.name, path: r.path }))
+  }
+
+  async saveSaveFile(save: Omit<SaveFile, 'id'> & { id?: number }): Promise<SaveFile> {
+    const d = await db()
+    if (save.id === undefined) {
+      const res = await d.execute('INSERT INTO saves (name, path) VALUES ($1, $2)', [save.name, save.path])
+      return { id: res.lastInsertId as number, name: save.name, path: save.path }
+    }
+    await d.execute('UPDATE saves SET name = $1, path = $2 WHERE id = $3', [save.name, save.path, save.id])
+    return { id: save.id, name: save.name, path: save.path }
+  }
+
+  async deleteSaveFile(id: number): Promise<void> {
+    const d = await db()
+    await d.execute('UPDATE clubs SET save_id = NULL, save_club_id = NULL WHERE save_id = $1', [id])
+    await d.execute('DELETE FROM saves WHERE id = $1', [id])
+  }
+
   async listClubs(): Promise<Club[]> {
     const d = await db()
-    return d.select<Club[]>('SELECT id, name FROM clubs ORDER BY id')
+    const rows = await d.select<ClubRow[]>('SELECT id, name, save_id, save_club_id FROM clubs ORDER BY id')
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      saveId: r.save_id ?? null,
+      saveClubId: r.save_club_id ?? null,
+    }))
   }
 
   async saveClub(club: Omit<Club, 'id'> & { id?: number }): Promise<Club> {
     const d = await db()
+    const saveId = club.saveId ?? null
+    const saveClubId = saveId === null ? null : (club.saveClubId ?? null)
     if (club.id === undefined) {
-      const res = await d.execute('INSERT INTO clubs (name) VALUES ($1)', [club.name])
-      return { id: res.lastInsertId as number, name: club.name }
+      const res = await d.execute('INSERT INTO clubs (name, save_id, save_club_id) VALUES ($1, $2, $3)', [club.name, saveId, saveClubId])
+      return { id: res.lastInsertId as number, name: club.name, saveId, saveClubId }
     }
-    await d.execute('UPDATE clubs SET name = $1 WHERE id = $2', [club.name, club.id])
-    return { id: club.id, name: club.name }
+    await d.execute('UPDATE clubs SET name = $1, save_id = $2, save_club_id = $3 WHERE id = $4', [club.name, saveId, saveClubId, club.id])
+    return { id: club.id, name: club.name, saveId, saveClubId }
   }
 
   async deleteClub(id: number): Promise<void> {
@@ -258,34 +308,36 @@ export class ManualSource implements DataSource {
 
   async listTactics(): Promise<Tactic[]> {
     const d = await db()
-    const rows = await d.select<TacticRow[]>('SELECT id, club_id, name, formation, slots, excluded, notes, grid FROM tactics ORDER BY id')
-    return rows.map(({ excluded, club_id, grid, ...r }) => ({
+    const rows = await d.select<TacticRow[]>('SELECT id, club_id, name, formation, slots, excluded, notes, instructions, grid FROM tactics ORDER BY id')
+    return rows.map(({ excluded, club_id, grid, instructions, ...r }) => ({
       ...r,
       clubId: club_id,
       slots: normalizeTacticSlots(slotsOnGrid(JSON.parse(r.slots), grid), r.formation),
       excludedPlayerIds: JSON.parse(excluded),
+      instructions: parseInstructions(instructions),
     }))
   }
 
   async saveTactic(t: NewTactic): Promise<Tactic> {
     const d = await db()
-    const params = [t.name, t.formation, JSON.stringify(t.slots), JSON.stringify(t.excludedPlayerIds), t.notes]
+    const instructions = normalizeTacticInstructions(t.instructions)
+    const params = [t.name, t.formation, JSON.stringify(t.slots), JSON.stringify(t.excludedPlayerIds), t.notes, JSON.stringify(instructions)]
     if (t.id === undefined) {
       if (t.clubId === undefined) throw new Error('clubId manquant pour une nouvelle tactique')
       const res = await d.execute(
-        'INSERT INTO tactics (name, formation, slots, excluded, notes, club_id, grid) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        'INSERT INTO tactics (name, formation, slots, excluded, notes, instructions, club_id, grid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
         [...params, t.clubId, PITCH_COLS],
       )
-      return { ...t, id: res.lastInsertId as number, clubId: t.clubId }
+      return { ...t, instructions, id: res.lastInsertId as number, clubId: t.clubId }
     }
     await d.execute(
-      `UPDATE tactics SET name = $1, formation = $2, slots = $3, excluded = $4, notes = $5,
-         grid = $7, updated_at = datetime('now')
-       WHERE id = $6`,
+      `UPDATE tactics SET name = $1, formation = $2, slots = $3, excluded = $4, notes = $5, instructions = $6,
+         grid = $8, updated_at = datetime('now')
+       WHERE id = $7`,
       [...params, t.id, PITCH_COLS],
     )
     const [row] = await d.select<{ club_id: number }[]>('SELECT club_id FROM tactics WHERE id = $1', [t.id])
-    return { ...t, id: t.id, clubId: row?.club_id ?? t.clubId! }
+    return { ...t, instructions, id: t.id, clubId: row?.club_id ?? t.clubId! }
   }
 
   async deleteTactic(id: number): Promise<void> {
@@ -356,7 +408,7 @@ export class ManualSource implements DataSource {
   }
 
   async exportAll(): Promise<Backup> {
-    const clubs = await this.listClubs()
+    const [saves, clubs] = await Promise.all([this.listSaves(), this.listClubs()])
     const history: NonNullable<Backup['history']> = []
     const shortlist: NonNullable<Backup['shortlist']> = []
     for (const c of clubs) {
@@ -365,8 +417,9 @@ export class ManualSource implements DataSource {
     }
     return {
       app: 'fm27-manager',
-      version: 5,
+      version: 6,
       exportedAt: new Date().toISOString(),
+      saves,
       clubs,
       players: await this.listPlayers(),
       tactics: await this.listTactics(),
@@ -377,7 +430,7 @@ export class ManualSource implements DataSource {
   }
 
   async importAll(backup: Backup): Promise<void> {
-    if (backup.app !== 'fm27-manager' || ![1, 2, 3, 4, 5].includes(backup.version)) {
+    if (backup.app !== 'fm27-manager' || ![1, 2, 3, 4, 5, 6].includes(backup.version)) {
       throw new Error(INVALID_BACKUP)
     }
     const d = await db()
@@ -387,11 +440,20 @@ export class ManualSource implements DataSource {
     await d.execute('DELETE FROM player_history')
     await d.execute('DELETE FROM shortlist')
     await d.execute('DELETE FROM clubs')
+    await d.execute('DELETE FROM saves')
 
-    // Version 1 : un seul club. Les identifiants changent : on remappe clubs, joueurs et verrous.
-    const clubs = backup.clubs?.length ? backup.clubs : [{ id: 0, name: IMPORTED_CLUB }]
+    const saveMap = new Map<number, number>()
+    for (const s of backup.saves ?? []) {
+      saveMap.set(s.id, (await this.saveSaveFile({ name: s.name, path: s.path })).id)
+    }
+
+    // Version 1 : un seul club. Les identifiants changent : on remappe sauvegardes, clubs, joueurs et verrous.
+    const clubs: Club[] = backup.clubs?.length ? backup.clubs : [{ id: 0, name: IMPORTED_CLUB, saveId: null, saveClubId: null }]
     const clubMap = new Map<number, number>()
-    for (const c of clubs) clubMap.set(c.id, (await this.saveClub({ name: c.name })).id)
+    for (const c of clubs) {
+      const saveId = c.saveId != null ? (saveMap.get(c.saveId) ?? null) : null
+      clubMap.set(c.id, (await this.saveClub({ name: c.name, saveId, saveClubId: saveId !== null ? (c.saveClubId ?? null) : null })).id)
+    }
     const clubOf = (id: number | undefined) => clubMap.get(id ?? clubs[0].id) ?? clubMap.get(clubs[0].id)!
 
     const idMap = new Map<number, number>()
@@ -411,6 +473,7 @@ export class ManualSource implements DataSource {
           lockedPlayerId: s.lockedPlayerId !== null ? (idMap.get(s.lockedPlayerId) ?? null) : null,
         })),
         excludedPlayerIds: (t.excludedPlayerIds ?? []).flatMap((id) => idMap.get(id) ?? []),
+        instructions: normalizeTacticInstructions(t.instructions),
       })
     }
     for (const e of backup.history ?? []) {

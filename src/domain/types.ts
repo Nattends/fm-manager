@@ -1,5 +1,6 @@
 import type { AttributeKey } from './attributes'
 import type { Position } from './positions'
+import type { PlayerInstructionKey, TacticInstructions } from './tacticInstructions'
 
 export type Foot = 'left' | 'right' | 'both'
 
@@ -49,10 +50,22 @@ export interface Player {
 export type NewPlayer = Omit<Player, 'id' | 'photo' | 'photoLookup' | 'clubId'> &
   Partial<Pick<Player, 'photo' | 'photoLookup' | 'clubId'>> & { id?: number }
 
-/** Un club géré = une partie de FM, avec son effectif et ses tactiques. */
+/** Une sauvegarde FM27 (.fm) regroupant un ou plusieurs clubs gérés au fil d'une même partie. */
+export interface SaveFile {
+  id: number
+  name: string
+  /** Chemin complet du fichier .fm sur le disque. */
+  path: string
+}
+
+/** Un club géré (effectif, tactiques, shortlist), éventuellement relié à une sauvegarde FM27. */
 export interface Club {
   id: number
   name: string
+  /** Sauvegarde FM27 associée (null = club indépendant / hors sauvegarde). */
+  saveId?: number | null
+  /** Identifiant interne du club dans la sauvegarde (null = déduit du nom ou du club géré). */
+  saveClubId?: number | null
 }
 
 /** Phase de jeu : avec ballon (in possession) ou sans ballon (out of possession). */
@@ -91,6 +104,8 @@ export interface TacticSlot extends SlotShape {
   pinned?: boolean
   /** Joueur imposé manuellement sur ce poste (null = choix automatique). */
   lockedPlayerId: number | null
+  /** Consignes individuelles actives sur ce poste (avec et sans ballon). */
+  instructions?: PlayerInstructionKey[]
 }
 
 export interface Tactic {
@@ -102,6 +117,8 @@ export interface Tactic {
   /** Joueurs écartés du XI pour cette tactique (jamais choisis automatiquement). */
   excludedPlayerIds: number[]
   notes: string
+  /** Consignes d'équipe structurées et analyse éventuelle de l'optimiseur. */
+  instructions?: TacticInstructions
 }
 
 export type NewTactic = Omit<Tactic, 'id' | 'clubId'> & { id?: number; clubId?: number }

@@ -1,21 +1,46 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Backup, DataSource } from './data/dataSource'
+import { deleteSaveData, migrateSaveData, setScoutingScope } from './data/fmSave'
 import { ManualSource } from './data/manualSource'
 import { findTransfermarktPhoto } from './data/transfermarkt'
-import { photoCacheKey } from './domain/photoMatch'
 import { cleanStoredRoles, DEFAULT_ROLES } from './domain/defaultRoles'
 import type { HistoryEntry } from './domain/history'
-import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, Tactic } from './domain/types'
+import { photoCacheKey } from './domain/photoMatch'
+import { defaultSaveName, findSaveByPath, normalizeSavePath, saveForClub } from './domain/saves'
+import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, SaveFile, Tactic } from './domain/types'
+import {
+  clearLegacySaveLink, clearLegacySaveStamp, clearSaveStamp, getSaveStamp, readLegacySaveLink, readLegacySaveStamp, setLastSavePath,
+  setSaveStamp,
+} from './lib/saveLink'
+
+export interface ClubUpdate {
+  name?: string
+  saveId?: number | null
+  saveClubId?: number | null
+}
 
 interface Store {
   loading: boolean
   error: string | null
-  /** Clubs gérés (une partie par club). */
+  /** Sauvegardes FM27 (.fm) connues, regroupant chacune un ou plusieurs clubs. */
+  saves: SaveFile[]
+  /** Sauvegarde associée au club actif (null si le club n'est relié à aucune sauvegarde). */
+  activeSave: SaveFile | null
+  createSave(name: string, path: string): Promise<SaveFile>
+  /** Retourne la sauvegarde existante pour ce fichier .fm, ou la crée si elle n'existe pas encore. */
+  ensureSaveForPath(path: string, name?: string): Promise<SaveFile>
+  updateSave(id: number, patch: { name?: string; path?: string }): Promise<SaveFile>
+  /** Supprime la sauvegarde, détache ses clubs (leurs données sont conservées) et nettoie son cache de scouting. */
+  deleteSave(id: number): Promise<void>
+  /** Clubs gérés (un ou plusieurs par sauvegarde). */
   clubs: Club[]
   activeClub: Club
   setActiveClub(id: number): void
-  createClub(name: string): Promise<Club>
+  createClub(name: string, link?: { saveId?: number | null; saveClubId?: number | null }): Promise<Club>
   renameClub(id: number, name: string): Promise<void>
+  updateClub(id: number, patch: ClubUpdate): Promise<Club>
+  /** Relie un club à un fichier .fm (crée ou réutilise la sauvegarde correspondante). */
+  linkClubToSave(clubId: number, path: string, saveClubId: number | null, saveName?: string): Promise<SaveFile>
   /** Supprime le club avec ses joueurs et ses tactiques (impossible pour le dernier club). */
   deleteClub(id: number): Promise<void>
   /** Joueurs du club actif. */
@@ -58,21 +83,82 @@ function loadActiveClub(): number | null {
   } catch { return null }
 }
 
+/** Migre les anciens liens `fmSave.link.<clubId>` stockés dans localStorage vers la table `saves` de SQLite. */
+async function migrateLegacyLinks(saves: SaveFile[], clubs: Club[]): Promise<{ saves: SaveFile[]; clubs: Club[] }> {
+  const pending: { club: Club; path: string; saveClubId: number | null }[] = []
+  for (const club of clubs) {
+    if (club.saveId != null) continue
+    const legacy = readLegacySaveLink(club.id)
+    if (legacy) pending.push({ club, path: legacy.path, saveClubId: legacy.saveClubId })
+  }
+  if (!pending.length) return { saves, clubs }
+
+  const nextSaves = [...saves]
+  const nextClubs = [...clubs]
+  // Regroupe par chemin normalisé pour réunir sous la même sauvegarde les clubs d'une même carrière.
+  const byNorm = new Map<string, { save: SaveFile; clubIds: number[] }>()
+
+  for (const item of pending) {
+    const norm = normalizeSavePath(item.path)
+    let entry = byNorm.get(norm)
+    if (!entry) {
+      let save = findSaveByPath(nextSaves, item.path)
+      if (!save) {
+        save = await source.saveSaveFile({ name: defaultSaveName(item.path), path: item.path })
+        nextSaves.push(save)
+      }
+      entry = { save, clubIds: [] }
+      byNorm.set(norm, entry)
+    }
+    const updated = await source.saveClub({
+      id: item.club.id,
+      name: item.club.name,
+      saveId: entry.save.id,
+      saveClubId: item.saveClubId,
+    })
+    const idx = nextClubs.findIndex((c) => c.id === updated.id)
+    if (idx !== -1) nextClubs[idx] = updated
+    entry.clubIds.push(item.club.id)
+
+    const oldStamp = readLegacySaveStamp(item.club.id, item.path)
+    if (oldStamp && !getSaveStamp(entry.save.id, entry.save.path)) {
+      setSaveStamp(entry.save.id, entry.save.path, oldStamp)
+    }
+    clearLegacySaveLink(item.club.id)
+    clearLegacySaveStamp(item.club.id)
+  }
+
+  for (const { save, clubIds } of byNorm.values()) {
+    await migrateSaveData(save.id, save.path, clubIds).catch((e) => console.warn('Migration des données de sauvegarde', e))
+  }
+  return { saves: nextSaves, clubs: nextClubs }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [saves, setSaves] = useState<SaveFile[]>([])
   const [clubs, setClubs] = useState<Club[]>([])
   const [activeClubId, setActiveClubId] = useState<number | null>(loadActiveClub)
   const [allPlayers, setPlayers] = useState<Player[]>([])
   const [allTactics, setTactics] = useState<Tactic[]>([])
   const [custom, setCustom] = useState<RoleDefinition[] | null>(null)
 
+  const savesRef = useRef(saves)
+  const clubsRef = useRef(clubs)
+  useEffect(() => { savesRef.current = saves }, [saves])
+  useEffect(() => { clubsRef.current = clubs }, [clubs])
+
   const reload = useCallback(async () => {
     try {
-      const [c, p, t, r] = await Promise.all([
-        source.listClubs(), source.listPlayers(), source.listTactics(), source.getRoles(),
+      const [s, c, p, t, r] = await Promise.all([
+        source.listSaves(), source.listClubs(), source.listPlayers(), source.listTactics(), source.getRoles(),
       ])
-      setClubs(c)
+      const migrated = await migrateLegacyLinks(s, c)
+      savesRef.current = migrated.saves
+      clubsRef.current = migrated.clubs
+      setSaves(migrated.saves)
+      setClubs(migrated.clubs)
       setPlayers(p)
       setTactics(t)
       // Photos déjà trouvées avant l'arrivée du cache : on les y range (sans écraser).
@@ -142,10 +228,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Logos des clubs : lib/clubLogos.ts (cache permanent, cherchés quand ils s'affichent).
 
   // Club actif : celui mémorisé s'il existe encore, sinon le premier.
-  const activeClub = useMemo(
-    () => clubs.find((c) => c.id === activeClubId) ?? clubs[0] ?? { id: 0, name: '' },
+  const activeClub = useMemo<Club>(
+    () => clubs.find((c) => c.id === activeClubId) ?? clubs[0] ?? { id: 0, name: '', saveId: null, saveClubId: null },
     [clubs, activeClubId],
   )
+  const activeSave = useMemo(() => saveForClub(activeClub, saves), [activeClub, saves])
+
+  useEffect(() => {
+    if (!loading) setScoutingScope(activeClub.saveId ?? null)
+  }, [loading, activeClub.saveId])
+
   // shortlist et historique du club actif, rechargés au changement de club
   const [clubData, setClubData] = useState<{ clubId: number; shortlist: ReadonlySet<string>; history: HistoryEntry[] } | null>(null)
   const [clubDataTick, setClubDataTick] = useState(0)
@@ -182,28 +274,112 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const players = useMemo(() => allPlayers.filter((p) => p.clubId === activeClub.id), [allPlayers, activeClub.id])
   const tactics = useMemo(() => allTactics.filter((t) => t.clubId === activeClub.id), [allTactics, activeClub.id])
 
+  const createSave = useCallback(async (name: string, path: string): Promise<SaveFile> => {
+    const saved = await source.saveSaveFile({ name: name.trim() || defaultSaveName(path), path })
+    setLastSavePath(path)
+    savesRef.current = [...savesRef.current, saved]
+    setSaves((list) => [...list, saved])
+    return saved
+  }, [])
+
+  const ensureSaveForPath = useCallback(async (path: string, name?: string): Promise<SaveFile> => {
+    const existing = findSaveByPath(savesRef.current, path)
+    if (existing) {
+      setLastSavePath(path)
+      return existing
+    }
+    return createSave(name?.trim() || defaultSaveName(path), path)
+  }, [createSave])
+
+  const updateSave = useCallback(async (id: number, patch: { name?: string; path?: string }): Promise<SaveFile> => {
+    const prev = savesRef.current.find((s) => s.id === id)
+    if (!prev) throw new Error('Sauvegarde introuvable')
+    const nextPath = patch.path ?? prev.path
+    const nextName = (patch.name ?? prev.name).trim() || defaultSaveName(nextPath)
+    const saved = await source.saveSaveFile({ id, name: nextName, path: nextPath })
+    if (patch.path && patch.path !== prev.path) {
+      setLastSavePath(patch.path)
+      clearSaveStamp(id)
+    }
+    savesRef.current = savesRef.current.map((s) => (s.id === id ? saved : s))
+    setSaves((list) => list.map((s) => (s.id === id ? saved : s)))
+    return saved
+  }, [])
+
+  const deleteSave = useCallback(async (id: number): Promise<void> => {
+    await source.deleteSaveFile(id)
+    clearSaveStamp(id)
+    await deleteSaveData(id).catch((e) => console.warn('Nettoyage des fichiers de sauvegarde', e))
+    savesRef.current = savesRef.current.filter((s) => s.id !== id)
+    clubsRef.current = clubsRef.current.map((c) => (c.saveId === id ? { ...c, saveId: null, saveClubId: null } : c))
+    setSaves((list) => list.filter((s) => s.id !== id))
+    setClubs((list) => list.map((c) => (c.saveId === id ? { ...c, saveId: null, saveClubId: null } : c)))
+  }, [])
+
+  const updateClub = useCallback(async (id: number, patch: ClubUpdate): Promise<Club> => {
+    const prev = clubsRef.current.find((c) => c.id === id)
+    if (!prev) throw new Error('Club introuvable')
+    const nextSaveId = patch.saveId !== undefined ? patch.saveId : (prev.saveId ?? null)
+    // Si le club change de sauvegarde, son identifiant interne dans l'ancienne sauvegarde n'est plus valable.
+    const nextSaveClubId =
+      patch.saveClubId !== undefined
+        ? patch.saveClubId
+        : nextSaveId !== (prev.saveId ?? null)
+          ? null
+          : (prev.saveClubId ?? null)
+    const saved = await source.saveClub({
+      id,
+      name: patch.name ?? prev.name,
+      saveId: nextSaveId,
+      saveClubId: nextSaveClubId,
+    })
+    clubsRef.current = clubsRef.current.map((c) => (c.id === id ? saved : c))
+    setClubs((list) => list.map((c) => (c.id === id ? saved : c)))
+    return saved
+  }, [])
+
+  const linkClubToSave = useCallback(
+    async (clubId: number, path: string, saveClubId: number | null, saveName?: string): Promise<SaveFile> => {
+      const save = await ensureSaveForPath(path, saveName)
+      await updateClub(clubId, { saveId: save.id, saveClubId })
+      return save
+    },
+    [ensureSaveForPath, updateClub],
+  )
+
   const store = useMemo<Store>(
     () => ({
       loading,
       error,
+      saves,
+      activeSave,
+      createSave,
+      ensureSaveForPath,
+      updateSave,
+      deleteSave,
       clubs,
       activeClub,
       setActiveClub(id) {
+        const next = clubsRef.current.find((c) => c.id === id)
+        if (next) setScoutingScope(next.saveId ?? null)
         setActiveClubId(id)
         try { localStorage.setItem(ACTIVE_CLUB_KEY, String(id)) } catch { /* ignoré */ }
       },
-      async createClub(name) {
-        const club = await source.saveClub({ name })
+      async createClub(name, link) {
+        const club = await source.saveClub({ name, saveId: link?.saveId ?? null, saveClubId: link?.saveClubId ?? null })
+        clubsRef.current = [...clubsRef.current, club]
         setClubs((list) => [...list, club])
         return club
       },
       async renameClub(id, name) {
-        await source.saveClub({ id, name })
-        setClubs((list) => list.map((c) => (c.id === id ? { ...c, name } : c)))
+        await updateClub(id, { name })
       },
+      updateClub,
+      linkClubToSave,
       async deleteClub(id) {
         if (clubs.length <= 1) return
         await source.deleteClub(id)
+        clubsRef.current = clubsRef.current.filter((c) => c.id !== id)
         setClubs((list) => list.filter((c) => c.id !== id))
         setPlayers((list) => list.filter((p) => p.clubId !== id))
         setTactics((list) => list.filter((t) => t.clubId !== id))
@@ -289,7 +465,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setClubDataTick((n) => n + 1)
       },
     }),
-    [loading, error, clubs, activeClub, players, tactics, allPlayers, custom, reload, photoSearching, shortlist, history],
+    [
+      loading, error, saves, activeSave, createSave, ensureSaveForPath, updateSave, deleteSave,
+      clubs, activeClub, updateClub, linkClubToSave, players, tactics, allPlayers, custom, reload,
+      photoSearching, shortlist, history,
+    ],
   )
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>

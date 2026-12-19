@@ -38,7 +38,7 @@ import { clubLeague, leagueLabel } from '@/domain/leagues'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { loadColumnLayout, saveColumnLayout } from '@/lib/columnPrefs'
 import { useShortlist } from '@/lib/shortlist'
-import { getSaveLink, lastSavePath, setSaveLink } from '@/lib/saveLink'
+import { lastSavePath } from '@/lib/saveLink'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
@@ -81,8 +81,9 @@ function RangeInputs({ label, title, min, max, onMin, onMax }: {
 
 export function ScoutingPage() {
   const { t, lang, roleName } = useI18n()
-  const { roles, activeClub } = useStore()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
+  const { roles, activeClub, activeSave, linkClubToSave } = useStore()
+  const saveId = activeClub.saveId ?? null
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [reading, setReading] = useState(false)
   const [search, setSearch] = useState('')
   const [positions, setPositions] = useState<Position[]>([])
@@ -123,25 +124,24 @@ export function ScoutingPage() {
   useEffect(() => {
     if (db !== undefined) return
     let cancelled = false
-    loadScouting()
+    loadScouting(saveId)
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [db])
+  }, [db, saveId])
 
   /** Première base : lit la sauvegarde liée au club actif, ou en demande une. */
   const build = async () => {
-    let path = getSaveLink(activeClub.id)?.path ?? null
-    if (!path) {
+    let targetSave = activeSave
+    if (!targetSave) {
       const picked = await open({ title: t.fmSave.pickTitle, defaultPath: lastSavePath(), filters: [{ name: 'Football Manager', extensions: ['fm'] }] })
       if (typeof picked !== 'string') return
-      path = picked
-      setSaveLink(activeClub.id, { path, saveClubId: null })
+      targetSave = await linkClubToSave(activeClub.id, picked, null)
     }
     setReading(true)
     try {
-      await refreshScouting(path, activeClub.id)
-      setDb(await loadScouting())
+      await refreshScouting(targetSave.path, { saveId: targetSave.id, clubId: activeClub.id })
+      setDb(await loadScouting(targetSave.id))
     } catch (e) {
       toast.error(t.settings.refreshFailed(String(e)))
     } finally {

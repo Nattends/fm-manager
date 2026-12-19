@@ -5,7 +5,7 @@ import {
 import {
   CheckIcon, ColumnsIcon, CopyIcon, EraserIcon, GripVerticalIcon, LayersIcon, Maximize2Icon, Minimize2Icon,
   PanelBottomCloseIcon, PanelBottomOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon,
-  Loader2Icon, LockIcon, LockOpenIcon, SparklesIcon, Trash2Icon, TrophyIcon, Undo2Icon, WandIcon, XIcon,
+  Loader2Icon, LockIcon, LockOpenIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TrophyIcon, Undo2Icon, WandIcon, XIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -17,27 +17,35 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FamiliarityTag, PositionChip } from '@/components/chips'
 import { PageHeader, ResizeHandle, StatTile } from '@/components/layout'
 import { Nationality } from '@/components/Nationality'
 import { RolePicker } from '@/components/RolePicker'
+import {
+  TacticInstructionsPanel, type InstructionsSubTab,
+} from '@/components/TacticInstructionsPanel'
 import { AvgRating, RatingBadge, StatBar } from '@/components/ui'
 import { LINE_COLORS, attrColor, lineColorOf, scoreColor, scoreText } from '@/components/styles'
 import { CUSTOM_FORMATION_ID, FORMATIONS, getFormation, type Formation } from '@/domain/formations'
 import {
   bestEleven, benchPlayer, canPlace, clearEleven, computeLineup, fillEmptySlots, copyInPossession, keyAttributesAt, rateAtSlot, defaultTacticSlots, isAvailable, layoutName, mergePhase, moveSlot,
-  optimalTactic, patchShape, phaseSlots, placePlayer, setAllPinned, setPinned, summarizeLineup,
+  patchShape, phaseSlots, placePlayer, setAllPinned, setPinned, summarizeLineup,
   type Assignment, type Lineup, type LineupSlot, type LineupSummary, type PitchLine,
 } from '@/domain/lineup'
 import { PITCH_COLS, PITCH_ROWS, cellCenter, positionAt } from '@/domain/pitch'
 import { POSITIONS } from '@/domain/positions'
 import { bestRole, type RoleRating } from '@/domain/rating'
+import {
+  DEFAULT_TEAM_INSTRUCTIONS, defaultTacticInstructions, normalizeTacticInstructions, sanitizePlayerInstructions,
+  toggleInstructionOnSlots, type PlayerInstructionKey, type TeamInstructions,
+} from '@/domain/tacticInstructions'
+import { optimizeTactic } from '@/domain/tacticOptimizer'
 import type { NewTactic, Phase, Player, RoleDefinition, TacticSlot } from '@/domain/types'
 import type { Position } from '@/domain/positions'
 import { useI18n } from '@/i18n'
+import { resolveLeagueContext } from '@/lib/leagueContext'
 import { useStore } from '@/store'
 import { PlayerSheet } from './PlayerSheet'
 
@@ -89,22 +97,29 @@ function loadBigView(): boolean {
 
 function newTactic(name: string, formationId = '4-2-3-1'): NewTactic {
   const f = getFormation(formationId)
-  return { name, formation: f.id, slots: defaultTacticSlots(f), excludedPlayerIds: [], notes: '' }
+  return { name, formation: f.id, slots: defaultTacticSlots(f), excludedPlayerIds: [], notes: '', instructions: defaultTacticInstructions() }
 }
 
-/** Applique une formation prédéfinie en gardant rôles, devoirs et verrous des postes communs. */
+/** Applique une formation prédéfinie en gardant rôles, devoirs, verrous et consignes compatibles des postes communs. */
 function remapSlots(prev: TacticSlot[], formation: Formation, roles: RoleDefinition[]): TacticSlot[] {
   return defaultTacticSlots(formation).map((fresh, i) => {
     const old = prev.find((p) => p.slotId === fresh.slotId)
     if (!old) return fresh
+    const pos = formation.slots[i].position
     const role = roles.find((r) => r.id === old.roleId)
-    const keepRole = role?.positions.includes(formation.slots[i].position)
-    return { ...fresh, lockedPlayerId: old.lockedPlayerId, ...(keepRole ? { roleId: old.roleId } : {}) }
+    const keepRole = role?.positions.includes(pos)
+    const instructions = old.instructions ? sanitizePlayerInstructions(old.instructions, pos) : []
+    return {
+      ...fresh,
+      lockedPlayerId: old.lockedPlayerId,
+      ...(keepRole ? { roleId: old.roleId } : {}),
+      ...(instructions.length ? { instructions } : {}),
+    }
   })
 }
 
 export function TacticPage() {
-  const { players: allPlayers, roles, tactics, saveTactic, deleteTactic } = useStore()
+  const { players: allPlayers, roles, tactics, activeClub, saveTactic, deleteTactic } = useStore()
   const { t, roleName } = useI18n()
   // Les joueurs prêtés ne font pas partie de l'effectif : ni titulaires, ni doublures, ni liste.
   const players = useMemo(() => allPlayers.filter((p) => !p.onLoan), [allPlayers])
@@ -115,6 +130,9 @@ export function TacticPage() {
   /** Poste survolé par le joueur glissé (comparaison avec le titulaire). */
   const [overSlot, setOverSlot] = useState<{ phase: Phase; slotId: string } | null>(null)
   const [tab, setTab] = useState<PanelTab>('squad')
+  const [instSubTab, setInstSubTab] = useState<InstructionsSubTab>('team')
+  const [selectedPiSlot, setSelectedPiSlot] = useState<string | null>(null)
+  const [optimizing, setOptimizing] = useState(false)
   const [big, setBigState] = useState(loadBigView)
   /** Panneau de l'effectif par-dessus le terrain (grande vue ou fenêtre étroite), fermé par défaut. */
   const [panelOpen, setPanelOpen] = useState(false)
@@ -282,15 +300,58 @@ export function TacticPage() {
     setDirty(false)
   }
 
-  /** Nouvelle tactique : formation, rôles et joueurs optimaux (enregistrée par la sauvegarde automatique). */
+  /** Nouvelle tactique complète : schémas IP/OOP, rôles équilibrés, consignes d'équipe et individuelles. */
   const createOptimal = async () => {
-    if (dirty) await persist()
-    const opt = optimalTactic(players, roles)
-    const name = t.tactic.optimalName(t.formations[opt.formation.id] ?? opt.formation.id)
-    savedId.current = undefined
-    setDraft({ name, formation: opt.formation.id, slots: opt.slots, excludedPlayerIds: [], notes: '' })
-    setDirty(true)
-    toast.success(t.tactic.optimalCreated(name, (opt.totalScore / opt.slots.length).toFixed(0)))
+    if (optimizing) return
+    setOptimizing(true)
+    try {
+      if (dirty) await persist()
+      const leagueContext = await resolveLeagueContext(players, roles, activeClub.saveId ?? null)
+      const opt = optimizeTactic(players, roles, { leagueContext })
+      const shapeTag = opt.ipShape === opt.oopShape ? opt.ipShape : `${opt.ipShape} / ${opt.oopShape}`
+      const name = t.tactic.optimalName(shapeTag)
+      savedId.current = undefined
+      setDraft({
+        name,
+        formation: opt.formationId,
+        slots: opt.slots,
+        excludedPlayerIds: [],
+        notes: '',
+        instructions: opt.instructions,
+      })
+      setDirty(true)
+      // Affiche immédiatement le rapport et la vue combinée si les formes IP/OOP diffèrent.
+      setTab('instructions')
+      setInstSubTab('report')
+      if (overlay) setPanelOpen(true)
+      else if (!panelShown) setPanelShown(true)
+      if (opt.ipShape !== opt.oopShape && phaseView === 'ip') setPhaseView('combined')
+      toast.success(t.tactic.optimalCreatedFull(name, t.tactic.styles[opt.analysis.styleId], opt.analysis.scores.xi.toFixed(0)))
+    } finally {
+      setOptimizing(false)
+    }
+  }
+
+  const updateTeamInstructions = (patch: Partial<TeamInstructions>) => {
+    const cur = normalizeTacticInstructions(draft.instructions)
+    update({ instructions: { ...cur, team: { ...cur.team, ...patch } } })
+  }
+
+  const resetTeamInstructions = () => {
+    const cur = normalizeTacticInstructions(draft.instructions)
+    update({ instructions: { ...cur, team: { ...DEFAULT_TEAM_INSTRUCTIONS } } })
+  }
+
+  const toggleSlotInstruction = (slotId: string, key: PlayerInstructionKey) => {
+    update({ slots: toggleInstructionOnSlots(draft.slots, slotId, key) })
+  }
+
+  const openSlotInstructions = (slotId: string) => {
+    setSelectedPiSlot(slotId)
+    setTab('instructions')
+    setInstSubTab('players')
+    if (overlay) setPanelOpen(true)
+    else if (!panelShown) setPanelShown(true)
   }
 
   const clearXi = () => update({ slots: clearEleven(draft.slots), excludedPlayerIds: [] })
@@ -368,8 +429,9 @@ export function TacticPage() {
           <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={bestXi} title={t.tactic.bestTitle}>
             <SparklesIcon className="size-3.5 text-amber-300" />{t.tactic.best}
           </Button>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={createOptimal} title={t.tactic.optimalTitle}>
-            <TrophyIcon className="size-3.5 text-sky-300" />{t.tactic.optimal}
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={createOptimal} disabled={optimizing} title={t.tactic.optimalTitle}>
+            {optimizing ? <Loader2Icon className="size-3.5 animate-spin text-sky-300" /> : <TrophyIcon className="size-3.5 text-sky-300" />}
+            {optimizing ? t.tactic.optimalComputing : t.tactic.optimal}
           </Button>
           <div className="mx-1 h-4 w-px bg-border" />
           {phaseView !== 'ip' && (
@@ -380,6 +442,14 @@ export function TacticPage() {
           <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm" className="h-7 px-2 text-xs text-slate-300" onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
             title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
             {allPinned ? <LockIcon className="size-3.5" /> : <LockOpenIcon className="size-3.5" />}{allPinned ? t.tactic.unpinAll : t.tactic.pinAll}
+          </Button>
+          <Button variant={showPanel && tab === 'instructions' ? 'secondary' : 'ghost'} size="sm" className="h-7 px-2 text-xs text-slate-300"
+            onClick={() => {
+              setTab('instructions')
+              if (overlay) setPanelOpen(true)
+              else if (!panelShown) setPanelShown(true)
+            }}>
+            <SlidersHorizontalIcon className="size-3.5 text-emerald-400" />{t.tactic.instructions}
           </Button>
           <Button variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs text-muted-foreground hover:text-rose-300" onClick={clearXi} title={t.tactic.resetTitle}>
             <EraserIcon className="size-3.5" />{t.tactic.reset}
@@ -404,6 +474,7 @@ export function TacticPage() {
                   onRole={(slotId, roleId) => updateShape(ph, slotId, { roleId })}
                   onPin={(slotId, pinned) => update({ slots: setPinned(draft.slots, slotId, pinned, roles) })}
                   onRemove={(s) => updateSlot(s.slot.id, { lockedPlayerId: null })}
+                  onInstructions={openSlotInstructions}
                   onOpen={setOpenId} />
               </div>
             ))}
@@ -421,11 +492,11 @@ export function TacticPage() {
               <div className={cn('flex min-h-0 flex-1 flex-col gap-2.5', stacked && 'p-3 pt-2')}>
                 <SummaryPanel summary={summary} compact={stacked} />
                 <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 rounded-lg border border-border bg-card">
-                  <TabsList variant="line" className="w-full shrink-0 justify-start border-b border-border px-2">
-                    <TabsTrigger value="squad" className="flex-none px-2.5">{t.tactic.squad}</TabsTrigger>
-                    <TabsTrigger value="backups" className="flex-none px-2.5">{t.tactic.backups}</TabsTrigger>
-                    <TabsTrigger value="unused" className="flex-none px-2.5">{t.tactic.unused(unused.length)}</TabsTrigger>
-                    <TabsTrigger value="instructions" className="flex-none px-2.5">{t.tactic.instructions}</TabsTrigger>
+                  <TabsList variant="line" className="w-full shrink-0 justify-start overflow-x-auto border-b border-border px-1.5">
+                    <TabsTrigger value="squad" className="flex-none px-2 text-xs">{t.tactic.squad}</TabsTrigger>
+                    <TabsTrigger value="backups" className="flex-none px-2 text-xs" title={t.tactic.backupsTitle}>{t.tactic.backups}</TabsTrigger>
+                    <TabsTrigger value="unused" className="flex-none px-2 text-xs">{t.tactic.unused(unused.length)}</TabsTrigger>
+                    <TabsTrigger value="instructions" className="flex-none px-2 text-xs">{t.tactic.instructions}</TabsTrigger>
                   </TabsList>
                   {/* forceMount : la zone « effectif » reste une cible de dépôt même quand l'onglet est caché. */}
                   <TabsContent value="squad" forceMount className="min-h-0 overflow-y-auto data-[state=inactive]:hidden">
@@ -441,9 +512,23 @@ export function TacticPage() {
                   <TabsContent value="unused" className="min-h-0 overflow-y-auto p-2">
                     <UnusedList unused={unused} excludedIds={draft.excludedPlayerIds} twoColumns={stacked} onOpen={setOpenId} />
                   </TabsContent>
-                  <TabsContent value="instructions" className="p-3">
-                    <Textarea rows={stacked ? 4 : 8} placeholder={t.tactic.instructionsPlaceholder} value={draft.notes}
-                      onChange={(e) => update({ notes: e.target.value })} />
+                  <TabsContent value="instructions" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    <TacticInstructionsPanel
+                      tacticName={draft.name}
+                      slots={draft.slots}
+                      players={players}
+                      roles={roles}
+                      instructions={draft.instructions}
+                      notes={draft.notes}
+                      subTab={instSubTab}
+                      onSubTab={setInstSubTab}
+                      selectedSlotId={selectedPiSlot}
+                      onSelectSlot={setSelectedPiSlot}
+                      onChangeTeam={updateTeamInstructions}
+                      onResetTeam={resetTeamInstructions}
+                      onToggleSlotInstruction={toggleSlotInstruction}
+                      onChangeNotes={(notes) => update({ notes })}
+                    />
                   </TabsContent>
                 </Tabs>
               </div>
@@ -786,7 +871,7 @@ function BackupsList({ lineup, twoColumns = false, onOpen }: { lineup: Lineup; t
 }
 
 /** Un terrain (une phase de jeu) : marquages, cartes de poste et cases de dépôt pendant un déplacement. */
-function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, movingId, acceptsPlayers, onRole, onPin, onRemove, onOpen }: {
+function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, movingId, acceptsPlayers, onRole, onPin, onRemove, onInstructions, onOpen }: {
   phase: Phase
   lineup: Lineup
   /** Vue combinée : composition sans ballon, superposée (flèches vers les places sans ballon). */
@@ -804,6 +889,7 @@ function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, mo
   onRole: (slotId: string, roleId: string) => void
   onPin: (slotId: string, pinned: boolean) => void
   onRemove: (slot: LineupSlot) => void
+  onInstructions: (slotId: string) => void
   onOpen: (playerId: number) => void
 }) {
   // Taille de la zone du terrain : le terrain prend toute sa hauteur, et sa largeur jusqu'à PITCH_RATIO.
@@ -843,6 +929,7 @@ function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, mo
               onRole={(roleId) => onRole(s.slot.id, roleId)}
               onPin={() => onPin(s.slot.id, !s.tacticSlot.pinned)}
               onRemove={() => onRemove(s)}
+              onInstructions={() => onInstructions(s.slot.id)}
               onOpen={onOpen} />
           ))}
         </div>
@@ -950,7 +1037,7 @@ function cardFont(big: boolean): string {
   return `clamp(9px, min(1.75cqh, 2.3cqw), ${big ? 17 : 14}px)`
 }
 
-function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers, onRole, onPin, onRemove, onOpen }: {
+function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers, onRole, onPin, onRemove, onInstructions, onOpen }: {
   phase: Phase
   slot: LineupSlot
   /** Vue combinée : rôle sans ballon du poste (affiché s'il diffère du rôle avec ballon). */
@@ -966,6 +1053,8 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
   onPin: () => void
   /** Retire le titulaire du poste (sans l'écarter). */
   onRemove: () => void
+  /** Ouvre l'édition des consignes individuelles du poste. */
+  onInstructions: () => void
   onOpen: (playerId: number) => void
 }) {
   const { t, roleName } = useI18n()
@@ -1063,6 +1152,18 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
           title={`${t.tactic.phase.oop} : ${roleName(oopRole)}`}>
           <span className="text-sky-400/80">{t.tactic.oopShort}</span> {roleName(oopRole)}
         </div>
+      )}
+
+      {/* Consignes individuelles actives sur le poste (clic → onglet Instructions › Joueurs) */}
+      {(slot.tacticSlot.instructions?.length ?? 0) > 0 && (
+        <button type="button" onClick={onInstructions} onPointerDown={(e) => e.stopPropagation()}
+          title={`${slot.tacticSlot.instructions!.map((k) => t.tactic.playerInstructions[k]).join(' · ')} — ${t.tactic.piClickHint}`}
+          className={cn('flex w-full items-center gap-[0.35em] border-t border-emerald-400/15 bg-emerald-500/10 px-[0.6em] py-[0.12em] text-left text-emerald-200 transition-colors hover:bg-emerald-500/20', s.meta)}>
+          <span className="shrink-0 font-semibold text-emerald-400">{t.tactic.piBadge(slot.tacticSlot.instructions!.length)}</span>
+          <span className="min-w-0 flex-1 truncate opacity-90">
+            {slot.tacticSlot.instructions!.map((k) => t.tactic.playerInstructions[k]).join(', ')}
+          </span>
+        </button>
       )}
 
       {/* Remplaçant du poste, dans toutes les vues */}

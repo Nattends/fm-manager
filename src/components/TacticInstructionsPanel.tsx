@@ -1,0 +1,502 @@
+import {
+  AlertTriangleIcon, CheckCircle2Icon, ChevronDownIcon, ChevronRightIcon, ClipboardCopyIcon,
+  RotateCcwIcon, SparklesIcon, XCircleIcon,
+} from 'lucide-react'
+import { useMemo } from 'react'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { PositionChip } from '@/components/chips'
+import { StatTile } from '@/components/layout'
+import { scoreColor, scoreText } from '@/components/styles'
+import { resolveRole } from '@/domain/lineup'
+import { positionAt } from '@/domain/pitch'
+import {
+  CREATIVE_FREEDOM_OPTIONS, CROSSING_OPTIONS, DEFAULT_TEAM_INSTRUCTIONS, DEFENSIVE_LINE_ACTIONS,
+  DEFENSIVE_LINES, DRIBBLING_OPTIONS, ENGAGEMENT_LINES, FINAL_THIRD_OPTIONS, FOCUS_PLAY_OPTIONS,
+  GK_DISTRIBUTIONS, GK_SPEEDS, MENTALITIES, OVERLAP_OPTIONS, PASSING_LEVELS, PRESSING_TRAP_OPTIONS,
+  STOP_CROSSES_OPTIONS, TACKLING_OPTIONS, TEMPO_LEVELS, TIME_WASTING_LEVELS, TRANSITION_LOST_OPTIONS,
+  TRANSITION_WON_OPTIONS, TRIGGER_PRESS_LEVELS, WIDTH_LEVELS,
+  availablePlayerInstructions, countActiveTeamInstructions, normalizeTacticInstructions,
+  type Mentality, type PlayerInstructionKey, type SquadProfile, type TacticInstructions, type TeamInstructions,
+} from '@/domain/tacticInstructions'
+import { analyzeTacticBalance, formatTacticSummary } from '@/domain/tacticOptimizer'
+import type { Player, RoleDefinition, TacticSlot } from '@/domain/types'
+import { useI18n } from '@/i18n'
+
+export type InstructionsSubTab = 'team' | 'players' | 'report'
+
+const MENTALITY_BADGE: Record<Mentality, string> = {
+  very_defensive: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
+  defensive: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+  cautious: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-200',
+  balanced: 'border-border bg-secondary/40 text-slate-200',
+  positive: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-200',
+  attacking: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+  very_attacking: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+}
+
+const PROFILE_AXES: (keyof SquadProfile)[] = [
+  'pressing', 'possession', 'paceCounter', 'aerial', 'crossing', 'defenceLine', 'attackThreat',
+]
+
+export function TacticInstructionsPanel({
+  tacticName,
+  slots,
+  players,
+  roles,
+  instructions: rawInstructions,
+  notes,
+  subTab,
+  onSubTab,
+  selectedSlotId,
+  onSelectSlot,
+  onChangeTeam,
+  onResetTeam,
+  onToggleSlotInstruction,
+  onChangeNotes,
+}: {
+  tacticName: string
+  slots: TacticSlot[]
+  players: Player[]
+  roles: RoleDefinition[]
+  instructions?: TacticInstructions
+  notes: string
+  subTab: InstructionsSubTab
+  onSubTab: (tab: InstructionsSubTab) => void
+  selectedSlotId: string | null
+  onSelectSlot: (slotId: string | null) => void
+  onChangeTeam: (patch: Partial<TeamInstructions>) => void
+  onResetTeam: () => void
+  onToggleSlotInstruction: (slotId: string, key: PlayerInstructionKey) => void
+  onChangeNotes: (notes: string) => void
+}) {
+  const { t, roleName } = useI18n()
+  const instructions = useMemo(() => normalizeTacticInstructions(rawInstructions), [rawInstructions])
+  const team = instructions.team
+  const analysis = instructions.analysis
+
+  const activeTeamCount = useMemo(() => countActiveTeamInstructions(team), [team])
+  const totalPiCount = useMemo(() => slots.reduce((acc, s) => acc + (s.instructions?.length ?? 0), 0), [slots])
+  const liveBalance = useMemo(() => analyzeTacticBalance(slots, players, roles), [slots, players, roles])
+  const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
+
+  const copySummary = async () => {
+    const text = formatTacticSummary(tacticName, slots, players, roles, instructions, {
+      mentality: t.tactic.mentality,
+      style: t.tactic.styles,
+      teamValues: t.tactic.teamValues,
+      playerInstructions: t.tactic.playerInstructions,
+      positions: t.positions,
+      roleName,
+    })
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(t.tactic.copiedSummary)
+    } catch (e) {
+      toast.error(String(e))
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Barre supérieure : sous-onglets + copier résumé FM27 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border/80 bg-secondary/20 px-2 py-1.5">
+        {(['team', 'players', 'report'] as InstructionsSubTab[]).map((id) => {
+          const active = subTab === id
+          const badge =
+            id === 'team' ? (activeTeamCount > 0 ? String(activeTeamCount) : null)
+              : id === 'players' ? (totalPiCount > 0 ? String(totalPiCount) : null)
+                : String(liveBalance.score)
+          return (
+            <button key={id} type="button" onClick={() => onSubTab(id)}
+              className={cn(
+                'inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors',
+                active ? 'bg-secondary text-white ring-1 ring-border' : 'text-muted-foreground hover:bg-secondary/50 hover:text-slate-200',
+              )}>
+              <span>{t.tactic.instructionsSub[id]}</span>
+              {badge !== null && (
+                <span className={cn(
+                  'rounded px-1 text-[10px] font-semibold tabular-nums',
+                  id === 'report'
+                    ? liveBalance.score >= 80 ? 'bg-emerald-500/20 text-emerald-300' : liveBalance.score >= 65 ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'
+                    : 'bg-background/70 text-slate-300',
+                )}>
+                  {badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+        <div className="ml-auto flex items-center gap-1">
+          {subTab === 'team' && activeTeamCount > 0 && (
+            <Button variant="ghost" size="icon-xs" onClick={onResetTeam} title={t.tactic.resetInstructionsTitle} aria-label={t.tactic.resetInstructions}>
+              <RotateCcwIcon className="size-3.5 text-muted-foreground" />
+            </Button>
+          )}
+          <Button variant="outline" size="xs" className="h-6 gap-1 px-2 text-[11px]" onClick={copySummary} title={t.tactic.copySummaryTitle}>
+            <ClipboardCopyIcon className="size-3" />
+            <span>{t.tactic.copySummary}</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Contenu défilant */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+        {subTab === 'team' && (
+          <div className="space-y-3">
+            {/* Mentalité */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/20 px-2.5 py-2">
+              <span className="text-xs font-semibold text-slate-200">{t.tactic.mentalityLabel}</span>
+              <Select value={team.mentality} onValueChange={(v) => onChangeTeam({ mentality: v as Mentality })}>
+                <SelectTrigger size="sm" className={cn('h-7 w-40 text-xs font-semibold', MENTALITY_BADGE[team.mentality])}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MENTALITIES.map((m) => (
+                    <SelectItem key={m} value={m}>{t.tactic.mentality[m]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Avec ballon — Construction & rythme */}
+            <Section title={t.tactic.sections.ipBuildUp} accent="ip">
+              <SelectField label={t.tactic.fields.attackingWidth} value={team.attackingWidth} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.attackingWidth}
+                options={WIDTH_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ attackingWidth: v })} />
+              <SelectField label={t.tactic.fields.passingDirectness} value={team.passingDirectness} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.passingDirectness}
+                options={PASSING_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ passingDirectness: v })} />
+              <SelectField label={t.tactic.fields.tempo} value={team.tempo} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.tempo}
+                options={TEMPO_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ tempo: v })} />
+              <SwitchField label={t.tactic.fields.playOutOfDefence} checked={team.playOutOfDefence} accent="ip"
+                onChange={(v) => onChangeTeam({ playOutOfDefence: v })} />
+              <SelectField label={t.tactic.fields.gkDistribution} value={team.gkDistribution} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkDistribution}
+                options={GK_DISTRIBUTIONS} accent="ip" onChange={(v) => onChangeTeam({ gkDistribution: v })} />
+              <SelectField label={t.tactic.fields.gkSpeed} value={team.gkSpeed} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkSpeed}
+                options={GK_SPEEDS} accent="ip" onChange={(v) => onChangeTeam({ gkSpeed: v })} />
+              <SelectField label={t.tactic.fields.timeWasting} value={team.timeWasting} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.timeWasting}
+                options={TIME_WASTING_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ timeWasting: v })} />
+            </Section>
+
+            {/* Avec ballon — Progression & approche */}
+            <Section title={t.tactic.sections.ipProgression} accent="ip">
+              <SelectField label={t.tactic.fields.focusPlay} value={team.focusPlay} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.focusPlay}
+                options={FOCUS_PLAY_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ focusPlay: v })} />
+              <SelectField label={t.tactic.fields.overlapLeft} value={team.overlapLeft} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.overlapLeft}
+                options={OVERLAP_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ overlapLeft: v })} />
+              <SelectField label={t.tactic.fields.overlapRight} value={team.overlapRight} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.overlapRight}
+                options={OVERLAP_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ overlapRight: v })} />
+              <SwitchField label={t.tactic.fields.passIntoSpace} checked={team.passIntoSpace} accent="ip"
+                onChange={(v) => onChangeTeam({ passIntoSpace: v })} />
+              <SwitchField label={t.tactic.fields.playForSetPieces} checked={team.playForSetPieces} accent="ip"
+                onChange={(v) => onChangeTeam({ playForSetPieces: v })} />
+              <SelectField label={t.tactic.fields.creativeFreedom} value={team.creativeFreedom} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.creativeFreedom}
+                options={CREATIVE_FREEDOM_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ creativeFreedom: v })} />
+              <SelectField label={t.tactic.fields.dribbling} value={team.dribbling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.dribbling}
+                options={DRIBBLING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ dribbling: v })} />
+            </Section>
+
+            {/* Avec ballon — Dernier tiers */}
+            <Section title={t.tactic.sections.ipFinalThird} accent="ip">
+              <SelectField label={t.tactic.fields.finalThird} value={team.finalThird} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.finalThird}
+                options={FINAL_THIRD_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ finalThird: v })} />
+              <SelectField label={t.tactic.fields.crossing} value={team.crossing} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.crossing}
+                options={CROSSING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ crossing: v })} />
+              <SelectField label={t.tactic.fields.inTransitionWon} value={team.inTransitionWon} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.inTransitionWon}
+                options={TRANSITION_WON_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ inTransitionWon: v })} />
+            </Section>
+
+            {/* Sans ballon — Bloc & pressing */}
+            <Section title={t.tactic.sections.oopBlock} accent="oop">
+              <SelectField label={t.tactic.fields.lineOfEngagement} value={team.lineOfEngagement} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.lineOfEngagement}
+                options={ENGAGEMENT_LINES} accent="oop" onChange={(v) => onChangeTeam({ lineOfEngagement: v })} />
+              <SelectField label={t.tactic.fields.defensiveLine} value={team.defensiveLine} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.defensiveLine}
+                options={DEFENSIVE_LINES} accent="oop" onChange={(v) => onChangeTeam({ defensiveLine: v })} />
+              <SelectField label={t.tactic.fields.defensiveLineAction} value={team.defensiveLineAction} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.defensiveLineAction}
+                options={DEFENSIVE_LINE_ACTIONS} accent="oop" onChange={(v) => onChangeTeam({ defensiveLineAction: v })} />
+              <SelectField label={t.tactic.fields.triggerPress} value={team.triggerPress} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.triggerPress}
+                options={TRIGGER_PRESS_LEVELS} accent="oop" onChange={(v) => onChangeTeam({ triggerPress: v })} />
+              <SwitchField label={t.tactic.fields.preventShortGk} checked={team.preventShortGk} accent="oop"
+                onChange={(v) => onChangeTeam({ preventShortGk: v })} />
+              <SelectField label={t.tactic.fields.inTransitionLost} value={team.inTransitionLost} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.inTransitionLost}
+                options={TRANSITION_LOST_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ inTransitionLost: v })} />
+            </Section>
+
+            {/* Sans ballon — Défense */}
+            <Section title={t.tactic.sections.oopDefending} accent="oop">
+              <SelectField label={t.tactic.fields.tackling} value={team.tackling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.tackling}
+                options={TACKLING_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ tackling: v })} />
+              <SelectField label={t.tactic.fields.pressingTrap} value={team.pressingTrap} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.pressingTrap}
+                options={PRESSING_TRAP_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ pressingTrap: v })} />
+              <SelectField label={t.tactic.fields.stopCrosses} value={team.stopCrosses} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.stopCrosses}
+                options={STOP_CROSSES_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ stopCrosses: v })} />
+            </Section>
+
+            {/* Notes libres */}
+            <div className="space-y-1 pt-1">
+              <label className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.notesLabel}</label>
+              <Textarea rows={3} className="text-xs" placeholder={t.tactic.instructionsPlaceholder} value={notes}
+                onChange={(e) => onChangeNotes(e.target.value)} />
+            </div>
+          </div>
+        )}
+
+        {subTab === 'players' && (
+          <div className="space-y-1.5">
+            <p className="px-0.5 text-[11px] text-muted-foreground">{t.tactic.piSelectSlot}</p>
+            {slots.map((slot) => {
+              const ipPos = positionAt(slot.row, slot.col) ?? 'MC'
+              const oopPos = positionAt(slot.oop.row, slot.oop.col) ?? ipPos
+              const ipRole = resolveRole(slot.roleId, roles, ipPos, 'ip')
+              const oopRole = resolveRole(slot.oop.roleId, roles, oopPos, 'oop')
+              const starter = slot.lockedPlayerId !== null ? playersById.get(slot.lockedPlayerId) : undefined
+              const activeSet = new Set(slot.instructions ?? [])
+              const expanded = selectedSlotId === slot.slotId
+              const ipDefs = availablePlayerInstructions(ipPos, 'ip')
+              const oopDefs = availablePlayerInstructions(ipPos, 'oop')
+
+              return (
+                <div key={slot.slotId} className={cn(
+                  'rounded-lg border transition-colors',
+                  expanded ? 'border-emerald-500/40 bg-secondary/35' : 'border-border/80 bg-secondary/15 hover:border-border',
+                )}>
+                  <button type="button" onClick={() => onSelectSlot(expanded ? null : slot.slotId)}
+                    className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left">
+                    {expanded ? <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+                    <PositionChip position={ipPos} className="shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-semibold text-slate-100">
+                        {starter?.name ?? '—'}
+                      </span>
+                      <span className="block truncate text-[10px] text-muted-foreground">
+                        {roleName(ipRole)}{oopRole.id !== ipRole.id ? ` · ${roleName(oopRole)}` : ''}
+                      </span>
+                    </span>
+                    {activeSet.size > 0 && (
+                      <span className="shrink-0 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 tabular-nums">
+                        {t.tactic.piBadge(activeSet.size)}
+                      </span>
+                    )}
+                  </button>
+
+                  {!expanded && activeSet.size > 0 && (
+                    <div className="flex flex-wrap gap-1 border-t border-border/50 px-2 py-1.5">
+                      {(slot.instructions ?? []).map((k) => {
+                        const isOop = oopDefs.some((d) => d.key === k)
+                        return (
+                          <span key={k} className={cn(
+                            'rounded px-1.5 py-0.5 text-[10px] font-medium',
+                            isOop ? 'bg-sky-500/15 text-sky-300' : 'bg-emerald-500/15 text-emerald-300',
+                          )}>
+                            {t.tactic.playerInstructions[k]}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {expanded && (
+                    <div className="space-y-2 border-t border-border/60 px-2.5 py-2">
+                      {ipDefs.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-emerald-400/90 uppercase">{t.tactic.phase.ip}</div>
+                          <div className="flex flex-wrap gap-1">
+                            {ipDefs.map((d) => {
+                              const on = activeSet.has(d.key)
+                              return (
+                                <button key={d.key} type="button" onClick={() => onToggleSlotInstruction(slot.slotId, d.key)}
+                                  className={cn(
+                                    'rounded-md border px-1.5 py-0.5 text-[11px] transition-colors',
+                                    on
+                                      ? 'border-emerald-400/70 bg-emerald-500/20 font-medium text-emerald-200'
+                                      : 'border-border/70 bg-background/50 text-slate-400 hover:border-slate-500 hover:text-slate-200',
+                                  )}>
+                                  {t.tactic.playerInstructions[d.key]}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      {oopDefs.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-sky-400/90 uppercase">{t.tactic.phase.oop}</div>
+                          <div className="flex flex-wrap gap-1">
+                            {oopDefs.map((d) => {
+                              const on = activeSet.has(d.key)
+                              return (
+                                <button key={d.key} type="button" onClick={() => onToggleSlotInstruction(slot.slotId, d.key)}
+                                  className={cn(
+                                    'rounded-md border px-1.5 py-0.5 text-[11px] transition-colors',
+                                    on
+                                      ? 'border-sky-400/70 bg-sky-500/20 font-medium text-sky-200'
+                                      : 'border-border/70 bg-background/50 text-slate-400 hover:border-slate-500 hover:text-slate-200',
+                                  )}>
+                                  {t.tactic.playerInstructions[d.key]}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {subTab === 'report' && (
+          <div className="space-y-3">
+            {analysis ? (
+              <>
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <SparklesIcon className="size-3.5 text-emerald-400" />
+                    <span className="text-xs font-bold text-white">{t.tactic.styles[analysis.styleId]}</span>
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-slate-200">
+                      {analysis.ipShape === analysis.oopShape ? analysis.ipShape : `${analysis.ipShape} → ${analysis.oopShape}`}
+                    </span>
+                    {analysis.leagueContext && (
+                      <span className="ml-auto rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                        {t.tactic.leagueTier[analysis.leagueContext.tier]} ({analysis.leagueContext.delta >= 0 ? '+' : ''}{analysis.leagueContext.delta.toFixed(1)})
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    <StatTile label={t.tactic.report.xiScore} value={analysis.scores.xi.toFixed(0)} valueClassName={scoreText(analysis.scores.xi)} />
+                    <StatTile label={t.tactic.report.depthScore} value={analysis.scores.depth.toFixed(0)} valueClassName={scoreText(analysis.scores.depth)} />
+                    <StatTile label={t.tactic.report.balanceScore} value={analysis.scores.balance} valueClassName={scoreText(analysis.scores.balance)} />
+                    <StatTile label={t.tactic.report.styleFit} value={analysis.scores.styleFit} valueClassName={scoreText(analysis.scores.styleFit)} />
+                  </div>
+                </div>
+
+                {/* Profil athlétique / technique du XI */}
+                <div className="space-y-1.5 rounded-lg border border-border/80 bg-secondary/15 p-2.5">
+                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.squadProfile}</div>
+                  {PROFILE_AXES.map((axis) => {
+                    const val = analysis.squadProfile[axis]
+                    const pct = Math.max(0, Math.min(100, (val / 20) * 100))
+                    return (
+                      <div key={axis} className="grid grid-cols-[minmax(0,1fr)_5.5rem_2.2rem] items-center gap-2 text-[11px]">
+                        <span className="truncate text-slate-300">{t.tactic.report.profileAxes[axis]}</span>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
+                          <div className={cn('h-full rounded-full', val >= 14 ? 'bg-emerald-400' : val >= 12 ? 'bg-sky-400' : 'bg-amber-400')}
+                            style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-right font-semibold tabular-nums text-slate-200">{val.toFixed(1)}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {/* Explications détaillées */}
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.whyThisTactic}</div>
+                  {analysis.reasons.map((r, i) => (
+                    <div key={`${r.category}-${i}`} className="rounded-lg border border-border/70 bg-secondary/20 px-2.5 py-2">
+                      <div className="text-xs font-semibold text-slate-100">{r.title}</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{r.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
+                {t.tactic.report.noAnalysisYet}
+              </div>
+            )}
+
+            {/* Équilibre tactique en direct (toujours affiché, même pour une tactique manuelle) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.liveBalance}</span>
+                <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ring-1', scoreColor(liveBalance.score))}>
+                  {liveBalance.score} / 100
+                </span>
+              </div>
+              {liveBalance.checks.map((c) => (
+                <div key={c.id} className="flex items-start gap-2 rounded-md border border-border/60 bg-secondary/15 px-2 py-1.5">
+                  {c.status === 'good' && <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-emerald-400" />}
+                  {c.status === 'warn' && <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-amber-400" />}
+                  {c.status === 'issue' && <XCircleIcon className="mt-0.5 size-3.5 shrink-0 text-rose-400" />}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-semibold text-slate-200">{c.title}</div>
+                    <div className="text-[11px] leading-snug text-muted-foreground">{c.detail}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Section({ title, accent, children }: { title: string; accent: 'ip' | 'oop'; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5 rounded-lg border border-border/80 bg-secondary/15 p-2.5">
+      <div className={cn(
+        'text-[10px] font-semibold tracking-wide uppercase',
+        accent === 'ip' ? 'text-emerald-400/90' : 'text-sky-400/90',
+      )}>
+        {title}
+      </div>
+      <div className="space-y-1.5">{children}</div>
+    </div>
+  )
+}
+
+function SelectField<T extends string>({
+  label, value, defaultValue, options, accent, onChange,
+}: {
+  label: string
+  value: T
+  defaultValue: T
+  options: readonly T[]
+  accent: 'ip' | 'oop'
+  onChange: (v: T) => void
+}) {
+  const { t } = useI18n()
+  const active = value !== defaultValue
+  const valueLabel = (v: string) => (t.tactic.teamValues as Record<string, string>)[v] ?? v
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className={cn('min-w-0 truncate text-xs', active ? 'font-medium text-slate-100' : 'text-muted-foreground')}>{label}</span>
+      <Select value={value} onValueChange={(v) => onChange(v as T)}>
+        <SelectTrigger size="sm" className={cn(
+          'h-7 w-40 shrink-0 text-[11px]',
+          active && (accent === 'ip' ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-200' : 'border-sky-500/45 bg-sky-500/10 text-sky-200'),
+        )}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((opt) => (
+            <SelectItem key={opt} value={opt}>{valueLabel(opt)}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+function SwitchField({ label, checked, accent, onChange }: {
+  label: string
+  checked: boolean
+  accent: 'ip' | 'oop'
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-2 py-0.5">
+      <span className={cn('min-w-0 truncate text-xs', checked ? (accent === 'ip' ? 'font-medium text-emerald-200' : 'font-medium text-sky-200') : 'text-muted-foreground')}>
+        {label}
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
+  )
+}

@@ -1,69 +1,177 @@
-import { CheckIcon, ChevronsUpDownIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
+import { CheckIcon, ChevronsUpDownIcon, FolderOpenIcon, HardDriveIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { Fragment, useMemo, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { refreshClubLogo } from '@/lib/clubLogos'
-import { askConfirm } from '@/lib/confirm'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { defaultSaveName, findSaveByPath, groupClubsBySave, saveFileName } from '@/domain/saves'
 import { useI18n } from '@/i18n'
+import { refreshClubLogo } from '@/lib/clubLogos'
+import { askConfirm } from '@/lib/confirm'
+import { lastSavePath } from '@/lib/saveLink'
 import { useStore } from '@/store'
 import { ClubLogo } from './ClubLogo'
+import { SavesList } from './SavesList'
 
-/** Sélecteur de club (une partie de FM par club) dans la barre du haut. */
+/** Valeurs sentinelles pour le Select Radix (qui n'accepte pas de chaîne vide). */
+const SAVE_NONE = 'none'
+const SAVE_NEW = 'new'
+
+/** Sélecteur de club (regroupés par fichier de sauvegarde FM27) dans la barre du haut. */
 export function ClubSwitcher() {
-  const { clubs, activeClub, setActiveClub, createClub, renameClub, deleteClub } = useStore()
+  const {
+    saves, activeSave, clubs, activeClub, setActiveClub, createClub, updateClub, deleteClub, ensureSaveForPath,
+  } = useStore()
   const { t } = useI18n()
-  /** Boîte de saisie du nom : création ou renommage du club actif. */
-  const [editing, setEditing] = useState<'create' | 'rename' | null>(null)
+  /** Boîte de saisie : création d'un club ou modification (nom + sauvegarde) du club actif. */
+  const [editing, setEditing] = useState<'create' | 'edit' | null>(null)
+  const [managingSaves, setManagingSaves] = useState(false)
   const [name, setName] = useState('')
+  const [saveChoice, setSaveChoice] = useState<string>(SAVE_NONE)
+  const [newSavePath, setNewSavePath] = useState<string | null>(null)
+  const [newSaveName, setNewSaveName] = useState('')
 
-  const open = (mode: 'create' | 'rename') => {
-    setName(mode === 'rename' ? activeClub.name : '')
+  const groups = useMemo(() => groupClubsBySave(clubs, saves, true), [clubs, saves])
+
+  const openEditor = (mode: 'create' | 'edit', presetSaveId?: number | null) => {
+    setName(mode === 'edit' ? activeClub.name : '')
+    const initialSaveId = mode === 'edit' ? (activeClub.saveId ?? null) : (presetSaveId !== undefined ? presetSaveId : (activeClub.saveId ?? null))
+    setSaveChoice(initialSaveId !== null ? String(initialSaveId) : SAVE_NONE)
+    setNewSavePath(null)
+    setNewSaveName('')
     setEditing(mode)
+  }
+
+  const pickNewSaveFile = async () => {
+    const picked = await openFileDialog({
+      title: t.fmSave.pickTitle,
+      defaultPath: activeSave?.path ?? lastSavePath(),
+      filters: [{ name: 'Football Manager', extensions: ['fm'] }],
+    })
+    if (typeof picked !== 'string') return
+    const existing = findSaveByPath(saves, picked)
+    if (existing) {
+      setSaveChoice(String(existing.id))
+      setNewSavePath(null)
+      setNewSaveName('')
+      toast.info(t.saves.alreadyLinked(existing.name))
+      return
+    }
+    setNewSavePath(picked)
+    setNewSaveName(defaultSaveName(picked))
+    setSaveChoice(SAVE_NEW)
+  }
+
+  const onSaveSelect = (v: string) => {
+    if (v === SAVE_NEW) {
+      void pickNewSaveFile()
+      return
+    }
+    setSaveChoice(v)
+    setNewSavePath(null)
+    setNewSaveName('')
   }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) return
-    if (editing === 'create') setActiveClub((await createClub(trimmed)).id)
-    else await renameClub(activeClub.id, trimmed)
+    let saveId: number | null = null
+    if (saveChoice === SAVE_NEW && newSavePath) {
+      const createdSave = await ensureSaveForPath(newSavePath, newSaveName)
+      saveId = createdSave.id
+    } else if (saveChoice !== SAVE_NONE && saveChoice !== SAVE_NEW) {
+      saveId = Number(saveChoice)
+    }
+    if (editing === 'create') {
+      const created = await createClub(trimmed, { saveId })
+      setActiveClub(created.id)
+    } else {
+      await updateClub(activeClub.id, { name: trimmed, saveId })
+    }
     setEditing(null)
   }
 
   const remove = async () => {
     if (!(await askConfirm(t.clubs.deleteConfirm(activeClub.name)))) return
-    const name = activeClub.name
+    const clubName = activeClub.name
     await deleteClub(activeClub.id)
-    toast.success(t.clubs.deleted(name))
+    toast.success(t.clubs.deleted(clubName))
   }
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex h-8 max-w-40 min-w-0 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-2 text-xs font-semibold text-slate-100 transition-colors hover:border-slate-600/80 hover:bg-secondary/80 lg:max-w-52 lg:text-[13px]">
+          <button
+            title={activeSave ? `${activeClub.name} · ${activeSave.name} (${activeSave.path})` : activeClub.name}
+            className="flex h-8 max-w-44 min-w-0 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-2 text-xs font-semibold text-slate-100 transition-colors hover:border-slate-600/80 hover:bg-secondary/80 lg:max-w-60 lg:text-[13px]"
+          >
             <ClubLogo name={activeClub.name} size={22} />
-            <span className="truncate">{activeClub.name}</span>
+            <span className="min-w-0 truncate">{activeClub.name}</span>
+            {activeSave && (
+              <span className="max-2xl:hidden max-w-24 shrink-0 truncate rounded bg-background/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {activeSave.name}
+              </span>
+            )}
             <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuLabel>{t.clubs.title}</DropdownMenuLabel>
-          {clubs.map((c) => (
-            <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
-              <ClubLogo name={c.name} size={20} />
-              <span className="flex-1 truncate">{c.name}</span>
-              {c.id === activeClub.id && <CheckIcon className="text-emerald-400" />}
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuContent align="start" className="w-72">
+          {saves.length === 0 ? (
+            <>
+              <DropdownMenuLabel>{t.clubs.title}</DropdownMenuLabel>
+              {clubs.map((c) => (
+                <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
+                  <ClubLogo name={c.name} size={20} />
+                  <span className="flex-1 truncate">{c.name}</span>
+                  {c.id === activeClub.id && <CheckIcon className="text-emerald-400" />}
+                </DropdownMenuItem>
+              ))}
+            </>
+          ) : (
+            groups.map((g, i) => (
+              <Fragment key={g.save ? `save-${g.save.id}` : 'unlinked'}>
+                {i > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuLabel className="flex items-center gap-1.5 py-1 text-[11px]" title={g.save?.path}>
+                  {g.save ? (
+                    <>
+                      <HardDriveIcon className="size-3 shrink-0 text-emerald-400/80" />
+                      <span className="truncate font-semibold text-slate-300">{g.save.name}</span>
+                      {defaultSaveName(g.save.path) !== g.save.name && (
+                        <span className="ml-auto max-w-24 truncate font-normal text-muted-foreground">{saveFileName(g.save.path)}</span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-medium text-muted-foreground">{t.saves.unlinked}</span>
+                  )}
+                </DropdownMenuLabel>
+                {g.clubs.length > 0 ? (
+                  g.clubs.map((c) => (
+                    <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
+                      <ClubLogo name={c.name} size={20} />
+                      <span className="flex-1 truncate">{c.name}</span>
+                      {c.id === activeClub.id && <CheckIcon className="text-emerald-400" />}
+                    </DropdownMenuItem>
+                  ))
+                ) : g.save && (
+                  <DropdownMenuItem onSelect={() => openEditor('create', g.save!.id)} className="text-muted-foreground">
+                    <PlusIcon className="size-3.5" />{t.clubs.addToSave}
+                  </DropdownMenuItem>
+                )}
+              </Fragment>
+            ))
+          )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => open('create')}><PlusIcon />{t.clubs.create}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => open('rename')}><PencilIcon />{t.clubs.rename}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openEditor('create')}><PlusIcon />{t.clubs.create}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openEditor('edit')}><PencilIcon />{t.clubs.edit}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setManagingSaves(true)}><HardDriveIcon />{t.saves.manage}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => refreshClubLogo(activeClub.name)}><RefreshCwIcon />{t.clubs.refreshLogo}</DropdownMenuItem>
           <DropdownMenuItem variant="destructive" disabled={clubs.length <= 1} onSelect={() => void remove()}>
             <Trash2Icon />{t.clubs.delete}
@@ -73,17 +181,65 @@ export function ClubSwitcher() {
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="sm:max-w-md">
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={(e) => void submit(e)} className="space-y-4">
             <DialogHeader>
-              <DialogTitle>{editing === 'create' ? t.clubs.createTitle : t.clubs.renameTitle}</DialogTitle>
+              <DialogTitle>{editing === 'create' ? t.clubs.createTitle : t.clubs.editTitle}</DialogTitle>
               <DialogDescription>{t.clubs.nameHint}</DialogDescription>
             </DialogHeader>
-            <Input autoFocus value={name} placeholder={t.clubs.namePlaceholder} onChange={(e) => setName(e.target.value)} />
+            <div className="space-y-1.5">
+              <Label htmlFor="club-name">{t.clubs.nameLabel}</Label>
+              <Input id="club-name" autoFocus value={name} placeholder={t.clubs.namePlaceholder} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t.clubs.saveLabel}</Label>
+              <Select value={saveChoice === SAVE_NEW && !newSavePath ? SAVE_NONE : saveChoice} onValueChange={onSaveSelect}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SAVE_NONE}>{t.saves.noneOption}</SelectItem>
+                  {saves.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.name} ({saveFileName(s.path)})
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={SAVE_NEW}>{t.saves.pickNew}</SelectItem>
+                </SelectContent>
+              </Select>
+              {saveChoice === SAVE_NEW && newSavePath && (
+                <div className="mt-2 space-y-1.5 rounded-md border border-border/80 bg-secondary/20 p-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="truncate" title={newSavePath}>{saveFileName(newSavePath)}</span>
+                    <Button type="button" size="xs" variant="ghost" onClick={() => void pickNewSaveFile()}>
+                      <FolderOpenIcon className="size-3" />{t.saves.changeFile}
+                    </Button>
+                  </div>
+                  <Input
+                    value={newSaveName}
+                    placeholder={t.saves.namePlaceholder}
+                    onChange={(e) => setNewSaveName(e.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              )}
+            </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setEditing(null)}>{t.common.cancel}</Button>
               <Button type="submit" disabled={!name.trim()}>{editing === 'create' ? t.clubs.create : t.common.save}</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={managingSaves} onOpenChange={setManagingSaves}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t.saves.title}</DialogTitle>
+            <DialogDescription>{t.saves.intro}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[65vh] overflow-y-auto pr-1">
+            <SavesList onSelectClub={() => setManagingSaves(false)} />
+          </div>
         </DialogContent>
       </Dialog>
     </>

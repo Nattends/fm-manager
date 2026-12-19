@@ -9,9 +9,12 @@ import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubsToPrefetch } from '@/domain/logoQueue'
 import { changeAttrThreshold, resetAttrThresholds, useAttrThresholds } from '@/lib/attrThresholds'
 import { LOGO_STYLES, setLogoStyle, useLogoStyle } from '@/lib/logoStyle'
-import { getSaveLink, setAutoRefresh } from '@/lib/saveLink'
-import { useAutoRefresh } from '@/lib/useSaveWatch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { SavesList } from '@/components/SavesList'
+import { saveFileName } from '@/domain/saves'
+import { lastSavePath, setAutoRefresh } from '@/lib/saveLink'
+import { useAutoRefresh } from '@/lib/useSaveWatch'
 import { archiveInfo, clearArchives, type ArchiveInfo } from '@/lib/scoutArchive'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { appVersion, checkForUpdate, setAutoUpdate, useAutoUpdate } from '@/lib/updates'
@@ -33,21 +36,21 @@ import { useStore } from '@/store'
 
 export type SettingsSection = 'general' | 'data' | 'rating' // « versions » : ChangelogPage
 
-/** Archives de la base de scouting du club (historique de tous les joueurs) : taille et suppression. */
-function ArchivePanel({ clubId, busy }: { clubId: number; busy: boolean }) {
+/** Archives de la base de scouting (partagées par sauvegarde, ou propres au club) : taille et suppression. */
+function ArchivePanel({ saveId, clubId, busy }: { saveId: number | null; clubId: number; busy: boolean }) {
   const { t } = useI18n()
   const [info, setInfo] = useState<ArchiveInfo | null>(null)
   const [reloads, setReloads] = useState(0)
   useEffect(() => {
     if (busy) return
     let live = true
-    archiveInfo(clubId).then((i) => { if (live) setInfo(i) }, () => { if (live) setInfo(null) })
+    archiveInfo({ saveId, clubId }).then((i) => { if (live) setInfo(i) }, () => { if (live) setInfo(null) })
     return () => { live = false }
-  }, [clubId, busy, reloads])
+  }, [saveId, clubId, busy, reloads])
   const clear = async () => {
     if (!(await askConfirm(t.history.archiveClearConfirm))) return
     try {
-      await clearArchives(clubId)
+      await clearArchives({ saveId, clubId })
     } catch (e) {
       toast.error(String(e))
     }
@@ -71,7 +74,7 @@ function ArchivePanel({ clubId, busy }: { clubId: number; busy: boolean }) {
 }
 
 /** Cache des logos de club : téléchargement de tous les clubs de la base de scouting, progression, vidage. */
-function LogoCachePanel() {
+function LogoCachePanel({ saveId }: { saveId: number | null }) {
   const { t } = useI18n()
   const status = useLogoStatus()
   const [starting, setStarting] = useState(false)
@@ -79,7 +82,7 @@ function LogoCachePanel() {
   const start = async () => {
     setStarting(true)
     try {
-      const db = peekScouting() ?? await loadScouting()
+      const db = peekScouting(saveId) ?? await loadScouting(saveId)
       if (!db) { toast.error(t.settings.logoCacheNoDb); return }
       prefetchClubLogos(clubsToPrefetch(db.clubs, db.players))
     } catch (e) {
@@ -120,8 +123,14 @@ function LogoCachePanel() {
   )
 }
 
+const SAVE_NONE = 'none'
+const SAVE_NEW = 'new'
+
 export function SettingsPage({ section }: { section: SettingsSection }) {
-  const { players, tactics, clubs, activeClub, createClub, setActiveClub, exportAll, importAll, savePlayer, deletePlayer } = useStore()
+  const {
+    players, tactics, clubs, saves, activeClub, activeSave, createClub, updateClub, linkClubToSave, setActiveClub,
+    exportAll, importAll, savePlayer, deletePlayer,
+  } = useStore()
   const logoStyle = useLogoStyle()
   const attrThresholds = useAttrThresholds()
   const { t } = useI18n()
@@ -131,7 +140,6 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   const { refreshing, refresh: runRefresh, addOldSave } = useSaveRefresh()
   const autoRefresh = useAutoRefresh()
   const autoUpdate = useAutoUpdate()
-  const [saveLink, setSaveLinkState] = useState(() => getSaveLink(activeClub.id))
   useEffect(() => {
     appVersion().then(setVersion).catch(() => setVersion('?'))
   }, [])
@@ -152,7 +160,25 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   /** Relit la sauvegarde liée au club actif (ou une autre, choisie maintenant). */
   const refresh = async (choose: boolean) => {
     await runRefresh(choose)
-    setSaveLinkState(getSaveLink(activeClub.id))
+  }
+
+  /** Change la sauvegarde reliée au club actif depuis la liste déroulante. */
+  const changeClubSave = async (value: string) => {
+    if (value === SAVE_NONE) {
+      await updateClub(activeClub.id, { saveId: null, saveClubId: null })
+      return
+    }
+    if (value === SAVE_NEW) {
+      const picked = await open({
+        title: t.fmSave.pickTitle,
+        defaultPath: activeSave?.path ?? lastSavePath(),
+        filters: [{ name: 'Football Manager', extensions: ['fm'] }],
+      })
+      if (typeof picked !== 'string') return
+      await linkClubToSave(activeClub.id, picked, null)
+      return
+    }
+    await updateClub(activeClub.id, { saveId: Number(value), saveClubId: null })
   }
 
 
@@ -251,7 +277,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             </div>
           </Panel>
 
-          <LogoCachePanel />
+          <LogoCachePanel saveId={activeClub.saveId ?? null} />
 
           <Panel title={t.settings.attrColors} className="md:col-span-2">
             <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.attrColorsText}</p>
@@ -300,11 +326,34 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
           </>}
 
           {section === 'data' && <>
+          <Panel title={t.saves.title} className="md:col-span-2">
+            <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.saves.intro}</p>
+            <SavesList />
+          </Panel>
+
           <Panel title={t.settings.dataSource} className="md:col-span-2">
             <p className="mb-2 text-[13px] leading-relaxed text-muted-foreground">{t.settings.dataSourceText}</p>
-            <p className="mb-3 truncate text-xs text-slate-400" title={saveLink?.path}>
-              {saveLink ? t.settings.linkedSave(saveLink.path.split(/[\\/]/).pop() ?? saveLink.path) : t.settings.noLinkedSave}
-            </p>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Select value={activeSave ? String(activeSave.id) : SAVE_NONE} onValueChange={(v) => void changeClubSave(v)} disabled={refreshing}>
+                <SelectTrigger size="sm" className="w-72 max-w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SAVE_NONE}>{t.saves.noneOption}</SelectItem>
+                  {saves.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.name} ({saveFileName(s.path)})
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={SAVE_NEW}>{t.saves.pickNew}</SelectItem>
+                </SelectContent>
+              </Select>
+              <span className="min-w-0 truncate text-xs text-slate-400" title={activeSave?.path}>
+                {activeSave
+                  ? t.settings.linkedSave(activeSave.name, saveFileName(activeSave.path))
+                  : t.settings.noLinkedSave}
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void refresh(false)} disabled={refreshing}>
                 {refreshing ? <Loader2Icon className="animate-spin" /> : <DatabaseIcon />}
@@ -324,7 +373,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
             </label>
           </Panel>
 
-          <ArchivePanel clubId={activeClub.id} busy={refreshing} />
+          <ArchivePanel saveId={activeClub.saveId ?? null} clubId={activeClub.id} busy={refreshing} />
 
           <Panel title={t.settings.backup} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.backupText(players.length, tactics.length)}</p>

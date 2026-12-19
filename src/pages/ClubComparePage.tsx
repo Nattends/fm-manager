@@ -28,9 +28,10 @@ const TIE = 0.5
 /** Comparaison de deux clubs de la sauvegarde, alignés dans la même tactique (par exemple avant un entretien). */
 export function ClubComparePage() {
   const { t, lang, roleName } = useI18n()
-  const { players, roles, tactics } = useStore()
+  const { players, roles, tactics, activeClub } = useStore()
+  const saveId = activeClub.saveId ?? null
   const valueText = useValueFormat()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting())
+  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
   const [clubA, setClubA] = useState<number | null>(null)
   const [clubB, setClubB] = useState<number | null>(null)
@@ -38,11 +39,11 @@ export function ClubComparePage() {
   useEffect(() => {
     if (db !== undefined) return
     let cancelled = false
-    loadScouting()
+    loadScouting(saveId)
       .then((d) => { if (!cancelled) setDb(d) })
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
-  }, [db])
+  }, [db, saveId])
 
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
   // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire

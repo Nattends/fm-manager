@@ -72,6 +72,11 @@ export function resetMoneyballSettings() {
   moneyballStore.set(DEFAULT_MONEYBALL_PARAMS)
 }
 
+/** Valeur courante des réglages Moneyball (hors composant React). */
+export function getMoneyballSettings(): MoneyballParams {
+  return moneyballStore.get()
+}
+
 /** Réglages du Moneyball, mis à jour dès qu'ils changent. */
 export function useMoneyballSettings(): MoneyballParams {
   return useSyncExternalStore(moneyballStore.subscribe, moneyballStore.get)
