@@ -218,8 +218,8 @@ export function TacticInstructionsPanel({
                 options={GK_DISTRIBUTIONS} accent="ip" onChange={(v) => onChangeTeam({ gkDistribution: v })} />
             </Section>
 
-            {/* Sans ballon — Bloc & pressing */}
-            <Section title={t.tactic.sections.oopBlock} accent="oop">
+            {/* Sans ballon — Overview */}
+            <Section title={t.tactic.sections.oopOverview} accent="oop">
               <SelectField label={t.tactic.fields.lineOfEngagement} value={team.lineOfEngagement} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.lineOfEngagement}
                 options={ENGAGEMENT_LINES} accent="oop" onChange={(v) => onChangeTeam({ lineOfEngagement: v })} />
               <SelectField label={t.tactic.fields.defensiveLine} value={team.defensiveLine} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.defensiveLine}
@@ -228,18 +228,28 @@ export function TacticInstructionsPanel({
                 options={DEFENSIVE_LINE_ACTIONS} accent="oop" onChange={(v) => onChangeTeam({ defensiveLineAction: v })} />
               <SelectField label={t.tactic.fields.triggerPress} value={team.triggerPress} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.triggerPress}
                 options={TRIGGER_PRESS_LEVELS} accent="oop" onChange={(v) => onChangeTeam({ triggerPress: v })} />
-              <SwitchField label={t.tactic.fields.preventShortGk} checked={team.preventShortGk} accent="oop"
-                onChange={(v) => onChangeTeam({ preventShortGk: v })} />
               <SelectField label={t.tactic.fields.inTransitionLost} value={team.inTransitionLost} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.inTransitionLost}
                 options={TRANSITION_LOST_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ inTransitionLost: v })} />
-            </Section>
-
-            {/* Sans ballon — Défense */}
-            <Section title={t.tactic.sections.oopDefending} accent="oop">
               <SelectField label={t.tactic.fields.tackling} value={team.tackling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.tackling}
                 options={TACKLING_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ tackling: v })} />
-              <SelectField label={t.tactic.fields.pressingTrap} value={team.pressingTrap} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.pressingTrap}
-                options={PRESSING_TRAP_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ pressingTrap: v })} />
+            </Section>
+
+            {/* Sans ballon — High Press */}
+            <Section title={t.tactic.sections.oopHighPress} accent="oop">
+              <SwitchField label={t.tactic.fields.preventShortGk} checked={team.preventShortGk} accent="oop"
+                onChange={(v) => onChangeTeam({ preventShortGk: v })} />
+              <SelectField label={t.tactic.fields.pressingTrap} value={team.highPressTrap} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.highPressTrap}
+                options={PRESSING_TRAP_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ highPressTrap: v })} />
+            </Section>
+
+            {/* Sans ballon — Mid Block */}
+            <Section title={t.tactic.sections.oopMidBlock} accent="oop">
+              <SelectField label={t.tactic.fields.pressingTrap} value={team.midBlockTrap} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.midBlockTrap}
+                options={PRESSING_TRAP_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ midBlockTrap: v })} />
+            </Section>
+
+            {/* Sans ballon — Low Block */}
+            <Section title={t.tactic.sections.oopLowBlock} accent="oop">
               <SelectField label={t.tactic.fields.stopCrosses} value={team.stopCrosses} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.stopCrosses}
                 options={STOP_CROSSES_OPTIONS} accent="oop" onChange={(v) => onChangeTeam({ stopCrosses: v })} />
             </Section>

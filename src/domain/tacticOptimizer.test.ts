@@ -157,6 +157,8 @@ describe('consignes tactiques (modèle et garde-fous)', () => {
           finalThird: 'work_ball_into_box',
           inTransitionWon: 'counter',
           dribbling: 'run_at_defence',
+          pressingTrap: 'trap_inside',
+          defensiveLineAction: 'default',
         },
       }).team,
     ).toMatchObject({
@@ -171,6 +173,9 @@ describe('consignes tactiques (modèle et garde-fous)', () => {
       attackingTransition: 'counter',
       finalThirdDribbling: 'run_at_defence',
       progressionDribbling: 'run_at_defence',
+      highPressTrap: 'trap_inside',
+      midBlockTrap: 'trap_inside',
+      defensiveLineAction: 'balanced',
     })
     expect(countActiveTeamInstructions(DEFAULT_TEAM_INSTRUCTIONS)).toBe(0)
   })

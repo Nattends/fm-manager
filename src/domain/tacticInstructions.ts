@@ -94,22 +94,22 @@ export type EngagementLine = (typeof ENGAGEMENT_LINES)[number]
 export const DEFENSIVE_LINES = ['much_lower', 'lower', 'standard', 'higher', 'much_higher'] as const
 export type DefensiveLine = (typeof DEFENSIVE_LINES)[number]
 
-export const DEFENSIVE_LINE_ACTIONS = ['default', 'step_up_more', 'drop_off_more'] as const
+export const DEFENSIVE_LINE_ACTIONS = ['drop_off_more', 'balanced', 'step_up_more'] as const
 export type DefensiveLineAction = (typeof DEFENSIVE_LINE_ACTIONS)[number]
 
 export const TRIGGER_PRESS_LEVELS = ['much_less_often', 'less_often', 'standard', 'more_often', 'much_more_often'] as const
 export type TriggerPressLevel = (typeof TRIGGER_PRESS_LEVELS)[number]
 
-export const TRANSITION_LOST_OPTIONS = ['default', 'counter_press', 'regroup'] as const
+export const TRANSITION_LOST_OPTIONS = ['regroup', 'balanced', 'counter_press'] as const
 export type TransitionLostOption = (typeof TRANSITION_LOST_OPTIONS)[number]
 
-export const TACKLING_OPTIONS = ['stay_on_feet', 'default', 'get_stuck_in'] as const
+export const TACKLING_OPTIONS = ['stay_on_feet', 'balanced', 'get_stuck_in'] as const
 export type TacklingOption = (typeof TACKLING_OPTIONS)[number]
 
-export const PRESSING_TRAP_OPTIONS = ['default', 'trap_outside', 'trap_inside'] as const
+export const PRESSING_TRAP_OPTIONS = ['balanced', 'trap_outside', 'trap_inside'] as const
 export type PressingTrapOption = (typeof PRESSING_TRAP_OPTIONS)[number]
 
-export const STOP_CROSSES_OPTIONS = ['default', 'stop_crosses', 'invite_crosses'] as const
+export const STOP_CROSSES_OPTIONS = ['stop_crosses', 'balanced', 'invite_crosses'] as const
 export type StopCrossesOption = (typeof STOP_CROSSES_OPTIONS)[number]
 
 /** Consignes d'équipe FM26/27 : mentalité + phases avec et sans ballon. */
@@ -138,15 +138,19 @@ export interface TeamInstructions {
   goalKicks: GoalKicksOption
   gkSpeed: GkSpeed
   gkDistribution: GkDistribution
-  // Sans ballon — Bloc, pressing & duels
+  // Sans ballon — Overview
   lineOfEngagement: EngagementLine
   defensiveLine: DefensiveLine
   defensiveLineAction: DefensiveLineAction
   triggerPress: TriggerPressLevel
-  preventShortGk: boolean
   inTransitionLost: TransitionLostOption
   tackling: TacklingOption
-  pressingTrap: PressingTrapOption
+  // Sans ballon — High Press
+  preventShortGk: boolean
+  highPressTrap: PressingTrapOption
+  // Sans ballon — Mid Block
+  midBlockTrap: PressingTrapOption
+  // Sans ballon — Low Block
   stopCrosses: StopCrossesOption
 }
 
@@ -173,13 +177,14 @@ export const DEFAULT_TEAM_INSTRUCTIONS: TeamInstructions = {
   gkDistribution: 'balanced',
   lineOfEngagement: 'mid_block',
   defensiveLine: 'standard',
-  defensiveLineAction: 'default',
+  defensiveLineAction: 'balanced',
   triggerPress: 'standard',
+  inTransitionLost: 'balanced',
+  tackling: 'balanced',
   preventShortGk: false,
-  inTransitionLost: 'default',
-  tackling: 'default',
-  pressingTrap: 'default',
-  stopCrosses: 'default',
+  highPressTrap: 'balanced',
+  midBlockTrap: 'balanced',
+  stopCrosses: 'balanced',
 }
 
 /** Toutes les consignes individuelles FM26/27 gérées par l'application. */
@@ -470,13 +475,30 @@ export function normalizeTeamInstructions(raw: unknown): TeamInstructions {
     gkDistribution: pickEnum(o.gkDistribution === 'default' ? 'balanced' : o.gkDistribution, GK_DISTRIBUTIONS, d.gkDistribution),
     lineOfEngagement: pickEnum(o.lineOfEngagement, ENGAGEMENT_LINES, d.lineOfEngagement),
     defensiveLine: pickEnum(o.defensiveLine, DEFENSIVE_LINES, d.defensiveLine),
-    defensiveLineAction: pickEnum(o.defensiveLineAction, DEFENSIVE_LINE_ACTIONS, d.defensiveLineAction),
+    defensiveLineAction: pickEnum(
+      o.defensiveLineAction === 'default' ? 'balanced' : o.defensiveLineAction,
+      DEFENSIVE_LINE_ACTIONS,
+      d.defensiveLineAction,
+    ),
     triggerPress: pickEnum(o.triggerPress, TRIGGER_PRESS_LEVELS, d.triggerPress),
+    inTransitionLost: pickEnum(
+      o.inTransitionLost === 'default' ? 'balanced' : o.inTransitionLost,
+      TRANSITION_LOST_OPTIONS,
+      d.inTransitionLost,
+    ),
+    tackling: pickEnum(o.tackling === 'default' ? 'balanced' : o.tackling, TACKLING_OPTIONS, d.tackling),
     preventShortGk: pickBool(o.preventShortGk, d.preventShortGk),
-    inTransitionLost: pickEnum(o.inTransitionLost, TRANSITION_LOST_OPTIONS, d.inTransitionLost),
-    tackling: pickEnum(o.tackling, TACKLING_OPTIONS, d.tackling),
-    pressingTrap: pickEnum(o.pressingTrap, PRESSING_TRAP_OPTIONS, d.pressingTrap),
-    stopCrosses: pickEnum(o.stopCrosses, STOP_CROSSES_OPTIONS, d.stopCrosses),
+    highPressTrap: pickEnum(
+      o.highPressTrap ?? (o.pressingTrap === 'default' ? 'balanced' : o.pressingTrap),
+      PRESSING_TRAP_OPTIONS,
+      d.highPressTrap,
+    ),
+    midBlockTrap: pickEnum(
+      o.midBlockTrap ?? (o.pressingTrap === 'default' ? 'balanced' : o.pressingTrap),
+      PRESSING_TRAP_OPTIONS,
+      d.midBlockTrap,
+    ),
+    stopCrosses: pickEnum(o.stopCrosses === 'default' ? 'balanced' : o.stopCrosses, STOP_CROSSES_OPTIONS, d.stopCrosses),
   }
 }
 

@@ -899,17 +899,17 @@ function buildTeamInstructions(
   if (team.lineOfEngagement === 'high_press') {
     if (cbPace >= 12.8) {
       team.defensiveLine = 'higher'
-      team.defensiveLineAction = cbRead >= 13 ? 'step_up_more' : 'default'
+      team.defensiveLineAction = cbRead >= 13 ? 'step_up_more' : 'balanced'
     } else {
       team.defensiveLine = 'standard'
-      team.defensiveLineAction = cbPace < 11.2 ? 'drop_off_more' : 'default'
+      team.defensiveLineAction = cbPace < 11.2 ? 'drop_off_more' : 'balanced'
     }
   } else if (team.lineOfEngagement === 'low_block') {
     team.defensiveLine = cbPace < 12 ? 'lower' : 'standard'
-    team.defensiveLineAction = cbPace < 11.5 ? 'drop_off_more' : 'default'
+    team.defensiveLineAction = cbPace < 11.5 ? 'drop_off_more' : 'balanced'
   } else {
     team.defensiveLine = cbPace >= 13.5 && tier !== 'underdog' ? 'higher' : cbPace < 11.2 ? 'lower' : 'standard'
-    team.defensiveLineAction = cbPace >= 13.5 && cbRead >= 13.2 ? 'step_up_more' : cbPace < 11 ? 'drop_off_more' : 'default'
+    team.defensiveLineAction = cbPace >= 13.5 && cbRead >= 13.2 ? 'step_up_more' : cbPace < 11 ? 'drop_off_more' : 'balanced'
   }
 
   // Tacles (discipline vs agressivité)
@@ -922,14 +922,16 @@ function buildTeamInstructions(
     team.tackling = 'stay_on_feet'
   }
 
-  // Piège de pressing & centres adverses
+  // Pièges de pressing (High Press & Mid Block) & centres adverses (Low Block)
   const cbAerial = meanAttr(cbs, ['jumpingReach', 'heading'])
   const centralMidCount = items.filter((it) => (it.oopPos === 'DM' || it.oopPos === 'MC') && it.slot.oop.col >= 1 && it.slot.oop.col <= 3).length
   if (cbAerial >= 13.8) {
-    team.pressingTrap = 'trap_outside'
-    team.stopCrosses = cbAerial >= 15 ? 'invite_crosses' : 'default'
+    team.highPressTrap = 'trap_outside'
+    team.midBlockTrap = centralMidCount >= 3 && profile.pressing >= 13.2 ? 'trap_inside' : 'trap_outside'
+    team.stopCrosses = cbAerial >= 15 ? 'invite_crosses' : 'balanced'
   } else if (centralMidCount >= 3 && profile.pressing >= 12.5) {
-    team.pressingTrap = 'trap_inside'
+    team.highPressTrap = 'trap_inside'
+    team.midBlockTrap = 'trap_inside'
     team.stopCrosses = 'stop_crosses'
   } else if (cbAerial < 12) {
     team.stopCrosses = 'stop_crosses'
@@ -1533,16 +1535,30 @@ export function formatTacticSummary(
     ...ipBuildUp.map((s) => `[Buildup] ${s}`),
   ]
 
-  const oopActive: string[] = []
-  oopActive.push(`Line of Engagement: ${labels.teamValues[team.lineOfEngagement] ?? team.lineOfEngagement}`)
-  if (team.defensiveLine !== 'standard') oopActive.push(`Defensive Line: ${labels.teamValues[team.defensiveLine] ?? team.defensiveLine}`)
-  if (team.defensiveLineAction !== 'default') oopActive.push(labels.teamValues[team.defensiveLineAction] ?? team.defensiveLineAction)
-  if (team.triggerPress !== 'standard') oopActive.push(`Trigger Press: ${labels.teamValues[team.triggerPress] ?? team.triggerPress}`)
-  if (team.preventShortGk) oopActive.push('Prevent Short GK Distribution')
-  if (team.inTransitionLost !== 'default') oopActive.push(`When Possession Lost: ${labels.teamValues[team.inTransitionLost] ?? team.inTransitionLost}`)
-  if (team.tackling !== 'default') oopActive.push(labels.teamValues[team.tackling] ?? team.tackling)
-  if (team.pressingTrap !== 'default') oopActive.push(labels.teamValues[team.pressingTrap] ?? team.pressingTrap)
-  if (team.stopCrosses !== 'default') oopActive.push(labels.teamValues[team.stopCrosses] ?? team.stopCrosses)
+  const oopOverview: string[] = []
+  oopOverview.push(`Line of Engagement: ${val(team.lineOfEngagement)}`)
+  if (team.defensiveLine !== 'standard') oopOverview.push(`Defensive Line: ${val(team.defensiveLine)}`)
+  if (team.defensiveLineAction !== 'balanced') oopOverview.push(`Defensive Line Behaviour: ${val(team.defensiveLineAction)}`)
+  if (team.triggerPress !== 'standard') oopOverview.push(`Trigger Press: ${val(team.triggerPress)}`)
+  if (team.inTransitionLost !== 'balanced') oopOverview.push(`Defensive Transition: ${val(team.inTransitionLost)}`)
+  if (team.tackling !== 'balanced') oopOverview.push(`Tackling: ${val(team.tackling)}`)
+
+  const oopHighPress: string[] = []
+  if (team.preventShortGk) oopHighPress.push('Short Goalkeeper Distribution: Yes')
+  if (team.highPressTrap !== 'balanced') oopHighPress.push(`Pressing Trap: ${val(team.highPressTrap)}`)
+
+  const oopMidBlock: string[] = []
+  if (team.midBlockTrap !== 'balanced') oopMidBlock.push(`Pressing Trap: ${val(team.midBlockTrap)}`)
+
+  const oopLowBlock: string[] = []
+  if (team.stopCrosses !== 'balanced') oopLowBlock.push(`Cross Engagement: ${val(team.stopCrosses)}`)
+
+  const oopActive: string[] = [
+    ...oopOverview.map((s) => `[Overview] ${s}`),
+    ...oopHighPress.map((s) => `[High Press] ${s}`),
+    ...oopMidBlock.map((s) => `[Mid Block] ${s}`),
+    ...oopLowBlock.map((s) => `[Low Block] ${s}`),
+  ]
 
   lines.push('--- In Possession (Team) ---')
   lines.push(ipActive.length ? ipActive.map((s) => `• ${s}`).join('\n') : '• Standard / Default')
