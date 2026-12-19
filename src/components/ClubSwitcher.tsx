@@ -181,36 +181,39 @@ export function ClubSwitcher() {
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="sm:max-w-md">
-          <form onSubmit={(e) => void submit(e)} className="space-y-4">
+          <form onSubmit={(e) => void submit(e)} className="min-w-0 space-y-4">
             <DialogHeader>
               <DialogTitle>{editing === 'create' ? t.clubs.createTitle : t.clubs.editTitle}</DialogTitle>
               <DialogDescription>{t.clubs.nameHint}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="club-name">{t.clubs.nameLabel}</Label>
               <Input id="club-name" autoFocus value={name} placeholder={t.clubs.namePlaceholder} onChange={(e) => setName(e.target.value)} />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label>{t.clubs.saveLabel}</Label>
               <Select value={saveChoice === SAVE_NEW && !newSavePath ? SAVE_NONE : saveChoice} onValueChange={onSaveSelect}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full min-w-0 overflow-hidden *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-w-md">
                   <SelectItem value={SAVE_NONE}>{t.saves.noneOption}</SelectItem>
-                  {saves.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.name} ({saveFileName(s.path)})
-                    </SelectItem>
-                  ))}
+                  {saves.map((s) => {
+                    const label = defaultSaveName(s.path) !== s.name ? `${s.name} (${saveFileName(s.path)})` : s.name
+                    return (
+                      <SelectItem key={s.id} value={String(s.id)} title={s.path} className="*:[span]:last:min-w-0">
+                        <span className="truncate">{label}</span>
+                      </SelectItem>
+                    )
+                  })}
                   <SelectItem value={SAVE_NEW}>{t.saves.pickNew}</SelectItem>
                 </SelectContent>
               </Select>
               {saveChoice === SAVE_NEW && newSavePath && (
-                <div className="mt-2 space-y-1.5 rounded-md border border-border/80 bg-secondary/20 p-2.5">
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span className="truncate" title={newSavePath}>{saveFileName(newSavePath)}</span>
-                    <Button type="button" size="xs" variant="ghost" onClick={() => void pickNewSaveFile()}>
+                <div className="mt-2 min-w-0 space-y-1.5 rounded-md border border-border/80 bg-secondary/20 p-2.5">
+                  <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate" title={newSavePath}>{saveFileName(newSavePath)}</span>
+                    <Button type="button" size="xs" variant="ghost" className="shrink-0" onClick={() => void pickNewSaveFile()}>
                       <FolderOpenIcon className="size-3" />{t.saves.changeFile}
                     </Button>
                   </div>
@@ -237,7 +240,7 @@ export function ClubSwitcher() {
             <DialogTitle>{t.saves.title}</DialogTitle>
             <DialogDescription>{t.saves.intro}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[65vh] overflow-y-auto pr-1">
+          <div className="max-h-[65vh] min-w-0 overflow-y-auto pr-1">
             <SavesList onSelectClub={() => setManagingSaves(false)} />
           </div>
         </DialogContent>
