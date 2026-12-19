@@ -524,7 +524,7 @@ export const en = {
     otherRoles: 'Other roles',
     searchRole: 'Search a role…',
     roleAbbrev: 'Short name',
-    roleAbbrevHint: 'Shown when the card is too narrow for the role name',
+    roleAbbrevHint: 'Shown on the card (leave empty for automatic initials)',
     noRole: 'No role found.',
     name: 'Tactic name',
     bigView: 'Big view',

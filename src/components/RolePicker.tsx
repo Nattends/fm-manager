@@ -1,5 +1,5 @@
 import { ChevronsUpDownIcon } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { roleInitials, setRoleAbbrev, useRoleAbbrevs } from '@/lib/roleAbbrev'
 import { Input } from '@/components/ui/input'
@@ -36,19 +36,6 @@ export function RolePicker({ roles, value, current, position, phase, player, onC
   const abbrevs = useRoleAbbrevs()
   const fullName = roleName(current)
   const shortName = abbrevs[current.id] ?? roleInitials(fullName)
-  const boxRef = useRef<HTMLSpanElement>(null)
-  const measureRef = useRef<HTMLSpanElement>(null)
-  const [tooNarrow, setTooNarrow] = useState(false)
-  useLayoutEffect(() => {
-    const box = boxRef.current
-    const measure = measureRef.current
-    if (!box || !measure) return
-    const check = () => setTooNarrow(measure.offsetWidth > box.clientWidth)
-    check()
-    const ro = new ResizeObserver(check)
-    ro.observe(box)
-    return () => ro.disconnect()
-  }, [fullName])
   // Notes calculées seulement à l'ouverture (environ 80 rôles).
   const ratings = new Map<string, RoleRating>()
   if (open && player) for (const r of roles) ratings.set(r.id, rateRole(player, r, position))
@@ -80,17 +67,13 @@ export function RolePicker({ roles, value, current, position, phase, player, onC
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" title={roleName(current)}
+        <button type="button" title={fullName}
           onPointerDown={(e) => e.stopPropagation()}
           className={cn('flex min-w-0 items-center gap-1 rounded px-1 text-left text-slate-300 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/50', className)}>
           {/* note du joueur placé pour le rôle choisi, juste avant le nom du rôle */}
           {/* tailles en em : suit le texte de la carte, qui grandit avec le terrain */}
           {player && <RatingBadge rating={rateRole(player, current, position)} size="sm" className="h-[1.35em] min-w-[2.2em] shrink-0 bg-slate-950/90 px-[0.25em] text-[0.9em] font-bold shadow-xs" />}
-          <span ref={boxRef} className="relative min-w-0 flex-1 truncate">
-            {/* mesure invisible du nom complet : si la place manque, on affiche l'abréviation */}
-            <span ref={measureRef} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap">{fullName}</span>
-            {tooNarrow ? shortName : fullName}
-          </span>
+          <span className="min-w-0 flex-1 truncate">{shortName}</span>
           <ChevronsUpDownIcon className="size-[1em] shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
