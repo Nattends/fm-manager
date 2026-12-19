@@ -21,7 +21,7 @@ import {
   PATIENCE_OPTIONS, PRESSING_TRAP_OPTIONS, PROGRESS_THROUGH_OPTIONS, SET_PIECES_OPTIONS,
   SHOTS_FROM_DISTANCE_OPTIONS, STOP_CROSSES_OPTIONS, SUPPORTING_RUNS_OPTIONS, TACKLING_OPTIONS, TEMPO_LEVELS,
   TIME_WASTING_LEVELS, TRANSITION_LOST_OPTIONS, TRIGGER_PRESS_LEVELS, WIDTH_LEVELS,
-  availablePlayerInstructions, countActiveTeamInstructions, normalizeTacticInstructions,
+  availablePlayerInstructions, countActiveTeamInstructions, normalizeTacticInstructions, sanitizePlayerInstructions,
   type Mentality, type PlayerInstructionKey, type SquadProfile, type TacticInstructions, type TeamInstructions,
 } from '@/domain/tacticInstructions'
 import { analyzeTacticBalance, formatTacticSummary } from '@/domain/tacticOptimizer'
@@ -81,7 +81,18 @@ export function TacticInstructionsPanel({
   const analysis = instructions.analysis
 
   const activeTeamCount = useMemo(() => countActiveTeamInstructions(team), [team])
-  const totalPiCount = useMemo(() => slots.reduce((acc, s) => acc + (s.instructions?.length ?? 0), 0), [slots])
+  const totalPiCount = useMemo(
+    () => slots.reduce((acc, s) => {
+      const ipPos = positionAt(s.row, s.col) ?? 'MC'
+      const oopPos = positionAt(s.oop.row, s.oop.col) ?? ipPos
+      const ipRole = resolveRole(s.roleId, roles, ipPos, 'ip')
+      const oopRole = resolveRole(s.oop.roleId, roles, oopPos, 'oop')
+      return acc + sanitizePlayerInstructions(s.instructions, {
+        ipPosition: ipPos, oopPosition: oopPos, ipRoleId: ipRole.id, oopRoleId: oopRole.id, team,
+      }).length
+    }, 0),
+    [slots, roles, team],
+  )
   const liveBalance = useMemo(() => analyzeTacticBalance(slots, players, roles), [slots, players, roles])
   const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
 
@@ -272,10 +283,12 @@ export function TacticInstructionsPanel({
               const ipRole = resolveRole(slot.roleId, roles, ipPos, 'ip')
               const oopRole = resolveRole(slot.oop.roleId, roles, oopPos, 'oop')
               const starter = slot.lockedPlayerId !== null ? playersById.get(slot.lockedPlayerId) : undefined
-              const activeSet = new Set(slot.instructions ?? [])
               const expanded = selectedSlotId === slot.slotId
-              const ipDefs = availablePlayerInstructions(ipPos, 'ip')
-              const oopDefs = availablePlayerInstructions(ipPos, 'oop')
+              const ipDefs = availablePlayerInstructions(ipPos, 'ip', ipRole.id, team)
+              const oopDefs = availablePlayerInstructions(oopPos, 'oop', oopRole.id, team)
+              const allowedKeys = new Set([...ipDefs, ...oopDefs].map((d) => d.key))
+              const visibleInstructions = (slot.instructions ?? []).filter((k) => allowedKeys.has(k))
+              const visibleSet = new Set(visibleInstructions)
 
               return (
                 <div key={slot.slotId} className={cn(
@@ -294,16 +307,16 @@ export function TacticInstructionsPanel({
                         {roleName(ipRole)}{oopRole.id !== ipRole.id ? ` · ${roleName(oopRole)}` : ''}
                       </span>
                     </span>
-                    {activeSet.size > 0 && (
+                    {visibleSet.size > 0 && (
                       <span className="shrink-0 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 tabular-nums">
-                        {t.tactic.piBadge(activeSet.size)}
+                        {t.tactic.piBadge(visibleSet.size)}
                       </span>
                     )}
                   </button>
 
-                  {!expanded && activeSet.size > 0 && (
+                  {!expanded && visibleSet.size > 0 && (
                     <div className="flex flex-wrap gap-1 border-t border-border/50 px-2 py-1.5">
-                      {(slot.instructions ?? []).map((k) => {
+                      {visibleInstructions.map((k) => {
                         const isOop = oopDefs.some((d) => d.key === k)
                         return (
                           <span key={k} className={cn(
@@ -324,7 +337,7 @@ export function TacticInstructionsPanel({
                           <div className="mb-1 text-[10px] font-semibold tracking-wide text-emerald-400/90 uppercase">{t.tactic.phase.ip}</div>
                           <div className="flex flex-wrap gap-1">
                             {ipDefs.map((d) => {
-                              const on = activeSet.has(d.key)
+                              const on = visibleSet.has(d.key)
                               return (
                                 <button key={d.key} type="button" onClick={() => onToggleSlotInstruction(slot.slotId, d.key)}
                                   className={cn(
@@ -345,7 +358,7 @@ export function TacticInstructionsPanel({
                           <div className="mb-1 text-[10px] font-semibold tracking-wide text-sky-400/90 uppercase">{t.tactic.phase.oop}</div>
                           <div className="flex flex-wrap gap-1">
                             {oopDefs.map((d) => {
-                              const on = activeSet.has(d.key)
+                              const on = visibleSet.has(d.key)
                               return (
                                 <button key={d.key} type="button" onClick={() => onToggleSlotInstruction(slot.slotId, d.key)}
                                   className={cn(

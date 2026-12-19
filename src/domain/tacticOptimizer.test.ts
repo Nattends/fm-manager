@@ -190,19 +190,45 @@ describe('consignes tactiques (modèle et garde-fous)', () => {
     list = togglePlayerInstruction(list, 'shoot_less_often')
     expect(list).toEqual([])
 
-    // Un gardien ne peut pas avoir des consignes de joueur de champ
-    expect(sanitizePlayerInstructions(['roll_it_out', 'tackle_harder', 'shoot_less_often'], 'GK')).toEqual(['roll_it_out'])
-    expect(availablePlayerInstructions('GK').every((d) => d.positions === 'gk')).toBe(true)
-    expect(availablePlayerInstructions('DC').some((d) => d.key === 'cross_from_byline')).toBe(false)
+    // Un gardien No-Nonsense n'a que Passing Strategy (pass_it_shorter / more_direct_passes) en possession et aucune consigne OOP
+    expect(availablePlayerInstructions('GK', 'ip', 'fm-no-nonsense-goalkeeper').map((d) => d.key)).toEqual([
+      'pass_it_shorter',
+      'more_direct_passes',
+    ])
+    expect(availablePlayerInstructions('GK', 'oop', 'fm-sweeper-keeper')).toEqual([])
+    expect(
+      sanitizePlayerInstructions(['pass_it_shorter', 'take_more_risks', 'tackle_harder', 'shoot_less_often'], {
+        ipPosition: 'GK',
+        oopPosition: 'GK',
+        ipRoleId: 'fm-no-nonsense-goalkeeper',
+        oopRoleId: 'fm-sweeper-keeper',
+      }),
+    ).toEqual(['pass_it_shorter'])
+
+    // Defensive Midfielder (IP) : seuls Shooting, Passing Risk et Passing Strategy sont déverrouillés ; Screening DM (OOP) : Trigger Press verrouillé
+    expect(availablePlayerInstructions('DM', 'ip', 'fm-defensive-midfielder').map((d) => d.key)).toEqual([
+      'take_more_risks',
+      'take_fewer_risks',
+      'pass_it_shorter',
+      'more_direct_passes',
+      'shoot_more_often',
+      'shoot_less_often',
+    ])
+    expect(availablePlayerInstructions('DM', 'oop', 'fm-screening-defensive-midfielder').map((d) => d.key)).toEqual([
+      'mark_tighter',
+      'tackle_harder',
+      'ease_off_tackles',
+    ])
+    expect(availablePlayerInstructions('DC', 'ip', 'fm-centre-back').some((d) => d.key === 'cross_from_byline' || d.key === 'stay_wider')).toBe(false)
 
     // normalizeTacticSlots conserve les consignes compatibles et moveSlot nettoie celles devenues invalides
     const base = defaultTacticSlots(getFormation('4-2-3-1'))
-    const withPi = base.map((s) => (s.slotId === 'aml' ? { ...s, instructions: ['cross_from_byline' as const, 'shoot_less_often' as const] } : s))
+    const withPi = base.map((s) => (s.slotId === 'aml' ? { ...s, instructions: ['cross_from_byline' as const, 'pass_it_shorter' as const] } : s))
     const normalized = normalizeTacticSlots(withPi, '4-2-3-1')
-    expect(normalized.find((s) => s.slotId === 'aml')?.instructions).toEqual(['cross_from_byline', 'shoot_less_often'])
-    // Déplacer l'AML vers DC (ligne 4, col 2) supprime cross_from_byline (non disponible en DC) mais garde shoot_less_often
+    expect(normalized.find((s) => s.slotId === 'aml')?.instructions).toEqual(['cross_from_byline', 'pass_it_shorter'])
+    // Déplacer l'AML vers DC (ligne 4, col 2) supprime cross_from_byline (non disponible en DC) mais garde pass_it_shorter
     const moved = moveSlot(normalized, 'aml', 4, 2, DEFAULT_ROLES)
-    expect(moved.find((s) => s.slotId === 'aml')?.instructions).toEqual(['shoot_less_often'])
+    expect(moved.find((s) => s.slotId === 'aml')?.instructions).toEqual(['pass_it_shorter'])
   })
 })
 
@@ -235,9 +261,20 @@ describe('optimizeTactic', () => {
     expect(res.analysis.scores.balance).toBeGreaterThanOrEqual(80)
     expect(res.analysis.reasons.length).toBeGreaterThanOrEqual(5)
     expect(countActiveTeamInstructions(res.instructions.team)).toBeGreaterThan(3)
-    // Des consignes individuelles ont été générées sur les titulaires
+    // Des consignes individuelles ont été générées sur les titulaires et sont toutes autorisées pour leur poste et leur rôle
     const totalPi = res.slots.reduce((acc, s) => acc + (s.instructions?.length ?? 0), 0)
-    expect(totalPi).toBeGreaterThan(5)
+    expect(totalPi).toBeGreaterThan(3)
+    for (const s of res.slots) {
+      const ipPos = positionAt(s.row, s.col)!
+      const oopPos = positionAt(s.oop.row, s.oop.col)!
+      const allowed = new Set([
+        ...availablePlayerInstructions(ipPos, 'ip', s.roleId, res.instructions.team),
+        ...availablePlayerInstructions(oopPos, 'oop', s.oop.roleId, res.instructions.team),
+      ].map((d) => d.key))
+      for (const k of s.instructions ?? []) {
+        expect(allowed.has(k), `${s.slotId} (${s.roleId} / ${s.oop.roleId}) → ${k}`).toBe(true)
+      }
+    }
     // Effectif presseur athlétique → pressing haut et contre-pressing
     expect(res.instructions.team.lineOfEngagement).toBe('high_press')
     expect(res.instructions.team.inTransitionLost).toBe('counter_press')

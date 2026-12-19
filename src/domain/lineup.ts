@@ -96,7 +96,17 @@ function pin(s: TacticSlot, roles: RoleDefinition[]): TacticSlot {
 export function patchShape(slots: TacticSlot[], phase: Phase, slotId: string, patch: Partial<SlotShape>): TacticSlot[] {
   return slots.map((s) => {
     if (s.slotId !== slotId) return s
-    return phase === 'ip' ? { ...s, ...patch } : { ...s, oop: { ...s.oop, ...patch } }
+    const next = phase === 'ip' ? { ...s, ...patch } : { ...s, oop: { ...s.oop, ...patch } }
+    if (!next.instructions?.length) return next
+    const ipPos = positionAt(next.row, next.col) ?? 'MC'
+    const oopPos = positionAt(next.oop.row, next.oop.col) ?? ipPos
+    const instructions = sanitizePlayerInstructions(next.instructions, {
+      ipPosition: ipPos,
+      oopPosition: oopPos,
+      ipRoleId: next.roleId,
+      oopRoleId: next.oop.roleId,
+    })
+    return { ...next, instructions: instructions.length ? instructions : undefined }
   })
 }
 
@@ -136,7 +146,13 @@ export function normalizeTacticSlots(slots: Partial<TacticSlot>[], formationId: 
     const shape: SlotShape = { row: s.row!, col: s.col!, roleId: s.roleId! }
     const ipPos = positionAt(shape.row, shape.col) ?? 'MC'
     const oop = s.oop ? shapeOf(s.oop) : { ...shape, roleId: defaultRoleFor(ipPos, 'oop') }
-    const instructions = sanitizePlayerInstructions(s.instructions, ipPos)
+    const oopPos = positionAt(oop.row, oop.col) ?? ipPos
+    const instructions = sanitizePlayerInstructions(s.instructions, {
+      ipPosition: ipPos,
+      oopPosition: oopPos,
+      ipRoleId: shape.roleId,
+      oopRoleId: oop.roleId,
+    })
     const slot: TacticSlot = {
       slotId: s.slotId!,
       ...shape,
@@ -178,12 +194,19 @@ export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: 
     const position = positionAt(r, c)!
     const role = resolveRole(s.roleId, roles, position)
     const keepRole = role.id === s.roleId && role.positions.includes(position)
-    const instructions = s.instructions ? sanitizePlayerInstructions(s.instructions, position) : undefined
+    const nextRoleId = keepRole ? s.roleId : defaultRoleFor(position, role.phase ?? 'ip')
+    const oopPos = positionAt(s.oop.row, s.oop.col) ?? position
+    const instructions = s.instructions
+      ? sanitizePlayerInstructions(s.instructions, {
+        ipPosition: position,
+        oopPosition: oopPos,
+        ipRoleId: nextRoleId,
+        oopRoleId: s.oop.roleId,
+      })
+      : undefined
     const nextInst = instructions && instructions.length ? { instructions } : { instructions: undefined }
     // rôle remplacé par le rôle par défaut du poste, dans la même phase (avec / sans ballon)
-    return keepRole
-      ? { ...s, row: r, col: c, ...nextInst }
-      : { ...s, row: r, col: c, roleId: defaultRoleFor(position, role.phase ?? 'ip'), ...nextInst }
+    return { ...s, row: r, col: c, roleId: nextRoleId, ...nextInst }
   }
 
   return slots.map((s) => {

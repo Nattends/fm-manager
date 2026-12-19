@@ -189,36 +189,32 @@ export const DEFAULT_TEAM_INSTRUCTIONS: TeamInstructions = {
 
 /** Toutes les consignes individuelles FM26/27 gérées par l'application. */
 export const PLAYER_INSTRUCTION_KEYS = [
-  // Avec ballon — Gardien
-  'roll_it_out',
-  'throw_it_long',
-  'take_short_kicks',
-  'take_long_kicks',
-  // Avec ballon — Passes & risque
+  // Avec ballon — Passes (Passing Risk & Passing Strategy ; aussi disponibles sur gardien selon le rôle)
   'take_more_risks',
   'take_fewer_risks',
   'pass_it_shorter',
   'more_direct_passes',
-  // Avec ballon — Tirs & dribbles
+  // Avec ballon — Tirs & dribbles (Shooting, Dribbling Frequency, Dribbling Direction)
   'shoot_more_often',
   'shoot_less_often',
   'dribble_more',
   'dribble_less',
-  // Avec ballon — Centres
+  'cut_inside_with_ball',
+  'run_wide_with_ball',
+  // Avec ballon — Largeur, courses, liberté & jeu dos au but
+  'stay_wider',
+  'sit_narrower',
+  'move_into_channels',
+  'get_further_forward',
+  'hold_position',
+  'roam_from_position',
+  'hold_up_ball',
+  // Avec ballon — Centres (Crossing Strategy & Cross From)
   'cross_more_often',
   'cross_less_often',
   'cross_from_deep',
   'cross_from_byline',
-  // Avec ballon — Placement & déplacements
-  'stay_wider',
-  'sit_narrower',
-  'cut_inside_with_ball',
-  'run_wide_with_ball',
-  'get_further_forward',
-  'hold_position',
-  'roam_from_position',
-  'move_into_channels',
-  // Sans ballon — Pressing & duels
+  // Sans ballon — Pressing, marquage & tacles (jamais sur gardien)
   'trigger_press_more',
   'trigger_press_less',
   'mark_tighter',
@@ -231,54 +227,131 @@ export type PlayerInstructionKey = (typeof PLAYER_INSTRUCTION_KEYS)[number]
 export interface PlayerInstructionDef {
   key: PlayerInstructionKey
   phase: Phase
-  /** Groupe d'exclusion mutuelle (deux consignes du même groupe ne s'activent pas ensemble). */
+  /** Groupe d'exclusion mutuelle (une carte FM27 : deux consignes du même groupe ne s'activent pas ensemble). */
   group: string
-  /** Postes autorisés ; vide = tous les joueurs de champ. */
-  positions: 'gk' | 'outfield' | Position[]
+  /** Postes autorisés (`all` = tous y compris gardien, `outfield` = tous les joueurs de champ). */
+  positions: 'all' | 'outfield' | Position[]
 }
 
 const WIDE_AND_FB: Position[] = ['DL', 'DR', 'WBL', 'WBR', 'ML', 'MR', 'AML', 'AMR']
-const ATTACKING_CHANNELS: Position[] = ['ST', 'AMC', 'AML', 'AMR', 'MC']
-const WIDE_CARRIERS: Position[] = ['ST', 'AMC', 'AML', 'AMR', 'ML', 'MR']
-const CAN_PUSH_UP: Position[] = ['DL', 'DR', 'WBL', 'WBR', 'DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR']
+const CAN_SHOOT: Position[] = ['DL', 'DR', 'WBL', 'WBR', 'DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR', 'ST']
+const WIDE_CARRIERS: Position[] = ['ML', 'MR', 'AML', 'AMR', 'AMC', 'ST']
+const CHANNEL_RUNNERS: Position[] = ['MC', 'AMC', 'AML', 'AMR', 'ST']
+const FORWARD_RUNNERS: Position[] = ['DL', 'DR', 'WBL', 'WBR', 'DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR']
+const ROAMERS: Position[] = ['WBL', 'WBR', 'DM', 'MC', 'ML', 'MR', 'AMC', 'AML', 'AMR', 'ST']
+const HOLD_UP_POSITIONS: Position[] = ['AMC', 'ST']
 
 export const PLAYER_INSTRUCTION_DEFS: PlayerInstructionDef[] = [
-  // Gardien
-  { key: 'roll_it_out', phase: 'ip', group: 'gk_dist', positions: 'gk' },
-  { key: 'throw_it_long', phase: 'ip', group: 'gk_dist', positions: 'gk' },
-  { key: 'take_short_kicks', phase: 'ip', group: 'gk_kick', positions: 'gk' },
-  { key: 'take_long_kicks', phase: 'ip', group: 'gk_kick', positions: 'gk' },
-  // Passes & risque
-  { key: 'take_more_risks', phase: 'ip', group: 'pass_risk', positions: 'outfield' },
-  { key: 'take_fewer_risks', phase: 'ip', group: 'pass_risk', positions: 'outfield' },
-  { key: 'pass_it_shorter', phase: 'ip', group: 'pass_len', positions: 'outfield' },
-  { key: 'more_direct_passes', phase: 'ip', group: 'pass_len', positions: 'outfield' },
+  // Passes (Passing Risk & Passing Strategy)
+  { key: 'take_more_risks', phase: 'ip', group: 'pass_risk', positions: 'all' },
+  { key: 'take_fewer_risks', phase: 'ip', group: 'pass_risk', positions: 'all' },
+  { key: 'pass_it_shorter', phase: 'ip', group: 'pass_len', positions: 'all' },
+  { key: 'more_direct_passes', phase: 'ip', group: 'pass_len', positions: 'all' },
   // Tirs & dribbles
-  { key: 'shoot_more_often', phase: 'ip', group: 'shooting', positions: 'outfield' },
-  { key: 'shoot_less_often', phase: 'ip', group: 'shooting', positions: 'outfield' },
+  { key: 'shoot_more_often', phase: 'ip', group: 'shooting', positions: CAN_SHOOT },
+  { key: 'shoot_less_often', phase: 'ip', group: 'shooting', positions: CAN_SHOOT },
   { key: 'dribble_more', phase: 'ip', group: 'dribbling', positions: 'outfield' },
   { key: 'dribble_less', phase: 'ip', group: 'dribbling', positions: 'outfield' },
+  { key: 'cut_inside_with_ball', phase: 'ip', group: 'wide_carry', positions: WIDE_AND_FB },
+  { key: 'run_wide_with_ball', phase: 'ip', group: 'wide_carry', positions: WIDE_CARRIERS },
+  // Largeur (carte Attacking Width : mutuellement exclusifs), courses (Forward Runs), liberté & jeu dos au but
+  { key: 'stay_wider', phase: 'ip', group: 'width', positions: WIDE_AND_FB },
+  { key: 'sit_narrower', phase: 'ip', group: 'width', positions: WIDE_AND_FB },
+  { key: 'move_into_channels', phase: 'ip', group: 'width', positions: CHANNEL_RUNNERS },
+  { key: 'get_further_forward', phase: 'ip', group: 'vertical', positions: FORWARD_RUNNERS },
+  { key: 'hold_position', phase: 'ip', group: 'vertical', positions: FORWARD_RUNNERS },
+  { key: 'roam_from_position', phase: 'ip', group: 'roam', positions: ROAMERS },
+  { key: 'hold_up_ball', phase: 'ip', group: 'hold_up', positions: HOLD_UP_POSITIONS },
   // Centres
   { key: 'cross_more_often', phase: 'ip', group: 'cross_freq', positions: WIDE_AND_FB },
   { key: 'cross_less_often', phase: 'ip', group: 'cross_freq', positions: WIDE_AND_FB },
   { key: 'cross_from_deep', phase: 'ip', group: 'cross_spot', positions: WIDE_AND_FB },
   { key: 'cross_from_byline', phase: 'ip', group: 'cross_spot', positions: WIDE_AND_FB },
-  // Placement & mouvements
-  { key: 'stay_wider', phase: 'ip', group: 'width', positions: 'outfield' },
-  { key: 'sit_narrower', phase: 'ip', group: 'width', positions: 'outfield' },
-  { key: 'cut_inside_with_ball', phase: 'ip', group: 'wide_carry', positions: WIDE_AND_FB },
-  { key: 'run_wide_with_ball', phase: 'ip', group: 'wide_carry', positions: WIDE_CARRIERS },
-  { key: 'get_further_forward', phase: 'ip', group: 'vertical', positions: CAN_PUSH_UP },
-  { key: 'hold_position', phase: 'ip', group: 'vertical', positions: 'outfield' },
-  { key: 'roam_from_position', phase: 'ip', group: 'roam', positions: 'outfield' },
-  { key: 'move_into_channels', phase: 'ip', group: 'channels', positions: ATTACKING_CHANNELS },
-  // Sans ballon
+  // Sans ballon (toutes verrouillées sur le gardien)
   { key: 'trigger_press_more', phase: 'oop', group: 'press', positions: 'outfield' },
   { key: 'trigger_press_less', phase: 'oop', group: 'press', positions: 'outfield' },
   { key: 'mark_tighter', phase: 'oop', group: 'marking', positions: 'outfield' },
   { key: 'tackle_harder', phase: 'oop', group: 'tackling', positions: 'outfield' },
   { key: 'ease_off_tackles', phase: 'oop', group: 'tackling', positions: 'outfield' },
 ]
+
+/**
+ * Groupes de consignes verrouillés (cadenas 🔒) par chaque rôle FM26/27 : déjà imposés par le rôle
+ * (ex. Dribble Less + Make Fewer Runs sur Defensive Midfielder, Trigger Press sur Screening DM,
+ * Passing Risk sur No-Nonsense / Ball-Playing GK).
+ */
+export const ROLE_LOCKED_PI_GROUPS: Record<string, readonly string[]> = {
+  // Gardiens (IP)
+  'fm-ball-playing-goalkeeper': ['pass_risk'],
+  'fm-no-nonsense-goalkeeper': ['pass_risk'],
+  // Défenseurs centraux (IP)
+  'fm-centre-back': ['dribbling', 'vertical', 'roam'],
+  'fm-no-nonsense-centre-back': ['pass_risk', 'dribbling', 'vertical', 'roam'],
+  'fm-ball-playing-centre-back': ['pass_risk', 'vertical', 'roam'],
+  'fm-wide-centre-back': ['width', 'roam'],
+  'fm-advanced-centre-back': ['vertical', 'roam'],
+  'fm-overlapping-centre-back': ['width', 'vertical', 'roam'],
+  // Défenseurs centraux (OOP)
+  'fm-covering-centre-back': ['press'],
+  'fm-stopping-centre-back': ['press'],
+  'fm-covering-wide-centre-back': ['press'],
+  'fm-stopping-wide-centre-back': ['press'],
+  // Latéraux & pistons (IP)
+  'fm-inside-full-back': ['width', 'wide_carry', 'dribbling', 'vertical', 'cross_freq', 'cross_spot'],
+  'fm-inside-wing-back': ['width', 'wide_carry', 'cross_freq', 'cross_spot'],
+  'fm-playmaking-wing-back': ['pass_risk', 'width', 'wide_carry'],
+  'fm-wing-back': ['width'],
+  'fm-advanced-wing-back': ['width', 'vertical', 'dribbling'],
+  // Latéraux & pistons (OOP)
+  'fm-holding-full-back': ['press'],
+  'fm-pressing-full-back': ['press'],
+  'fm-holding-wing-back': ['press'],
+  'fm-pressing-wing-back': ['press'],
+  // Milieux défensifs (IP)
+  'fm-defensive-midfielder': ['dribbling', 'vertical', 'roam'],
+  'fm-half-back': ['dribbling', 'vertical', 'roam'],
+  'fm-deep-lying-playmaker': ['pass_risk', 'vertical'],
+  'fm-box-to-box-midfielder': ['vertical'],
+  'fm-box-to-box-playmaker': ['pass_risk', 'vertical'],
+  // Milieux défensifs (OOP)
+  'fm-dropping-defensive-midfielder': ['press'],
+  'fm-pressing-defensive-midfielder': ['press'],
+  'fm-screening-defensive-midfielder': ['press'],
+  // Milieux centraux (IP)
+  'fm-midfield-playmaker': ['pass_risk'],
+  'fm-advanced-playmaker': ['pass_risk', 'vertical'],
+  'fm-wide-central-midfielder': ['width'],
+  // Milieux centraux (OOP)
+  'fm-pressing-central-midfielder': ['press'],
+  'fm-screening-central-midfielder': ['press'],
+  // Milieux excentrés & ailiers (IP)
+  'fm-winger': ['width', 'dribbling', 'wide_carry'],
+  'fm-inside-winger': ['dribbling', 'wide_carry'],
+  'fm-playmaking-winger': ['pass_risk', 'width', 'wide_carry'],
+  'fm-wide-forward': ['vertical', 'dribbling'],
+  'fm-inside-forward': ['width', 'wide_carry', 'vertical', 'dribbling'],
+  // Milieux excentrés & ailiers (OOP)
+  'fm-wide-outlet-wide-midfielder': ['press', 'marking'],
+  'fm-inside-outlet-winger': ['press', 'marking'],
+  'fm-wide-outlet-winger': ['press', 'marking'],
+  // Milieux offensifs axiaux (IP)
+  'fm-channel-midfielder': ['width', 'vertical'],
+  'fm-free-role': ['roam', 'pass_risk'],
+  'fm-second-striker': ['vertical', 'dribbling'],
+  // Milieux offensifs axiaux (OOP)
+  'fm-central-outlet-attacking-midfielder': ['press', 'marking'],
+  'fm-splitting-outlet-attacking-midfielder': ['press', 'marking'],
+  // Buteurs (IP)
+  'fm-channel-forward': ['width'],
+  'fm-deep-lying-forward': ['hold_up', 'vertical'],
+  'fm-false-nine': ['dribbling', 'pass_risk', 'vertical'],
+  'fm-poacher': ['dribbling', 'pass_risk', 'roam', 'hold_up'],
+  'fm-target-forward': ['hold_up', 'dribbling', 'roam'],
+  // Buteurs (OOP)
+  'fm-tracking-centre-forward': ['press'],
+  'fm-central-outlet-centre-forward': ['press', 'marking'],
+  'fm-splitting-outlet-centre-forward': ['press', 'marking'],
+}
 
 const DEF_BY_KEY = new Map<PlayerInstructionKey, PlayerInstructionDef>(
   PLAYER_INSTRUCTION_DEFS.map((d) => [d.key, d]),
@@ -292,11 +365,33 @@ export function playerInstructionDef(key: PlayerInstructionKey): PlayerInstructi
   return DEF_BY_KEY.get(key)!
 }
 
-/** Consignes individuelles disponibles pour un poste (éventuellement filtrées par phase). */
-export function availablePlayerInstructions(position: Position, phase?: Phase): PlayerInstructionDef[] {
+/** Consignes individuelles déjà imposées / verrouillées par les consignes d'équipe extrêmes. */
+export function teamLockedPiKeys(team?: TeamInstructions): Set<PlayerInstructionKey> {
+  const locked = new Set<PlayerInstructionKey>()
+  if (!team) return locked
+  if (team.passingDirectness === 'much_shorter') locked.add('pass_it_shorter')
+  if (team.passingDirectness === 'much_more_direct') locked.add('more_direct_passes')
+  if (team.triggerPress === 'much_more_often') locked.add('trigger_press_more')
+  if (team.triggerPress === 'much_less_often') locked.add('trigger_press_less')
+  if (team.tackling === 'get_stuck_in') locked.add('tackle_harder')
+  if (team.tackling === 'stay_on_feet') locked.add('ease_off_tackles')
+  return locked
+}
+
+/** Consignes individuelles disponibles (non verrouillées) pour un poste, une phase, un rôle et les consignes d'équipe. */
+export function availablePlayerInstructions(
+  position: Position,
+  phase?: Phase,
+  roleId?: string,
+  team?: TeamInstructions,
+): PlayerInstructionDef[] {
+  const lockedGroups = roleId ? ROLE_LOCKED_PI_GROUPS[roleId] : undefined
+  const teamLocked = teamLockedPiKeys(team)
   return PLAYER_INSTRUCTION_DEFS.filter((d) => {
     if (phase && d.phase !== phase) return false
-    if (d.positions === 'gk') return position === 'GK'
+    if (lockedGroups?.includes(d.group)) return false
+    if (teamLocked.has(d.key)) return false
+    if (d.positions === 'all') return true
     if (d.positions === 'outfield') return position !== 'GK'
     return d.positions.includes(position)
   })
@@ -314,13 +409,28 @@ export function togglePlayerInstruction(
   return [...filtered, key]
 }
 
-/** Filtre les consignes d'un poste pour ne garder que celles valides et compatibles avec ce poste. */
+export interface PiSanitizeContext {
+  ipPosition: Position
+  oopPosition?: Position
+  ipRoleId?: string
+  oopRoleId?: string
+  team?: TeamInstructions
+}
+
+/** Filtre les consignes d'un poste pour ne garder que celles valides et non verrouillées pour ses postes et rôles. */
 export function sanitizePlayerInstructions(
   list: unknown,
-  position?: Position,
+  context?: Position | PiSanitizeContext,
 ): PlayerInstructionKey[] {
   if (!Array.isArray(list)) return []
-  const allowed = position ? new Set(availablePlayerInstructions(position).map((d) => d.key)) : null
+  let allowed: Set<PlayerInstructionKey> | null = null
+  if (typeof context === 'string') {
+    allowed = new Set(availablePlayerInstructions(context).map((d) => d.key))
+  } else if (context) {
+    const ipAllowed = availablePlayerInstructions(context.ipPosition, 'ip', context.ipRoleId, context.team)
+    const oopAllowed = availablePlayerInstructions(context.oopPosition ?? context.ipPosition, 'oop', context.oopRoleId, context.team)
+    allowed = new Set([...ipAllowed, ...oopAllowed].map((d) => d.key))
+  }
   const out: PlayerInstructionKey[] = []
   const usedGroups = new Set<string>()
   for (const item of list) {

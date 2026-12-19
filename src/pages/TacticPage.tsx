@@ -108,7 +108,15 @@ function remapSlots(prev: TacticSlot[], formation: Formation, roles: RoleDefinit
     const pos = formation.slots[i].position
     const role = roles.find((r) => r.id === old.roleId)
     const keepRole = role?.positions.includes(pos)
-    const instructions = old.instructions ? sanitizePlayerInstructions(old.instructions, pos) : []
+    const nextIpRoleId = keepRole ? old.roleId : fresh.roleId
+    const instructions = old.instructions
+      ? sanitizePlayerInstructions(old.instructions, {
+        ipPosition: pos,
+        oopPosition: pos,
+        ipRoleId: nextIpRoleId,
+        oopRoleId: fresh.oop.roleId,
+      })
+      : []
     return {
       ...fresh,
       lockedPlayerId: old.lockedPlayerId,

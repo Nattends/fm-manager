@@ -966,11 +966,25 @@ function buildPlayerInstructions(
 
     if (it.ipPos === 'GK') {
       if (team.buildUpStrategy === 'play_through_press') {
-        add(attrVal(p, 'throwing') >= attrVal(p, 'kicking') ? 'roll_it_out' : 'take_short_kicks')
+        add('pass_it_shorter')
       } else if (team.passingDirectness === 'more_direct' || team.passingDirectness === 'much_more_direct' || team.buildUpStrategy === 'bypass_press') {
-        add(attrVal(p, 'kicking') >= 12 ? 'take_long_kicks' : 'throw_it_long')
+        add('more_direct_passes')
       }
-      out.set(it.slot.slotId, sanitizePlayerInstructions(list, 'GK'))
+      if ((attrVal(p, 'passing') + attrVal(p, 'composure')) / 2 >= 13 && team.buildUpStrategy === 'play_through_press') {
+        add('take_more_risks')
+      } else if (attrVal(p, 'passing') < 11) {
+        add('take_fewer_risks')
+      }
+      out.set(
+        it.slot.slotId,
+        sanitizePlayerInstructions(list, {
+          ipPosition: it.ipPos,
+          oopPosition: it.oopPos,
+          ipRoleId: it.ipRole.id,
+          oopRoleId: it.oopRole.id,
+          team,
+        }),
+      )
       continue
     }
 
@@ -1056,6 +1070,9 @@ function buildPlayerInstructions(
     if ((pos === 'ST' || pos === 'AMC') && (pac + acc + otb) / 3 >= 13.5 && it.ipRole.id !== 'fm-target-forward') {
       add('move_into_channels')
     }
+    if ((pos === 'ST' || pos === 'AMC') && attrVal(p, 'strength') >= 14 && attrVal(p, 'balance') >= 13 && (team.passingDirectness === 'more_direct' || team.passingDirectness === 'much_more_direct')) {
+      add('hold_up_ball')
+    }
 
     // 6) Sans ballon : pressing, marquage, tacles
     const pressEngine = (wr + sta + agg) / 3
@@ -1075,7 +1092,16 @@ function buildPlayerInstructions(
       add('ease_off_tackles')
     }
 
-    out.set(it.slot.slotId, sanitizePlayerInstructions(list, pos))
+    out.set(
+      it.slot.slotId,
+      sanitizePlayerInstructions(list, {
+        ipPosition: it.ipPos,
+        oopPosition: it.oopPos,
+        ipRoleId: it.ipRole.id,
+        oopRoleId: it.oopRole.id,
+        team,
+      }),
+    )
   }
 
   return out
@@ -1574,7 +1600,10 @@ export function formatTacticSummary(
     const oopRole = resolveRole(s.oop.roleId, roles, oopPos, 'oop')
     const starter = s.lockedPlayerId !== null ? byId.get(s.lockedPlayerId) : null
     const posTag = ipPos === oopPos ? labels.positions[ipPos] : `${labels.positions[ipPos]}→${labels.positions[oopPos]}`
-    const piList = (s.instructions ?? []).map((k) => labels.playerInstructions[k]).join(', ')
+    const validPi = sanitizePlayerInstructions(s.instructions, {
+      ipPosition: ipPos, oopPosition: oopPos, ipRoleId: ipRole.id, oopRoleId: oopRole.id, team,
+    })
+    const piList = validPi.map((k) => labels.playerInstructions[k]).join(', ')
     lines.push(
       `• ${posTag} | ${starter?.name ?? '—'} | IP: ${labels.roleName(ipRole)} | OOP: ${labels.roleName(oopRole)}${piList ? ` | PI: ${piList}` : ''}`,
     )
