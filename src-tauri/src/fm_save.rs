@@ -478,9 +478,14 @@ const MARKER_NEAR: usize = 4_000;
 const MARKER_FAR: usize = 16_000;
 
 /// Le 2ᵉ octet est un drapeau de 0 à 6 (Ada Arık : 2 ; ~8 % des fiches d'une partie avancée), le 4ᵉ varie
-/// (Karsten Dewilde : 5, Camille Bodart : 4, Jean-Pascal Labrousse : 2, la plupart : 3).
+/// (Karsten Dewilde : 5, Camille Bodart : 4, Jean-Pascal Labrousse : 2, la plupart : 3), le 5ᵉ vaut 1 dans les
+/// premières sauvegardes FM27, puis 2 ou 3 sur les joueurs générés ou les parties créées après mise à jour.
 fn is_marker(d: &[u8], q: usize) -> bool {
-  d[q] <= 1 && d[q + 1] <= 6 && d[q + 2] == 0 && (1..=16).contains(&d[q + 3]) && d[q + 4] == 1 && d[q + 6..q + 13].iter().all(|&v| v == 0)
+  if q < 9 || !(d[q] <= 1 && d[q + 1] <= 6 && d[q + 2] == 0 && (1..=16).contains(&d[q + 3]) && (1..=16).contains(&d[q + 4]) && d[q + 6..q + 13].iter().all(|&v| v == 0)) {
+    return false;
+  }
+  let birth = date_at(d, q - 9);
+  (1..=366).contains(&birth.day) && (1900..=2200).contains(&birth.year)
 }
 
 /// Repère qui suit le nom et la date de naissance : `00 <drapeau> 00 <1..16> 01 <nation> 00×7`, avec sa fiche d'identité
@@ -1233,7 +1238,8 @@ fn parse_leagues(d: &[u8], clubs: &[RawClub]) -> (Vec<League>, Vec<Option<usize>
   (kept, of_club.into_iter().map(|l| l.and_then(|l| used[l])).collect())
 }
 
-/// En-tête : `[longueur][nom du manager][longueur][nom du club][u32][date du jeu]`, dans les premiers Ko.
+/// En-tête : `[n managers]` puis n × `[longueur][nom du manager][longueur][nom du club][u32]`, suivi de `[date du jeu]`,
+/// dans les premiers Ko.
 fn parse_header(d: &[u8], clubs: &[RawClub]) -> (String, Option<u32>, Option<GameDate>) {
   // un même nom peut revenir dans d'autres fiches : on garde le premier club qui a des équipes
   let mut names: HashMap<&str, u32> = HashMap::new();
@@ -1243,26 +1249,43 @@ fn parse_header(d: &[u8], clubs: &[RawClub]) -> (String, Option<u32>, Option<Gam
     names.entry(c.short_name.as_str()).or_insert(c.id);
   }
   let limit = d.len().min(200_000);
-  let text = |p: usize| -> Option<(String, usize)> {
+  let text = |p: usize, min: usize| -> Option<(String, usize)> {
     if p + 4 > limit {
       return None;
     }
     let len = u32_at(d, p) as usize;
-    if !(2..=80).contains(&len) || p + 4 + len > limit {
+    if !(min..=80).contains(&len) || p + 4 + len > limit {
       return None;
     }
     let s = std::str::from_utf8(&d[p + 4..p + 4 + len]).ok()?;
     s.chars().all(|c| !c.is_control()).then(|| (s.to_string(), p + 4 + len))
   };
+  let valid_date = |p: usize| -> Option<GameDate> {
+    if p + 4 > limit {
+      return None;
+    }
+    let date = date_at(d, p);
+    ((2000..2200).contains(&date.year) && (1..=366).contains(&date.day)).then_some(date)
+  };
   for p in 0..limit {
-    let Some((manager, after)) = text(p) else { continue };
-    let Some((club, end)) = text(after) else { continue };
+    let Some((manager, after)) = text(p, 2) else { continue };
+    let Some((club, end)) = text(after, 2) else { continue };
     let Some(&id) = names.get(club.as_str()) else { continue };
     if end + 8 > limit {
       continue;
     }
-    let date = date_at(d, end + 4);
-    let date = (date.year >= 2000 && date.year < 2200 && date.day >= 1).then_some(date);
+    // partie à plusieurs entraîneurs humains : la date du jeu suit le dernier entraîneur
+    let mut pos = end + 4;
+    let mut date = valid_date(pos);
+    for _ in 0..32 {
+      if date.is_some() {
+        break;
+      }
+      let Some((_, after_next)) = text(pos, 2) else { break };
+      let Some((_, end_next)) = text(after_next, 0) else { break };
+      pos = end_next + 4;
+      date = valid_date(pos);
+    }
     return (manager, Some(id), date);
   }
   (String::new(), None, None)
@@ -2296,26 +2319,35 @@ mod tests {
     assert!(p.contract_with(20, today).is_none());
   }
 
-  /// Repère de fiche : 2ᵉ octet de 0 à 6 (Ada Arık : 2) et 4ᵉ octet de 1 à 16 (Karsten Dewilde : 5).
+  /// Repère de fiche : 2ᵉ octet de 0 à 6 (Ada Arık : 2), 4ᵉ octet de 1 à 16 (Karsten Dewilde : 5),
+  /// 5ᵉ octet de 1 à 16 (1 dans les premières sauvegardes, 2-3 après mise à jour / joueurs générés), date de naissance valide.
   #[test]
   fn marker_accepts_flag_byte() {
-    let marker = |flag: u8, kind: u8| {
-      let mut d = vec![0, flag, 0, kind, 1, 0xad];
-      d.extend_from_slice(&[0; 10]);
+    let marker = |flag: u8, kind: u8, ver: u8| {
+      let mut d = vec![0u8; 26];
+      // date de naissance valide à q - 9 (jour 39, année 1995)
+      d[0..4].copy_from_slice(&[39, 0, 0xcb, 0x07]);
+      d[9..15].copy_from_slice(&[0, flag, 0, kind, ver, 0xad]);
       d
     };
-    assert!(is_marker(&marker(0, 3), 0));
-    assert!(is_marker(&marker(2, 5), 0));
-    assert!(is_marker(&marker(6, 16), 0));
-    assert!(!is_marker(&marker(7, 3), 0));
-    assert!(!is_marker(&marker(0, 0), 0));
-    assert!(!is_marker(&marker(0, 17), 0));
+    assert!(is_marker(&marker(0, 3, 1), 9));
+    assert!(is_marker(&marker(2, 5, 2), 9));
+    assert!(is_marker(&marker(6, 16, 3), 9));
+    assert!(!is_marker(&marker(7, 3, 1), 9));
+    assert!(!is_marker(&marker(0, 0, 1), 9));
+    assert!(!is_marker(&marker(0, 17, 1), 9));
+    assert!(!is_marker(&marker(0, 3, 0), 9));
+    assert!(!is_marker(&marker(0, 3, 17), 9));
     // 1er octet à 01 (James Simpson, ~7 % des fiches : surtout des joueurs générés)
-    let mut d = marker(2, 3);
-    d[0] = 1;
-    assert!(is_marker(&d, 0));
-    d[0] = 2;
-    assert!(!is_marker(&d, 0));
+    let mut d = marker(2, 3, 3);
+    d[9] = 1;
+    assert!(is_marker(&d, 9));
+    d[9] = 2;
+    assert!(!is_marker(&d, 9));
+    // date de naissance invalide : écartée
+    let mut bad = marker(0, 3, 1);
+    bad[0..4].copy_from_slice(&[0, 0, 0, 0]);
+    assert!(!is_marker(&bad, 9));
   }
 
   /// Fiche club (voir `parse_clubs`) suivie, `gap` octets plus loin, de sa liste d'équipes `00 FF kind n`.
@@ -2389,7 +2421,8 @@ mod tests {
     let mut d = vec![0u8; 2000];
     let write_identity = |d: &mut [u8], pos: usize, id: u32, kind: u8| {
       d[pos - 100..pos - 96].copy_from_slice(&(id + 1).to_le_bytes());
-      // nom légal vide (longueur 0) à pos - 13
+      // nom légal vide (longueur 0) à pos - 13, date de naissance valide à pos - 9
+      d[pos - 9..pos - 5].copy_from_slice(&[100, 0, 0xd4, 0x07]);
       d[pos..pos + 6].copy_from_slice(&[0, 2, 0, kind, 1, 0x83]);
     };
     // deux fiches imbriquées : d'abord celle du joueur 10, puis celle du joueur 11
@@ -2554,5 +2587,55 @@ mod tests {
     want.extend([Some(2); 6]);
     want.extend([Some(1), None]);
     assert_eq!(of_club, want);
+  }
+
+  #[test]
+  fn reads_header_with_multiple_managers() {
+    let club = |id: u32, name: &str, short: &str| RawClub {
+      id,
+      name: name.into(),
+      short_name: short.into(),
+      nation: 145,
+      teams: vec![id + 100],
+      women: false,
+    };
+    let push_text = |d: &mut Vec<u8>, s: &str| {
+      d.extend_from_slice(&(s.len() as u32).to_le_bytes());
+      d.extend_from_slice(s.as_bytes());
+    };
+    let clubs = vec![club(1575, "Rot-Weiss Essen 1907", "RW Essen"), club(935, "SC Preußen Münster", "Münster")];
+
+    // 1 entraîneur
+    let mut single = vec![0u8; 32];
+    single.push(1);
+    push_text(&mut single, "Nathan Thibaudeau");
+    push_text(&mut single, "RW Essen");
+    single.extend_from_slice(&2249u32.to_le_bytes());
+    single.extend_from_slice(&[0xbb, 0x1a, 0xea, 0x07]); // jour 187, 2026
+    assert_eq!(parse_header(&single, &clubs), ("Nathan Thibaudeau".into(), Some(1575), Some(date(2026, 187))));
+
+    // 2 entraîneurs humains : la date suit le second
+    let mut multi = vec![0u8; 32];
+    multi.push(2);
+    push_text(&mut multi, "Nathan Thibaudeau");
+    push_text(&mut multi, "RW Essen");
+    multi.extend_from_slice(&2249u32.to_le_bytes());
+    push_text(&mut multi, "Wilfried Polet");
+    push_text(&mut multi, "Münster");
+    multi.extend_from_slice(&935u32.to_le_bytes());
+    multi.extend_from_slice(&[0xbb, 0x1a, 0xea, 0x07]);
+    assert_eq!(parse_header(&multi, &clubs), ("Nathan Thibaudeau".into(), Some(1575), Some(date(2026, 187))));
+
+    // 2ᵉ entraîneur sans club (nom vide)
+    let mut unemployed = vec![0u8; 32];
+    unemployed.push(2);
+    push_text(&mut unemployed, "Nathan Thibaudeau");
+    push_text(&mut unemployed, "RW Essen");
+    unemployed.extend_from_slice(&2249u32.to_le_bytes());
+    push_text(&mut unemployed, "Wilfried Polet");
+    push_text(&mut unemployed, "");
+    unemployed.extend_from_slice(&NONE.to_le_bytes());
+    unemployed.extend_from_slice(&[0xbb, 0x1a, 0xea, 0x07]);
+    assert_eq!(parse_header(&unemployed, &clubs), ("Nathan Thibaudeau".into(), Some(1575), Some(date(2026, 187))));
   }
 }
