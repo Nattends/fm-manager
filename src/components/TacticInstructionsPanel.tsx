@@ -15,11 +15,12 @@ import { scoreColor, scoreText } from '@/components/styles'
 import { resolveRole } from '@/domain/lineup'
 import { positionAt } from '@/domain/pitch'
 import {
-  CREATIVE_FREEDOM_OPTIONS, CROSSING_OPTIONS, DEFAULT_TEAM_INSTRUCTIONS, DEFENSIVE_LINE_ACTIONS,
-  DEFENSIVE_LINES, DRIBBLING_OPTIONS, ENGAGEMENT_LINES, FINAL_THIRD_OPTIONS, FOCUS_PLAY_OPTIONS,
-  GK_DISTRIBUTIONS, GK_SPEEDS, MENTALITIES, OVERLAP_OPTIONS, PASSING_LEVELS, PRESSING_TRAP_OPTIONS,
-  STOP_CROSSES_OPTIONS, TACKLING_OPTIONS, TEMPO_LEVELS, TIME_WASTING_LEVELS, TRANSITION_LOST_OPTIONS,
-  TRANSITION_WON_OPTIONS, TRIGGER_PRESS_LEVELS, WIDTH_LEVELS,
+  ATTACKING_TRANSITION_OPTIONS, BUILDUP_STRATEGY_OPTIONS, CREATIVE_FREEDOM_OPTIONS, CROSSING_OPTIONS,
+  DEFAULT_TEAM_INSTRUCTIONS, DEFENSIVE_LINE_ACTIONS, DEFENSIVE_LINES, DRIBBLING_OPTIONS, ENGAGEMENT_LINES,
+  GK_DISTRIBUTIONS, GK_SPEEDS, GOAL_KICKS_OPTIONS, MENTALITIES, PASS_RECEPTION_OPTIONS, PASSING_LEVELS,
+  PATIENCE_OPTIONS, PRESSING_TRAP_OPTIONS, PROGRESS_THROUGH_OPTIONS, SET_PIECES_OPTIONS,
+  SHOTS_FROM_DISTANCE_OPTIONS, STOP_CROSSES_OPTIONS, SUPPORTING_RUNS_OPTIONS, TACKLING_OPTIONS, TEMPO_LEVELS,
+  TIME_WASTING_LEVELS, TRANSITION_LOST_OPTIONS, TRIGGER_PRESS_LEVELS, WIDTH_LEVELS,
   availablePlayerInstructions, countActiveTeamInstructions, normalizeTacticInstructions,
   type Mentality, type PlayerInstructionKey, type SquadProfile, type TacticInstructions, type TeamInstructions,
 } from '@/domain/tacticInstructions'
@@ -163,50 +164,58 @@ export function TacticInstructionsPanel({
               </Select>
             </div>
 
-            {/* Avec ballon — Construction & rythme */}
-            <Section title={t.tactic.sections.ipBuildUp} accent="ip">
-              <SelectField label={t.tactic.fields.attackingWidth} value={team.attackingWidth} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.attackingWidth}
-                options={WIDTH_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ attackingWidth: v })} />
+            {/* Avec ballon — Overview */}
+            <Section title={t.tactic.sections.ipOverview} accent="ip">
               <SelectField label={t.tactic.fields.passingDirectness} value={team.passingDirectness} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.passingDirectness}
                 options={PASSING_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ passingDirectness: v })} />
               <SelectField label={t.tactic.fields.tempo} value={team.tempo} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.tempo}
                 options={TEMPO_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ tempo: v })} />
-              <SwitchField label={t.tactic.fields.playOutOfDefence} checked={team.playOutOfDefence} accent="ip"
-                onChange={(v) => onChangeTeam({ playOutOfDefence: v })} />
-              <SelectField label={t.tactic.fields.gkDistribution} value={team.gkDistribution} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkDistribution}
-                options={GK_DISTRIBUTIONS} accent="ip" onChange={(v) => onChangeTeam({ gkDistribution: v })} />
-              <SelectField label={t.tactic.fields.gkSpeed} value={team.gkSpeed} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkSpeed}
-                options={GK_SPEEDS} accent="ip" onChange={(v) => onChangeTeam({ gkSpeed: v })} />
-              <SelectField label={t.tactic.fields.timeWasting} value={team.timeWasting} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.timeWasting}
-                options={TIME_WASTING_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ timeWasting: v })} />
-            </Section>
-
-            {/* Avec ballon — Progression & approche */}
-            <Section title={t.tactic.sections.ipProgression} accent="ip">
-              <SelectField label={t.tactic.fields.focusPlay} value={team.focusPlay} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.focusPlay}
-                options={FOCUS_PLAY_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ focusPlay: v })} />
-              <SelectField label={t.tactic.fields.overlapLeft} value={team.overlapLeft} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.overlapLeft}
-                options={OVERLAP_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ overlapLeft: v })} />
-              <SelectField label={t.tactic.fields.overlapRight} value={team.overlapRight} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.overlapRight}
-                options={OVERLAP_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ overlapRight: v })} />
-              <SwitchField label={t.tactic.fields.passIntoSpace} checked={team.passIntoSpace} accent="ip"
-                onChange={(v) => onChangeTeam({ passIntoSpace: v })} />
-              <SwitchField label={t.tactic.fields.playForSetPieces} checked={team.playForSetPieces} accent="ip"
-                onChange={(v) => onChangeTeam({ playForSetPieces: v })} />
+              <SelectField label={t.tactic.fields.attackingWidth} value={team.attackingWidth} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.attackingWidth}
+                options={WIDTH_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ attackingWidth: v })} />
+              <SelectField label={t.tactic.fields.attackingTransition} value={team.attackingTransition} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.attackingTransition}
+                options={ATTACKING_TRANSITION_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ attackingTransition: v })} />
               <SelectField label={t.tactic.fields.creativeFreedom} value={team.creativeFreedom} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.creativeFreedom}
                 options={CREATIVE_FREEDOM_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ creativeFreedom: v })} />
-              <SelectField label={t.tactic.fields.dribbling} value={team.dribbling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.dribbling}
-                options={DRIBBLING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ dribbling: v })} />
+              <SelectField label={t.tactic.fields.timeWasting} value={team.timeWasting} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.timeWasting}
+                options={TIME_WASTING_LEVELS} accent="ip" onChange={(v) => onChangeTeam({ timeWasting: v })} />
+              <SelectField label={t.tactic.fields.playForSetPieces} value={team.playForSetPieces} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.playForSetPieces}
+                options={SET_PIECES_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ playForSetPieces: v })} />
             </Section>
 
-            {/* Avec ballon — Dernier tiers */}
+            {/* Avec ballon — Final Third */}
             <Section title={t.tactic.sections.ipFinalThird} accent="ip">
-              <SelectField label={t.tactic.fields.finalThird} value={team.finalThird} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.finalThird}
-                options={FINAL_THIRD_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ finalThird: v })} />
+              <SelectField label={t.tactic.fields.patience} value={team.patience} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.patience}
+                options={PATIENCE_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ patience: v })} />
+              <SelectField label={t.tactic.fields.shotsFromDistance} value={team.shotsFromDistance} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.shotsFromDistance}
+                options={SHOTS_FROM_DISTANCE_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ shotsFromDistance: v })} />
               <SelectField label={t.tactic.fields.crossing} value={team.crossing} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.crossing}
                 options={CROSSING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ crossing: v })} />
-              <SelectField label={t.tactic.fields.inTransitionWon} value={team.inTransitionWon} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.inTransitionWon}
-                options={TRANSITION_WON_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ inTransitionWon: v })} />
+              <SelectField label={t.tactic.fields.dribbling} value={team.finalThirdDribbling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.finalThirdDribbling}
+                options={DRIBBLING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ finalThirdDribbling: v })} />
+            </Section>
+
+            {/* Avec ballon — Progression */}
+            <Section title={t.tactic.sections.ipProgression} accent="ip">
+              <SelectField label={t.tactic.fields.supportingRuns} value={team.supportingRuns} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.supportingRuns}
+                options={SUPPORTING_RUNS_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ supportingRuns: v })} />
+              <SelectField label={t.tactic.fields.dribbling} value={team.progressionDribbling} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.progressionDribbling}
+                options={DRIBBLING_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ progressionDribbling: v })} />
+              <SelectField label={t.tactic.fields.progressThrough} value={team.progressThrough} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.progressThrough}
+                options={PROGRESS_THROUGH_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ progressThrough: v })} />
+              <SelectField label={t.tactic.fields.passReception} value={team.passReception} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.passReception}
+                options={PASS_RECEPTION_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ passReception: v })} />
+            </Section>
+
+            {/* Avec ballon — Buildup */}
+            <Section title={t.tactic.sections.ipBuildUp} accent="ip">
+              <SelectField label={t.tactic.fields.buildUpStrategy} value={team.buildUpStrategy} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.buildUpStrategy}
+                options={BUILDUP_STRATEGY_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ buildUpStrategy: v })} />
+              <SelectField label={t.tactic.fields.goalKicks} value={team.goalKicks} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.goalKicks}
+                options={GOAL_KICKS_OPTIONS} accent="ip" onChange={(v) => onChangeTeam({ goalKicks: v })} />
+              <SelectField label={t.tactic.fields.gkSpeed} value={team.gkSpeed} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkSpeed}
+                options={GK_SPEEDS} accent="ip" onChange={(v) => onChangeTeam({ gkSpeed: v })} />
+              <SelectField label={t.tactic.fields.gkDistribution} value={team.gkDistribution} defaultValue={DEFAULT_TEAM_INSTRUCTIONS.gkDistribution}
+                options={GK_DISTRIBUTIONS} accent="ip" onChange={(v) => onChangeTeam({ gkDistribution: v })} />
             </Section>
 
             {/* Sans ballon — Bloc & pressing */}
@@ -470,7 +479,7 @@ function SelectField<T extends string>({
       <span className={cn('min-w-0 truncate text-xs', active ? 'font-medium text-slate-100' : 'text-muted-foreground')}>{label}</span>
       <Select value={value} onValueChange={(v) => onChange(v as T)}>
         <SelectTrigger size="sm" className={cn(
-          'h-7 w-40 shrink-0 text-[11px]',
+          'h-7 w-44 shrink-0 overflow-hidden text-[11px] *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate',
           active && (accent === 'ip' ? 'border-emerald-500/45 bg-emerald-500/10 text-emerald-200' : 'border-sky-500/45 bg-sky-500/10 text-sky-200'),
         )}>
           <SelectValue />

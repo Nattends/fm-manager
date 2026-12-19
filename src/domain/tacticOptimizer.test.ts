@@ -141,12 +141,36 @@ describe('catalogue de schémas bicéphales', () => {
 })
 
 describe('consignes tactiques (modèle et garde-fous)', () => {
-  it('normalise les objets vides ou corrompus vers les réglages par défaut', () => {
+  it('normalise les objets vides ou corrompus et migre les anciens réglages vers FM27', () => {
     expect(normalizeTacticInstructions(null).team).toEqual(DEFAULT_TEAM_INSTRUCTIONS)
-    expect(normalizeTacticInstructions({ team: { mentality: 'invalid', tempo: 'higher', playOutOfDefence: true } }).team).toMatchObject({
+    expect(
+      normalizeTacticInstructions({
+        team: {
+          mentality: 'invalid',
+          tempo: 'higher',
+          playOutOfDefence: true,
+          passIntoSpace: true,
+          playForSetPieces: true,
+          focusPlay: 'both_flanks',
+          overlapLeft: 'overlap',
+          overlapRight: 'overlap',
+          finalThird: 'work_ball_into_box',
+          inTransitionWon: 'counter',
+          dribbling: 'run_at_defence',
+        },
+      }).team,
+    ).toMatchObject({
       mentality: 'balanced',
       tempo: 'higher',
-      playOutOfDefence: true,
+      buildUpStrategy: 'play_through_press',
+      passReception: 'pass_into_space',
+      playForSetPieces: 'play_for_set_pieces',
+      progressThrough: 'both_flanks',
+      supportingRuns: 'overlap_both',
+      patience: 'work_ball_into_box',
+      attackingTransition: 'counter',
+      finalThirdDribbling: 'run_at_defence',
+      progressionDribbling: 'run_at_defence',
     })
     expect(countActiveTeamInstructions(DEFAULT_TEAM_INSTRUCTIONS)).toBe(0)
   })
@@ -242,7 +266,7 @@ describe('optimizeTactic', () => {
     const possRes = optimizeTactic(possSquad, DEFAULT_ROLES)
 
     expect(aerialRes.instructions.team.crossing).toBe('floated_crosses')
-    expect(possRes.instructions.team.playOutOfDefence).toBe(true)
+    expect(possRes.instructions.team.buildUpStrategy).toBe('play_through_press')
     expect(['shorter', 'standard']).toContain(possRes.instructions.team.passingDirectness)
   })
 

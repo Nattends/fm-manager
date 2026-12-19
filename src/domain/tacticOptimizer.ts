@@ -723,121 +723,150 @@ function buildTeamInstructions(
   if (styleId === 'control_possession') {
     team.passingDirectness = 'shorter'
     team.tempo = profile.possession >= 14.5 ? 'standard' : 'lower'
-    team.playOutOfDefence = canBuildShort
+    team.buildUpStrategy = canBuildShort ? 'play_through_press' : 'balanced'
+    team.goalKicks = canBuildShort ? 'short' : 'mixed'
     team.gkDistribution = canBuildShort ? 'centre_backs' : 'short'
     team.gkSpeed = 'slow_pace_down'
-    team.finalThird = 'work_ball_into_box'
-    team.inTransitionWon = profile.paceCounter >= 14 ? 'counter' : 'hold_shape'
-    team.creativeFreedom = profile.attackThreat >= 13.5 ? 'be_more_expressive' : 'default'
+    team.patience = 'work_ball_into_box'
+    team.shotsFromDistance = 'discourage_long_shots'
+    team.passReception = 'pass_to_feet'
+    team.playForSetPieces = 'keep_ball_in_play'
+    team.attackingTransition = profile.paceCounter >= 14 ? 'counter' : 'hold_shape'
+    team.creativeFreedom = profile.attackThreat >= 13.5 ? 'be_more_expressive' : 'balanced'
   } else if (styleId === 'vertical_tiki_taka') {
     team.passingDirectness = 'shorter'
     team.tempo = 'higher'
-    team.playOutOfDefence = canBuildShort
+    team.buildUpStrategy = canBuildShort ? 'play_through_press' : 'balanced'
+    team.goalKicks = canBuildShort ? 'short' : 'mixed'
     team.gkDistribution = canBuildShort ? 'centre_backs' : 'short'
     team.gkSpeed = 'distribute_quickly'
-    team.passIntoSpace = profile.paceCounter >= 12.5
-    team.finalThird = 'work_ball_into_box'
-    team.inTransitionWon = 'counter'
-    team.creativeFreedom = profile.attackThreat >= 13.2 ? 'be_more_expressive' : 'default'
+    team.passReception = profile.paceCounter >= 12.5 ? 'pass_into_space' : 'balanced'
+    team.patience = 'work_ball_into_box'
+    team.attackingTransition = 'counter'
+    team.creativeFreedom = profile.attackThreat >= 13.2 ? 'be_more_expressive' : 'balanced'
   } else if (styleId === 'gegenpress') {
     team.passingDirectness = profile.possession >= 13.2 ? 'standard' : 'more_direct'
     team.tempo = 'higher'
-    team.playOutOfDefence = canBuildShort
+    team.buildUpStrategy = canBuildShort ? 'play_through_press' : 'balanced'
+    team.goalKicks = canBuildShort ? 'short' : 'mixed'
     team.gkDistribution = canBuildShort ? 'centre_backs' : 'flanks'
     team.gkSpeed = 'distribute_quickly'
-    team.passIntoSpace = profile.paceCounter >= 12.8
-    team.finalThird = profile.possession >= 13.5 ? 'work_ball_into_box' : 'default'
-    team.inTransitionWon = 'counter'
+    team.passReception = profile.paceCounter >= 12.8 ? 'pass_into_space' : 'balanced'
+    team.patience = profile.possession >= 13.5 ? 'work_ball_into_box' : 'standard'
+    team.attackingTransition = 'counter'
   } else if (styleId === 'fluid_counter') {
     team.passingDirectness = 'standard'
     team.tempo = 'higher'
-    team.playOutOfDefence = canBuildShort && defPassing >= 12.5
+    team.buildUpStrategy = canBuildShort && defPassing >= 12.5 ? 'play_through_press' : 'balanced'
+    team.goalKicks = 'mixed'
     team.gkDistribution = 'flanks'
     team.gkSpeed = 'distribute_quickly'
-    team.passIntoSpace = true
-    team.inTransitionWon = 'counter'
+    team.passReception = 'pass_into_space'
+    team.attackingTransition = 'counter'
   } else if (styleId === 'direct_counter') {
     team.passingDirectness = 'more_direct'
     team.tempo = 'higher'
-    team.playOutOfDefence = false
+    team.buildUpStrategy = 'bypass_press'
+    team.goalKicks = 'long'
     const hasTarget = items.some((it) => it.ipRole.id === 'fm-target-forward')
     team.gkDistribution = hasTarget ? 'target_forward' : profile.paceCounter >= 13.5 ? 'over_opposition_defence' : 'flanks'
     team.gkSpeed = 'distribute_quickly'
-    team.passIntoSpace = true
-    team.finalThird = profile.crossing >= 12.5 ? 'hit_early_crosses' : 'default'
-    team.inTransitionWon = 'counter'
-    team.creativeFreedom = tier === 'underdog' ? 'more_disciplined' : 'default'
+    team.passReception = 'pass_into_space'
+    team.patience = profile.crossing >= 12.5 ? 'hit_early_crosses' : 'standard'
+    team.attackingTransition = 'counter'
+    team.creativeFreedom = tier === 'underdog' ? 'more_disciplined' : 'balanced'
+    team.playForSetPieces = profile.aerial >= 13.5 ? 'play_for_set_pieces' : 'balanced'
   } else if (styleId === 'wing_play') {
     team.passingDirectness = profile.possession >= 13 ? 'standard' : 'more_direct'
     team.tempo = 'higher'
-    team.playOutOfDefence = canBuildShort
+    team.buildUpStrategy = canBuildShort ? 'play_through_press' : 'balanced'
+    team.goalKicks = canBuildShort ? 'short' : 'mixed'
     team.gkDistribution = 'flanks'
     team.gkSpeed = 'distribute_quickly'
-    team.focusPlay = 'both_flanks'
-    team.passIntoSpace = profile.paceCounter >= 13
-    team.finalThird = profile.aerial >= 13.5 ? 'hit_early_crosses' : 'default'
-    team.inTransitionWon = 'counter'
+    team.progressThrough = 'both_flanks'
+    team.passReception = profile.paceCounter >= 13 ? 'pass_into_space' : 'balanced'
+    team.patience = profile.aerial >= 13.5 ? 'hit_early_crosses' : 'standard'
+    team.attackingTransition = 'counter'
   } else {
     // mid_block_control
     team.passingDirectness = profile.possession >= 13 ? 'shorter' : 'standard'
     team.tempo = 'standard'
-    team.playOutOfDefence = canBuildShort
+    team.buildUpStrategy = canBuildShort ? 'play_through_press' : 'balanced'
+    team.goalKicks = canBuildShort ? 'short' : 'mixed'
     team.gkDistribution = canBuildShort ? 'full_backs' : 'short'
-    team.passIntoSpace = profile.paceCounter >= 13.2
-    team.finalThird = profile.possession >= 13 ? 'work_ball_into_box' : 'default'
-    team.inTransitionWon = profile.paceCounter >= 13 ? 'counter' : 'default'
+    team.passReception = profile.paceCounter >= 13.2 ? 'pass_into_space' : 'balanced'
+    team.patience = profile.possession >= 13 ? 'work_ball_into_box' : 'standard'
+    team.attackingTransition = profile.paceCounter >= 13 ? 'counter' : 'standard'
   }
 
-  // --- Largeur, dédoublements & côté fort ---
+  // --- Largeur, courses de soutien & côté fort ---
   const leftSlots = items.filter((it) => it.slot.col === 0)
   const rightSlots = items.filter((it) => it.slot.col === 4)
   const narrowShape = leftSlots.length + rightSlots.length <= 2
   if (narrowShape) {
     team.attackingWidth = 'wider'
-    if (team.focusPlay === 'default') team.focusPlay = 'middle'
+    if (team.progressThrough === 'balanced') team.progressThrough = 'middle'
   } else if (styleId === 'vertical_tiki_taka') {
     team.attackingWidth = 'narrower'
   } else if (styleId === 'wing_play') {
     team.attackingWidth = 'wider'
   }
 
-  const checkFlankOverlap = (flank: SlotEvalItem[]): TeamInstructions['overlapLeft'] => {
+  const checkFlankOverlap = (flank: SlotEvalItem[]): 'overlap' | 'underlap' | null => {
     const high = flank.find((it) => it.slot.row <= 2)
     const low = flank.find((it) => it.slot.row >= 3)
-    if (!high || !low) return 'default'
+    if (!high || !low) return null
     // Ailier intérieur + latéral offensif → dédoublement extérieur (overlap)
     if (high.ipTraits.width !== 'wide' && low.ipTraits.width === 'wide' && low.ipTraits.verticality !== 'hold') return 'overlap'
     // Ailier collé à la ligne + latéral intérieur → dédoublement intérieur (underlap)
     if (high.ipTraits.width === 'wide' && low.ipTraits.width !== 'wide') return 'underlap'
-    return 'default'
+    return null
   }
-  team.overlapLeft = checkFlankOverlap(leftSlots)
-  team.overlapRight = checkFlankOverlap(rightSlots)
+  const leftRun = checkFlankOverlap(leftSlots)
+  const rightRun = checkFlankOverlap(rightSlots)
+  if (leftRun === 'overlap' && rightRun === 'overlap') team.supportingRuns = 'overlap_both'
+  else if (leftRun === 'underlap' && rightRun === 'underlap') team.supportingRuns = 'underlap_both'
+  else if (leftRun === 'overlap') team.supportingRuns = 'overlap_left'
+  else if (rightRun === 'overlap') team.supportingRuns = 'overlap_right'
+  else if (leftRun === 'underlap') team.supportingRuns = 'underlap_left'
+  else if (rightRun === 'underlap') team.supportingRuns = 'underlap_right'
 
-  // Si un couloir est nettement plus fort que l'autre (+3,5 pts de moyenne), orienter le jeu dessus (sauf jeu par les 2 ailes / axe)
-  if (team.focusPlay === 'default' && leftSlots.length > 0 && rightSlots.length > 0) {
+  // Si un couloir est nettement plus fort que l'autre (+4 pts de moyenne), orienter la progression dessus
+  if (team.progressThrough === 'balanced' && leftSlots.length > 0 && rightSlots.length > 0) {
     const flankAvg = (flank: SlotEvalItem[]) => {
       const rated = flank.filter((it) => it.player).map((it) => rateRole(it.player!, it.ipRole, it.ipPos).score)
       return rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : 0
     }
     const diff = flankAvg(leftSlots) - flankAvg(rightSlots)
-    if (diff >= 4) team.focusPlay = 'left'
-    else if (diff <= -4) team.focusPlay = 'right'
+    if (diff >= 4) team.progressThrough = 'left'
+    else if (diff <= -4) team.progressThrough = 'right'
   }
 
-  // --- Centres & dribbles ---
+  // --- Centres, tirs de loin & dribbles (dernier tiers et progression) ---
   if (profile.aerial >= 13.8) team.crossing = 'floated_crosses'
   else if (profile.aerial <= 11.4 && profile.paceCounter >= 12.5) team.crossing = 'low_crosses'
   else if (profile.crossing >= 13.2) team.crossing = 'whipped_crosses'
 
-  const attDrib = meanAttr(items.filter((it) => it.slot.row <= 1 && it.player).map((it) => it.player!), ['dribbling', 'agility', 'flair'])
-  if (attDrib >= 13.8) team.dribbling = 'run_at_defence'
-  else if (attDrib <= 10.5 && (styleId === 'control_possession' || styleId === 'mid_block_control')) team.dribbling = 'dribble_less'
+  const attPlayers = items.filter((it) => it.slot.row <= 1 && it.player).map((it) => it.player!)
+  const midPlayers = items.filter((it) => (it.slot.row === 2 || it.slot.row === 3) && it.player).map((it) => it.player!)
+  const attDrib = meanAttr(attPlayers, ['dribbling', 'agility', 'flair'])
+  if (attDrib >= 13.8) team.finalThirdDribbling = 'run_at_defence'
+  else if (attDrib <= 10.5 && (styleId === 'control_possession' || styleId === 'mid_block_control')) team.finalThirdDribbling = 'dribble_less'
+
+  const midDrib = meanAttr(midPlayers, ['dribbling', 'agility', 'firstTouch'])
+  if (midDrib >= 14.2) team.progressionDribbling = 'run_at_defence'
+  else if (midDrib <= 10.8 && (styleId === 'control_possession' || styleId === 'mid_block_control')) team.progressionDribbling = 'dribble_less'
+
+  if (team.shotsFromDistance === 'balanced') {
+    const attLongShots = meanAttr(attPlayers, ['longShots', 'technique'])
+    if (attLongShots >= 14.5 && team.patience !== 'work_ball_into_box') team.shotsFromDistance = 'shoot_on_sight'
+    else if (team.patience === 'work_ball_into_box' || attLongShots < 11) team.shotsFromDistance = 'discourage_long_shots'
+  }
 
   reasons.push({
     category: 'in_possession',
     title: `In possession: ${styleId.replace(/_/g, ' ')}`,
-    detail: `Passing/technique avg ${profile.possession.toFixed(1)}, attacking pace ${profile.paceCounter.toFixed(1)}, aerial threat ${profile.aerial.toFixed(1)} → ${team.passingDirectness.replace(/_/g, ' ')} passing, ${team.tempo.replace(/_/g, ' ')} tempo${team.playOutOfDefence ? ', Play Out of Defence' : ''}${team.crossing !== 'default' ? `, ${team.crossing.replace(/_/g, ' ')}` : ''}.`,
+    detail: `Passing/technique avg ${profile.possession.toFixed(1)}, attacking pace ${profile.paceCounter.toFixed(1)}, aerial threat ${profile.aerial.toFixed(1)} → ${team.passingDirectness.replace(/_/g, ' ')} passing, ${team.tempo.replace(/_/g, ' ')} tempo${team.buildUpStrategy !== 'balanced' ? `, ${team.buildUpStrategy.replace(/_/g, ' ')}` : ''}${team.crossing !== 'balanced' ? `, ${team.crossing.replace(/_/g, ' ')}` : ''}.`,
   })
 
   // --- Sans ballon : bloc, ligne défensive, pressing, duels ---
@@ -934,9 +963,9 @@ function buildPlayerInstructions(
     }
 
     if (it.ipPos === 'GK') {
-      if (team.playOutOfDefence) {
+      if (team.buildUpStrategy === 'play_through_press') {
         add(attrVal(p, 'throwing') >= attrVal(p, 'kicking') ? 'roll_it_out' : 'take_short_kicks')
-      } else if (team.passingDirectness === 'more_direct' || team.passingDirectness === 'much_more_direct') {
+      } else if (team.passingDirectness === 'more_direct' || team.passingDirectness === 'much_more_direct' || team.buildUpStrategy === 'bypass_press') {
         add(attrVal(p, 'kicking') >= 12 ? 'take_long_kicks' : 'throw_it_long')
       }
       out.set(it.slot.slotId, sanitizePlayerInstructions(list, 'GK'))
@@ -973,9 +1002,9 @@ function buildPlayerInstructions(
       add('take_fewer_risks')
     }
 
-    if (team.playOutOfDefence && (pos === 'DC' || pos === 'DM') && pas < 13 && !it.ipTraits.isPlaymaker) {
+    if (team.buildUpStrategy === 'play_through_press' && (pos === 'DC' || pos === 'DM') && pas < 13 && !it.ipTraits.isPlaymaker) {
       add('pass_it_shorter')
-    } else if ((team.passingDirectness === 'more_direct' || team.inTransitionWon === 'counter') && it.ipTraits.isPlaymaker && vis >= 13.5 && pas >= 13.5) {
+    } else if ((team.passingDirectness === 'more_direct' || team.attackingTransition === 'counter') && it.ipTraits.isPlaymaker && vis >= 13.5 && pas >= 13.5) {
       add('more_direct_passes')
     }
 
@@ -983,7 +1012,7 @@ function buildPlayerInstructions(
     const isAttacker = pos === 'ST' || pos === 'AMC' || pos === 'AML' || pos === 'AMR'
     if (pos !== 'ST' && pos !== 'DC' && (ls < 11 && fin < 12)) {
       add('shoot_less_often')
-    } else if (isAttacker && team.finalThird !== 'work_ball_into_box' && ls >= 15 && attrVal(p, 'technique') >= 14) {
+    } else if (isAttacker && team.patience !== 'work_ball_into_box' && team.shotsFromDistance !== 'discourage_long_shots' && ls >= 15 && attrVal(p, 'technique') >= 14) {
       add('shoot_more_often')
     }
 
@@ -1468,25 +1497,41 @@ export function formatTacticSummary(
   lines.push(`Mentality: ${labels.mentality[team.mentality]}`)
   lines.push('')
 
-  // Consignes d'équipe actives
-  const ipActive: string[] = []
-  if (team.attackingWidth !== 'standard') ipActive.push(`Attacking Width: ${labels.teamValues[team.attackingWidth] ?? team.attackingWidth}`)
-  if (team.passingDirectness !== 'standard') ipActive.push(`Passing Directness: ${labels.teamValues[team.passingDirectness] ?? team.passingDirectness}`)
-  if (team.tempo !== 'standard') ipActive.push(`Tempo: ${labels.teamValues[team.tempo] ?? team.tempo}`)
-  if (team.playOutOfDefence) ipActive.push('Play Out of Defence')
-  if (team.gkDistribution !== 'default') ipActive.push(`GK Distribution: ${labels.teamValues[team.gkDistribution] ?? team.gkDistribution}`)
-  if (team.gkSpeed !== 'default') ipActive.push(`GK Pace: ${labels.teamValues[team.gkSpeed] ?? team.gkSpeed}`)
-  if (team.timeWasting !== 'sometimes') ipActive.push(`Time Wasting: ${labels.teamValues[team.timeWasting] ?? team.timeWasting}`)
-  if (team.focusPlay !== 'default') ipActive.push(`Focus Play: ${labels.teamValues[team.focusPlay] ?? team.focusPlay}`)
-  if (team.overlapLeft !== 'default') ipActive.push(`Left Flank: ${labels.teamValues[team.overlapLeft] ?? team.overlapLeft}`)
-  if (team.overlapRight !== 'default') ipActive.push(`Right Flank: ${labels.teamValues[team.overlapRight] ?? team.overlapRight}`)
-  if (team.passIntoSpace) ipActive.push('Pass Into Space')
-  if (team.playForSetPieces) ipActive.push('Play For Set Pieces')
-  if (team.creativeFreedom !== 'default') ipActive.push(labels.teamValues[team.creativeFreedom] ?? team.creativeFreedom)
-  if (team.dribbling !== 'default') ipActive.push(labels.teamValues[team.dribbling] ?? team.dribbling)
-  if (team.finalThird !== 'default') ipActive.push(labels.teamValues[team.finalThird] ?? team.finalThird)
-  if (team.crossing !== 'default') ipActive.push(labels.teamValues[team.crossing] ?? team.crossing)
-  if (team.inTransitionWon !== 'default') ipActive.push(`When Possession Won: ${labels.teamValues[team.inTransitionWon] ?? team.inTransitionWon}`)
+  // Consignes d'équipe actives — Avec ballon (sections exactes FM27)
+  const val = (v: string) => labels.teamValues[v] ?? v
+  const ipOverview: string[] = []
+  if (team.passingDirectness !== 'standard') ipOverview.push(`Passing Directness: ${val(team.passingDirectness)}`)
+  if (team.tempo !== 'standard') ipOverview.push(`Tempo: ${val(team.tempo)}`)
+  if (team.attackingWidth !== 'standard') ipOverview.push(`Attacking Width: ${val(team.attackingWidth)}`)
+  if (team.attackingTransition !== 'standard') ipOverview.push(`Attacking Transition: ${val(team.attackingTransition)}`)
+  if (team.creativeFreedom !== 'balanced') ipOverview.push(`Creative Freedom: ${val(team.creativeFreedom)}`)
+  if (team.timeWasting !== 'standard') ipOverview.push(`Time Wasting: ${val(team.timeWasting)}`)
+  if (team.playForSetPieces !== 'balanced') ipOverview.push(`Play for Set Pieces: ${val(team.playForSetPieces)}`)
+
+  const ipFinalThird: string[] = []
+  if (team.patience !== 'standard') ipFinalThird.push(`Patience: ${val(team.patience)}`)
+  if (team.shotsFromDistance !== 'balanced') ipFinalThird.push(`Shots from Distance: ${val(team.shotsFromDistance)}`)
+  if (team.crossing !== 'balanced') ipFinalThird.push(`Crossing Style: ${val(team.crossing)}`)
+  if (team.finalThirdDribbling !== 'balanced') ipFinalThird.push(`Dribbling: ${val(team.finalThirdDribbling)}`)
+
+  const ipProgression: string[] = []
+  if (team.supportingRuns !== 'balanced') ipProgression.push(`Supporting Runs: ${val(team.supportingRuns)}`)
+  if (team.progressionDribbling !== 'balanced') ipProgression.push(`Dribbling: ${val(team.progressionDribbling)}`)
+  if (team.progressThrough !== 'balanced') ipProgression.push(`Progress Through: ${val(team.progressThrough)}`)
+  if (team.passReception !== 'balanced') ipProgression.push(`Pass Reception: ${val(team.passReception)}`)
+
+  const ipBuildUp: string[] = []
+  if (team.buildUpStrategy !== 'balanced') ipBuildUp.push(`Build-Up Strategy: ${val(team.buildUpStrategy)}`)
+  if (team.goalKicks !== 'mixed') ipBuildUp.push(`Goal Kicks: ${val(team.goalKicks)}`)
+  if (team.gkSpeed !== 'balanced') ipBuildUp.push(`GK Distribution (Speed): ${val(team.gkSpeed)}`)
+  if (team.gkDistribution !== 'balanced') ipBuildUp.push(`GK Distribution: ${val(team.gkDistribution)}`)
+
+  const ipActive: string[] = [
+    ...ipOverview.map((s) => `[Overview] ${s}`),
+    ...ipFinalThird.map((s) => `[Final Third] ${s}`),
+    ...ipProgression.map((s) => `[Progression] ${s}`),
+    ...ipBuildUp.map((s) => `[Buildup] ${s}`),
+  ]
 
   const oopActive: string[] = []
   oopActive.push(`Line of Engagement: ${labels.teamValues[team.lineOfEngagement] ?? team.lineOfEngagement}`)
