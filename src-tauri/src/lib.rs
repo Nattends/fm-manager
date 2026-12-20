@@ -210,6 +210,77 @@ fn fm_save_stamp(path: String) -> Option<FileStamp> {
   Some(FileStamp { size: meta.len(), modified })
 }
 
+// ---------------------------------------------------------------------------
+// File watcher natif (notify) : événement immédiat quand FM réécrit la save,
+// au lieu de pollen toutes les 3 secondes.
+// ---------------------------------------------------------------------------
+
+/// Watcher actif (un seul fichier surveillé à la fois : la save du club actif).
+static SAVE_WATCHER: std::sync::Mutex<Option<notify::RecommendedWatcher>> = std::sync::Mutex::new(None);
+
+/// Chemin actuellement surveillé (pour éviter les doublons).
+static WATCHED_PATH: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Surveille un fichier de sauvegarde : émet l'événement `fm-save-changed` à chaque modification.
+/// Remplace le précédent watcher s'il y en a un. Le frontend garde le polling en repli.
+#[tauri::command]
+fn fm_watch_save(app: tauri::AppHandle, path: String) -> Result<(), String> {
+  use notify::{RecursiveMode, Watcher};
+  use tauri::Emitter;
+
+  // Évite de recréer le watcher si le chemin n'a pas changé
+  {
+    let watched = WATCHED_PATH.lock().map_err(|e| e.to_string())?;
+    if watched.as_deref() == Some(path.as_str()) {
+      return Ok(());
+    }
+  }
+
+  // Arrête l'ancien watcher
+  {
+    let mut w = SAVE_WATCHER.lock().map_err(|e| e.to_string())?;
+    *w = None;
+  }
+
+  let app_clone = app.clone();
+  let path_clone = path.clone();
+  let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+    if let Ok(event) = res {
+      // N'émet que sur les modifications de contenu (pas les simples accès)
+      if matches!(event.kind, notify::EventKind::Modify(_) | notify::EventKind::Create(_)) {
+        let _ = app_clone.emit("fm-save-changed", &path_clone);
+      }
+    }
+  }).map_err(|e| e.to_string())?;
+
+  watcher.watch(std::path::Path::new(&path), RecursiveMode::NonRecursive)
+    .map_err(|e| e.to_string())?;
+
+  {
+    let mut w = SAVE_WATCHER.lock().map_err(|e| e.to_string())?;
+    *w = Some(watcher);
+  }
+  {
+    let mut wp = WATCHED_PATH.lock().map_err(|e| e.to_string())?;
+    *wp = Some(path);
+  }
+  Ok(())
+}
+
+/// Arrête la surveillance du fichier de sauvegarde.
+#[tauri::command]
+fn fm_unwatch_save() -> Result<(), String> {
+  {
+    let mut w = SAVE_WATCHER.lock().map_err(|e| e.to_string())?;
+    *w = None;
+  }
+  {
+    let mut wp = WATCHED_PATH.lock().map_err(|e| e.to_string())?;
+    *wp = None;
+  }
+  Ok(())
+}
+
 /// Dernier fichier de base de scouting chargé ou écrit (repli de `rating_matrix` si le cache est vidé).
 static ACTIVE_SCOUT_FILE: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 
@@ -529,7 +600,9 @@ pub fn run() {
       fm_scout_migrate,
       fm_save_delete_data,
       fm_frame_cache_info,
-      fm_frame_cache_clear
+      fm_frame_cache_clear,
+      fm_watch_save,
+      fm_unwatch_save
     ])
     .plugin(
       tauri_plugin_global_shortcut::Builder::new()

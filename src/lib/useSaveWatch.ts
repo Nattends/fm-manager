@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { saveStamp } from '@/data/fmSave'
 import { initialWatch, SAVE_POLL_MS, sameStamp, watchStep, type WatchState } from '@/domain/saveWatch'
 import type { SaveFile } from '@/domain/types'
@@ -19,6 +21,10 @@ export function useAutoRefresh(): boolean {
  * Surveille la sauvegarde liée au club actif : quand FM l'a réécrite (taille ou date changées, puis stables), appelle
  * `onChange`, qui la relit. L'empreinte est mémorisée par sauvegarde : basculer entre deux clubs d'une même partie ne
  * déclenche pas de relecture intempestive.
+ *
+ * Double mécanisme :
+ * - **Watcher natif** (notify) : événement `fm-save-changed` immédiat quand le fichier change → tick immédiat.
+ * - **Polling de repli** (3 s) : au cas où le watcher natif échouerait (permissions, FS exotique…).
  */
 export function useSaveWatch(save: SaveFile | null, onChange: () => Promise<unknown>): void {
   const enabled = useAutoRefresh()
@@ -32,8 +38,10 @@ export function useSaveWatch(save: SaveFile | null, onChange: () => Promise<unkn
     if (!enabled || saveId === null || !savePath) return
     let state: WatchState = initialWatch(null)
     let busy = false
+    let disposed = false
+
     const tick = async () => {
-      if (busy) return
+      if (busy || disposed) return
       // relecture faite entre-temps (bouton Rafraîchir) : nouvelle référence
       const stored = getSaveStamp(saveId, savePath)
       if (stored && !sameStamp(stored, state.baseline)) {
@@ -52,8 +60,26 @@ export function useSaveWatch(save: SaveFile | null, onChange: () => Promise<unkn
         busy = false
       }
     }
+
+    // Watcher natif : événement immédiat quand FM réécrit le fichier.
+    // Le tick reste soumis à la vérification de stabilité (FM écrit pendant plusieurs secondes).
+    let unlisten: (() => void) | undefined
+    void listen<string>('fm-save-changed', (event) => {
+      if (event.payload === savePath) void tick()
+    }).then((fn) => { if (disposed) fn(); else unlisten = fn })
+    void invoke('fm_watch_save', { path: savePath }).catch((e) => {
+      console.warn('Watcher natif indisponible, repli sur le polling', e)
+    })
+
+    // Polling de repli (3 s) : couvre les cas où le watcher natif ne fonctionne pas.
     void tick()
     const id = window.setInterval(() => void tick(), SAVE_POLL_MS)
-    return () => window.clearInterval(id)
+
+    return () => {
+      disposed = true
+      unlisten?.()
+      window.clearInterval(id)
+      void invoke('fm_unwatch_save').catch(() => {})
+    }
   }, [enabled, saveId, savePath])
 }

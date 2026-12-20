@@ -222,16 +222,30 @@ static WRITE_QUEUE: Mutex<Option<std::sync::mpsc::Sender<(std::path::PathBuf, Ve
 /// Définit le répertoire du cache disque de décompression (à appeler une fois au démarrage).
 /// Démarre le thread d'écriture asynchrone et nettoie le cache si il dépasse le seuil.
 pub fn set_decompress_cache_dir(dir: std::path::PathBuf) {
+  // Supprime les anciennes versions du cache (format incompatible)
+  for old_version in 1..CACHE_VERSION {
+    let old_dir = dir.join(format!("v{old_version}"));
+    if old_dir.exists() {
+      let _ = std::fs::remove_dir_all(&old_dir);
+    }
+  }
   // Nettoyage initial si le cache dépasse le seuil
   cleanup_cache_if_needed(&dir);
-  // Démarre le thread d'écriture asynchrone
+  // Démarre le thread d'écriture asynchrone (compresse en zstd niveau 1 avant d'écrire)
   let (tx, rx) = std::sync::mpsc::channel::<(std::path::PathBuf, Vec<u8>)>();
   std::thread::spawn(move || {
     while let Ok((path, data)) = rx.recv() {
       if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
       }
-      let _ = std::fs::write(&path, &data);
+      // Compresse la frame en zstd niveau 1 (rapide, ratio ~60-70%) avant d'écrire
+      let mut compressed = Vec::with_capacity(data.len() / 2);
+      if zstd::stream::copy_encode(&data[..], &mut compressed, CACHE_COMPRESSION_LEVEL).is_ok() {
+        let _ = std::fs::write(&path, &compressed);
+      } else {
+        // Repli : écrit non compressé si la compression échoue
+        let _ = std::fs::write(&path, &data);
+      }
       // Nettoyage périodique : après chaque écriture, vérifie le seuil
       if let Some(dir) = path.parent().and_then(|p| p.parent()) {
         cleanup_cache_if_needed(dir);
@@ -258,24 +272,32 @@ fn frame_hash(bytes: &[u8]) -> u64 {
 }
 
 /// Version du format de cache : à incrémenter si l'algo de décompression change.
-const CACHE_VERSION: u32 = 1;
+/// v2 : frames stockées compressées (zstd niveau 1) pour réduire l'empreinte disque de ~60-70%.
+const CACHE_VERSION: u32 = 2;
 
-/// Chemin du cache pour une frame : `<cache_dir>/v<version>/<hash>.bin`.
+/// Niveau de compression zstd pour le cache disque : niveau 1 = très rapide, ratio ~60-70%.
+const CACHE_COMPRESSION_LEVEL: i32 = 1;
+
+/// Chemin du cache pour une frame : `<cache_dir>/v<version>/<hash>.zst`.
 fn frame_cache_path(dir: &std::path::Path, hash: u64) -> std::path::PathBuf {
-  dir.join(format!("v{CACHE_VERSION}")).join(format!("{hash:016x}.bin"))
+  dir.join(format!("v{CACHE_VERSION}")).join(format!("{hash:016x}.zst"))
 }
 
-/// Lit une frame décompressée depuis le cache disque, si présente.
+/// Lit une frame depuis le cache disque, si présente. Décompresse si nécessaire.
 /// Met à jour le mtime pour le LRU (la frame devient « récemment utilisée »).
 fn read_cached_frame(dir: &std::path::Path, hash: u64) -> Option<Vec<u8>> {
   let path = frame_cache_path(dir, hash);
-  let data = std::fs::read(&path).ok()?;
+  let compressed = std::fs::read(&path).ok()?;
+  // Les frames du cache sont compressées en zstd niveau 1 : décompression très rapide
+  let mut data = Vec::with_capacity(compressed.len() * 3);
+  zstd::stream::copy_decode(&compressed[..], &mut data).ok()?;
   // Touche le mtime pour le LRU : cette frame vient d'être utilisée
   let _ = filetime::set_file_mtime(&path, filetime::FileTime::now());
   Some(data)
 }
 
 /// Envoie une frame décompressée vers le thread d'écriture asynchrone (non bloquant).
+/// La compression zstd niveau 1 est faite par le thread writer, pas par les threads de décompression.
 fn write_cached_frame(dir: &std::path::Path, hash: u64, data: &[u8]) {
   let path = frame_cache_path(dir, hash);
   if let Ok(q) = WRITE_QUEUE.lock() {
