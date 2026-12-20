@@ -25,6 +25,8 @@ export function UnusedList({ unused, excludedIds, twoColumns = false, onOpen }: 
           const available = isAvailable(player)
           const row = (
             <div onClick={() => onOpen(player.id)}
+              role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(player.id) } }}
               className={cn('flex items-center gap-2 rounded-md border border-border/60 bg-[#161A1D]/65 px-2 py-1.5 transition-colors hover:border-[#38414A] hover:bg-[#2C333A]', available ? 'cursor-grab' : 'cursor-not-allowed opacity-40')}>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">

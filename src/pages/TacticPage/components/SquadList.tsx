@@ -38,6 +38,8 @@ export function SquadList({ players, roles, excludedIds, starterIds, dropActive,
           const isStarter = starterIds.has(player.id)
           const row = (
             <div onClick={() => onOpen(player.id)}
+              role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(player.id) } }}
               className={cn(
                 'flex items-center gap-2 rounded-md border border-border/60 bg-[#161A1D]/65 px-2 py-1.5 transition-colors hover:border-[#38414A] hover:bg-[#2C333A]',
                 isStarter && 'border-l-[3px] border-l-[#4BCE97] bg-[#164B35]/20 hover:bg-[#164B35]/35',

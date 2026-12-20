@@ -113,7 +113,9 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
 
       {starter ? (
         <DraggablePlayer id={`xi-${phase}-${slot.slot.id}`} playerId={starter.player.id}>
-          <div className={cn('group/body relative cursor-grab', s.body)} onClick={() => onOpen(starter.player.id)}>
+          <div className={cn('group/body relative cursor-grab', s.body)} onClick={() => onOpen(starter.player.id)}
+            role="button" tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(starter.player.id) } }}>
             <div className="flex items-start gap-[0.35em]">
               <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-[#DEE4EA] hover:underline', s.name)} title={starter.player.name}>
                 {starter.player.name}
