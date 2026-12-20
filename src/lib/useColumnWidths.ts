@@ -29,7 +29,7 @@ export function useColumnWidths(storageKey: string): ColumnWidths {
   const active = Object.keys(widths).length > 0
   return {
     widths,
-    widthOf: (id) => (active ? (widths[id] ?? DEFAULT_WIDTH) : undefined),
+    widthOf: (id) => (active ? (widths[id] > 0 ? widths[id] : DEFAULT_WIDTH) : undefined),
     set: (id, width, snapshot) => setWidths((w) => {
       // Le snapshot contient les largeurs réellement affichées au début du geste : il prime sur les anciennes valeurs stockées.
       const next = { ...w, ...(snapshot ?? {}), [id]: clampWidth(width) }

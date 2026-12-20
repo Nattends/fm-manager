@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 function widthsSnapshot(th: HTMLTableCellElement): Record<string, number> {
   const snapshot: Record<string, number> = {}
   th.parentElement?.querySelectorAll<HTMLElement>('th[data-col]').forEach((el) => {
-    if (el.dataset.col) snapshot[el.dataset.col] = el.offsetWidth
+    if (el.dataset.col && el.offsetWidth > 0) snapshot[el.dataset.col] = el.offsetWidth
   })
   return snapshot
 }
@@ -21,7 +21,7 @@ function measureAutoWidths(th: HTMLTableCellElement): Record<string, number> {
   const headers = table
     ? Array.from(table.querySelectorAll<HTMLTableCellElement>('th[data-col]'))
     : [th]
-  if (!table) return th.dataset.col ? { [th.dataset.col]: th.offsetWidth } : {}
+  if (!table) return th.dataset.col && th.offsetWidth > 0 ? { [th.dataset.col]: th.offsetWidth } : {}
   const clone = table.cloneNode(true) as HTMLTableElement
   clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'))
   clone.style.cssText = [
@@ -46,7 +46,8 @@ function measureAutoWidths(th: HTMLTableCellElement): Record<string, number> {
     const widths: Record<string, number> = {}
     headers.forEach((header, index) => {
       const id = header.dataset.col
-      if (id) widths[id] = cloneHeaders[index]?.offsetWidth ?? header.offsetWidth
+      const width = cloneHeaders[index]?.offsetWidth ?? header.offsetWidth
+      if (id && width > 0) widths[id] = width
     })
     return widths
   } finally {
@@ -90,13 +91,15 @@ export function ColumnDnd({ onMove, labelOf, children }: {
 }
 
 /** En-tête de colonne qu'on peut glisser sur une autre pour changer l'ordre, et redimensionner par son bord droit. */
-export function ReorderableTh({ columnId, className, children, colWidths, ...props }: {
+export function ReorderableTh({ columnId, className, children, colWidths, resizeOnly = false, ...props }: {
   columnId: string
   colWidths?: ColumnWidths
+  /** Conserve le redimensionnement et le menu, sans activer le glisser-déposer. */
+  resizeOnly?: boolean
 } & ComponentProps<'th'>) {
   const { t } = useI18n()
-  const drag = useDraggable({ id: columnId })
-  const drop = useDroppable({ id: columnId })
+  const drag = useDraggable({ id: columnId, disabled: resizeOnly })
+  const drop = useDroppable({ id: columnId, disabled: resizeOnly })
   const { setNodeRef: setDrag } = drag
   const { setNodeRef: setDrop } = drop
   const thRef = useRef<HTMLTableCellElement | null>(null)
@@ -130,9 +133,11 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
   }, [menuPosition])
   const ref = useCallback((el: HTMLTableCellElement | null) => {
     thRef.current = el
-    setDrag(el)
-    setDrop(el)
-  }, [setDrag, setDrop])
+    if (!resizeOnly) {
+      setDrag(el)
+      setDrop(el)
+    }
+  }, [setDrag, setDrop, resizeOnly])
   const autoFit = (th: HTMLTableCellElement) => {
     if (!colWidths) return
     // Figer les autres colonnes à leur largeur affichée avant de passer en disposition fixe.
@@ -213,13 +218,13 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
   const width = colWidths?.widthOf(columnId)
   return (
     <>
-      <th ref={ref} data-col={columnId} {...drag.listeners} {...props} onContextMenu={openMenu}
+      <th ref={ref} data-col={columnId} {...(resizeOnly ? {} : drag.listeners)} {...props} onContextMenu={openMenu}
         style={width ? { ...props.style, width } : props.style}
         className={cn(
           'relative touch-none select-none',
           width && 'overflow-hidden text-ellipsis',
-          drag.isDragging && 'opacity-40',
-          drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
+          !resizeOnly && drag.isDragging && 'opacity-40',
+          !resizeOnly && drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
           className,
         )}>
         {children}

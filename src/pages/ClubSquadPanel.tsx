@@ -10,6 +10,7 @@ import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { ScoutStats } from '@/components/ScoutStats'
 import { ShortlistStar } from '@/components/ShortlistStar'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import { Ability, AvgRating } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
 import { clubSquad, groupOf, sortClubSquad, squadDescending, type ClubSquadSort } from '@/domain/clubSquad'
@@ -19,16 +20,20 @@ import {
 } from '@/domain/scouting'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useShortlist } from '@/lib/shortlist'
+import { roleInitials, useRoleAbbrevs } from '@/lib/roleAbbrev'
+import { useColumnWidths } from '@/lib/useColumnWidths'
 import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { useI18n } from '@/i18n'
 import { CompareDialog } from './CompareDialog'
 
+const WIDTHS_KEY = 'leagues.clubSquad.columnWidths'
+const COLUMNS: readonly ClubSquadSort[] = ['name', 'age', 'line', 'rating', 'ca', 'pa', 'value', 'avgRating', 'wage', 'contract', 'minutes']
+
 /** Colonnes masquées dans un volet étroit : affichées à partir de cette largeur du volet (requêtes de conteneur). */
 const WIDE = {
   ca: 'hidden @[30rem]:table-cell',
   value: 'hidden @[36rem]:table-cell',
-  role: 'hidden @[42rem]:inline',
   avg: 'hidden @[46rem]:table-cell',
   wage: 'hidden @[52rem]:table-cell',
   contract: 'hidden @[58rem]:table-cell',
@@ -52,6 +57,9 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
   const { t, lang, roleName, money } = useI18n()
   const valueText = useValueFormat()
   const shortlist = useShortlist()
+  const abbrevs = useRoleAbbrevs()
+  const colWidths = useColumnWidths(WIDTHS_KEY)
+  const fixedTable = colWidths.tableProps(COLUMNS)
   const today = useMemo(() => scoutToday(db), [db])
   const ages = useMemo(() => scoutAges(db, today), [db, today])
   const rows = useMemo(() => clubSquad(db.players, club, scores, best), [db, club, scores, best])
@@ -73,15 +81,16 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
     if (key === sort) setDesc(!down)
     else { setSort(key); setDesc(null) }
   }
+  const cellWidth = (id: ClubSquadSort) => colWidths.widthOf(id) && 'overflow-hidden text-ellipsis'
   const th = (label: string, key: ClubSquadSort, opts: { right?: boolean; title?: string; className?: string } = {}) => (
-    <th title={opts.title} onClick={() => sortBy(key)}
+    <ReorderableTh columnId={key} colWidths={colWidths} resizeOnly title={opts.title} onClick={() => sortBy(key)}
       className={cn('cursor-pointer px-2 py-1.5 font-semibold select-none transition-colors hover:text-[#DEE4EA]',
         opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]', opts.className)}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
         {key === sort && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
       </span>
-    </th>
+    </ReorderableTh>
   )
 
   if (selected && selectedPlayer) {
@@ -131,7 +140,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
       {!rows.length ? <p className="px-4 py-6 text-sm text-muted-foreground">{t.leagues.squad.empty}</p> : (
         <>
           <p className="px-4 pb-1.5 text-[11px] text-muted-foreground">{t.leagues.squad.hint}</p>
-          <table className="w-full text-[12.5px]">
+          <table {...fixedTable} className={cn('min-w-full w-full text-[12.5px]', fixedTable.className)}>
             <thead className="sticky top-0 z-10 bg-[#161A1D] text-[10.5px] tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
               <tr className="border-y border-border">
                 {th(t.leagues.squad.col.name, 'name', { className: 'pl-4' })}
@@ -154,6 +163,8 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                 // tri par ligne : un intertitre au début de chaque groupe
                 const header = sort === 'line' && (i === 0 || groupOf(sorted[i - 1]) !== group)
                 const role = r.role >= 0 ? roles[r.role] : undefined
+                const roleLabel = role ? roleName(role) : ''
+                const roleShort = role ? abbrevs[role.id] ?? roleInitials(roleLabel) : ''
                 const on = shortlist.keys.has(scoutKey(p))
                 return (
                   <Fragment key={p.index}>
@@ -168,7 +179,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                     <tr onClick={() => setSelected(p)} tabIndex={0}
                       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setSelected(p) }}
                       className={cn('cursor-pointer border-b border-border/40 transition-colors hover:bg-[#2C333A]/65', r.loan === 'out' && 'text-slate-400')}>
-                      <td className="max-w-0 py-1 pr-2 pl-3">
+                      <td className={cn('max-w-0 py-1 pr-2 pl-3', cellWidth('name'))}>
                         <span className="flex min-w-0 items-center gap-1.5">
                           <ShortlistStar on={on} onToggle={() => shortlist.toggle(scoutKey(p))} />
                           {p.nationality && <Flag code={p.nationality} />}
@@ -179,27 +190,32 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                           </span>
                         </span>
                       </td>
-                      <td className="px-2 py-1 text-right tabular-nums">{ages[p.index]}</td>
-                      <td className="px-2 py-1">
+                      <td className={cn('px-2 py-1 text-right tabular-nums', cellWidth('age'))}>{ages[p.index]}</td>
+                      <td className={cn('px-2 py-1', cellWidth('line'))}>
                         <span className="inline-flex gap-1">
                           {playedPositions(p, 2).map((x) => <PositionChip key={x.pos} position={x.pos} familiarity={x.v} />)}
                         </span>
                       </td>
-                      <td className="px-2 py-1 text-right whitespace-nowrap">
-                        {role && <span className={cn('mr-1.5 max-w-36 truncate align-middle text-[11px] text-muted-foreground', WIDE.role)}>{roleName(role)}</span>}
+                      <td className={cn('px-2 py-1 text-right whitespace-nowrap', cellWidth('rating'))}>
+                        {role && (
+                          <span title={`${roleShort} — ${roleLabel}`} aria-label={roleLabel}
+                            className="mr-1.5 inline-block max-w-24 truncate align-middle text-[11px] text-muted-foreground">
+                            {roleShort}
+                          </span>
+                        )}
                         {Number.isNaN(r.score) ? <span className="text-slate-600">–</span> : (
                           <span className={cn('inline-flex h-5 min-w-8 items-center justify-center rounded-md px-1 align-middle text-[11px] font-semibold tabular-nums ring-1', scoreColor(r.score))}>
                             {r.score.toFixed(0)}
                           </span>
                         )}
                       </td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.ca)}><Ability value={p.ca} kind="ca" className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.ca)}><Ability value={p.pa} kind="pa" className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.value)}>{valueText(p.value)}</td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.avg)}><AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.wage)}>{p.wage !== null ? money(p.wage) : '–'}</td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.contract)}>{p.contractEnd ? isoDate(p.contractEnd) : '–'}</td>
-                      <td className={cn('py-1 pr-4 pl-2 text-right tabular-nums text-slate-300', WIDE.minutes)}>{p.stats?.minutes ? p.stats.minutes.toLocaleString(lang) : '–'}</td>
+                      <td className={cn('px-2 py-1 text-right', WIDE.ca, cellWidth('ca'))}><Ability value={p.ca} kind="ca" className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right', WIDE.ca, cellWidth('pa'))}><Ability value={p.pa} kind="pa" className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.value, cellWidth('value'))}>{valueText(p.value)}</td>
+                      <td className={cn('px-2 py-1 text-right', WIDE.avg, cellWidth('avgRating'))}><AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.wage, cellWidth('wage'))}>{p.wage !== null ? money(p.wage) : '–'}</td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.contract, cellWidth('contract'))}>{p.contractEnd ? isoDate(p.contractEnd) : '–'}</td>
+                      <td className={cn('py-1 pr-4 pl-2 text-right tabular-nums text-slate-300', WIDE.minutes, cellWidth('minutes'))}>{p.stats?.minutes ? p.stats.minutes.toLocaleString(lang) : '–'}</td>
                     </tr>
                   </Fragment>
                 )
