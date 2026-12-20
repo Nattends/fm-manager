@@ -201,6 +201,8 @@ struct FileStamp {
   modified: u64,
 }
 
+/// Empreinte d'un fichier (taille + date de modification en ms) pour détecter qu'une sauvegarde FM a été réécrite.
+/// Utilisé par le watcher de sauvegarde (`useSaveWatch`) qui polling périodiquement ; `None` si le fichier n'existe pas.
 #[tauri::command]
 fn fm_save_stamp(path: String) -> Option<FileStamp> {
   let meta = std::fs::metadata(&path).ok()?;
