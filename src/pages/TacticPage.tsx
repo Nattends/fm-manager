@@ -5,7 +5,7 @@ import {
 import {
   CheckIcon, ColumnsIcon, CopyIcon, EraserIcon, GripVerticalIcon, LayersIcon, Maximize2Icon, Minimize2Icon,
   PanelBottomCloseIcon, PanelBottomOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon,
-  Loader2Icon, LockIcon, LockOpenIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TrophyIcon, Undo2Icon, WandIcon, XIcon,
+  Loader2Icon, LockIcon, LockOpenIcon, RadarIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TrophyIcon, Undo2Icon, WandIcon, XIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -26,6 +26,7 @@ import { RolePicker } from '@/components/RolePicker'
 import {
   TacticInstructionsPanel, type InstructionsSubTab,
 } from '@/components/TacticInstructionsPanel'
+import { TacticVisualizer } from '@/components/TacticVisualizer'
 import { AvgRating, RatingBadge, StatBar } from '@/components/ui'
 import { LINE_COLORS, attrColor, lineColorOf, scoreColor, scoreText } from '@/components/styles'
 import { CUSTOM_FORMATION_ID, FORMATIONS, getFormation, type Formation } from '@/domain/formations'
@@ -59,8 +60,8 @@ type DragData = { kind: 'player'; playerId: number } | { kind: 'card'; slotId: s
 
 type Dragged = { kind: 'player'; player: Player } | { kind: 'card'; slot: LineupSlot; phase: Phase }
 
-/** Terrain affiché : une phase, les deux côte à côte, ou les deux superposées sur un seul terrain. */
-type PhaseView = Phase | 'both' | 'combined'
+/** Terrain affiché : une phase, les deux côte à côte, superposées, ou visualiseur dynamique. */
+type PhaseView = Phase | 'both' | 'combined' | 'visualizer'
 const PHASES: Phase[] = ['ip', 'oop']
 
 type PanelTab = 'backups' | 'unused' | 'squad' | 'instructions'
@@ -150,12 +151,15 @@ export function TacticPage() {
     setPanelShownState(value)
     try { localStorage.setItem(PANEL_KEY, value ? '1' : '0') } catch { /* ignoré */ }
   }
-  /** Phase affichée sur le terrain (avec ou sans ballon), ou les deux terrains côte à côte. */
+  /** Phase affichée sur le terrain (avec ou sans ballon), les deux côte à côte, combinée ou visualiseur dynamique. */
   const [phaseView, setPhaseView] = useState<PhaseView>('ip')
+  /** Phase active à l'intérieur du visualiseur dynamique. */
+  const [vizPhase, setVizPhase] = useState<Phase>('ip')
   const both = phaseView === 'both'
   const combined = phaseView === 'combined'
-  /** Phase des réglages de la barre (formation) et du panneau : avec ballon quand les deux sont affichées. */
-  const phase: Phase = both || combined ? 'ip' : phaseView
+  const visualizer = phaseView === 'visualizer'
+  /** Phase des réglages de la barre (formation) et du panneau : suit le visualiseur, ou avec ballon quand les deux sont affichées. */
+  const phase: Phase = visualizer ? vizPhase : both || combined ? 'ip' : phaseView
   // Fenêtre en portrait (écran vertical) : panneau sous le terrain, redimensionnable.
   const portrait = useIsPortrait()
   const compact = useIsCompactWidth()
@@ -426,6 +430,7 @@ export function TacticPage() {
             <ToggleGroupItem value="oop" className="px-2.5 sm:px-3">{t.tactic.phase.oop}</ToggleGroupItem>
             <ToggleGroupItem value="both" className="px-2.5 sm:px-3" title={t.tactic.bothPhasesTitle}><ColumnsIcon />{t.tactic.bothPhases}</ToggleGroupItem>
             <ToggleGroupItem value="combined" className="px-2.5 sm:px-3" title={t.tactic.combinedTitle}><LayersIcon />{t.tactic.combined}</ToggleGroupItem>
+            <ToggleGroupItem value="visualizer" className="px-2.5 sm:px-3" title={t.tactic.visualizerTitle}><RadarIcon />{t.tactic.visualizer}</ToggleGroupItem>
           </ToggleGroup>
         </PageHeader>
 
@@ -471,7 +476,19 @@ export function TacticPage() {
             stacked && (big ? 'p-2.5' : 'p-3 pb-2'),
             stackPitches && 'flex-col',
           )}>
-            {(both ? PHASES : [phase]).map((ph) => (
+            {visualizer ? (
+              <div className="flex min-h-0 min-w-0 flex-1">
+                <TacticVisualizer
+                  slots={draft.slots}
+                  lineups={lineups}
+                  instructions={draft.instructions}
+                  phase={vizPhase}
+                  onPhaseChange={setVizPhase}
+                  big={big}
+                  onOpen={setOpenId}
+                />
+              </div>
+            ) : (both ? PHASES : [phase]).map((ph) => (
               <div key={ph} className="flex min-h-0 min-w-0 flex-1">
                 <PitchView phase={ph} lineup={lineups[ph]} view={views[ph]} roles={roles} starterIds={starterIds}
                   big={big}
