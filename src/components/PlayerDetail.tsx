@@ -31,42 +31,67 @@ export function PlayerDetail({ player: p, roles, owner, actions, extra, onCompar
   const focus = useRoleFocus()
   const valueText = useValueFormat()
   return (
-    <div className="@container space-y-5 p-4 @[42rem]:p-5">
-      <div className="grid grid-cols-1 gap-4 @[42rem]:grid-cols-[minmax(0,1fr)_15rem_7rem] @[64rem]:grid-cols-[minmax(0,1fr)_18rem_8rem]">
-        <div className="min-w-0 space-y-1">
+    <div className="@container space-y-4 bg-background p-4 @[42rem]:p-5">
+      <div className="grid grid-cols-1 gap-3 @[42rem]:grid-cols-[minmax(0,1fr)_15rem_7rem] @[64rem]:grid-cols-[minmax(0,1fr)_18rem_8rem]">
+        {/* En-tête du joueur : carte surélevée et pastilles de synthèse en puits encastré */}
+        <div className="min-w-0 space-y-2.5 rounded-lg border border-border bg-card p-3.5">
           <div className="flex items-start justify-between gap-2 @[42rem]:justify-start @[42rem]:gap-3">
-            <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+            <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-[#DEE4EA]">
               {p.nationality && <Flag code={p.nationality} />}<span className="truncate">{p.name}</span>
             </h2>
-            <span className="flex shrink-0 items-center gap-1">
+            <span className="flex shrink-0 items-center gap-1.5">
               {actions}
               <Button variant="outline" size="sm" onClick={() => onCompare(p)}><ArrowLeftRightIcon />{t.compare.action}</Button>
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-[#9FADBC]">
             {t.squad.col.age} {p.age} · {p.club || t.scouting.free} · {t.foot[p.foot]}
             {p.contractEnd && ` · ${t.player.contractEnd} ${p.contractEnd}`}
           </p>
-          <p className="text-sm text-muted-foreground">
-            {t.squad.col.ca} <Ability value={p.ca} kind="ca" />{' · '}{t.squad.col.pa} <Ability value={p.pa} kind="pa" />{' · '}
-            {t.scouting.value} <span className="font-medium text-slate-200" title={t.scouting.valueTitle}>{valueText(p.value)}</span>
-            {' · '}{t.rating.avg} <AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} />
-            {(p.ratedMatches ?? 0) > 0 && <span className="text-xs"> ({t.rating.matches(p.ratedMatches ?? 0)})</span>}
-            {p.wage !== null && <> · {t.player.wage} <span className="font-medium text-slate-200">{t.scouting.perWeek(p.wage.toLocaleString(lang))}</span></>}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
+              <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.ca}</span>
+              <Ability value={p.ca} kind="ca" />
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
+              <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.pa}</span>
+              <Ability value={p.pa} kind="pa" />
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5" title={t.scouting.valueTitle}>
+              <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.scouting.value}</span>
+              <span className="font-medium text-[#DEE4EA]">{valueText(p.value)}</span>
+            </span>
+            {p.wage !== null && (
+              <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
+                <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.player.wage}</span>
+                <span className="font-medium text-[#DEE4EA]">{t.scouting.perWeek(p.wage.toLocaleString(lang))}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
+              <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.rating.avg}</span>
+              <AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} />
+              {(p.ratedMatches ?? 0) > 0 && <span className="text-[11px] text-[#738496]">({t.rating.matches(p.ratedMatches ?? 0)})</span>}
+            </span>
+          </div>
           {owner && <LoanBadge club={owner} />}
         </div>
 
-        <div className="grid grid-cols-[1fr_7rem] gap-4 @[42rem]:contents">
-          <BestRoleList items={best} focus={focus} />
-          <PositionPitch positions={p.positions} highlight={focus.focus?.positions} />
+        <div className="grid grid-cols-[1fr_7rem] gap-3 @[42rem]:contents">
+          <div className="min-w-0 rounded-lg border border-border bg-card p-3">
+            <BestRoleList items={best} focus={focus} />
+          </div>
+          <div className="min-w-0 rounded-lg border border-border bg-card p-2">
+            <PositionPitch positions={p.positions} highlight={focus.focus?.positions} />
+          </div>
         </div>
       </div>
 
       {extra}
 
-      <AttributeGrid attributes={p.attributes} groups={ATTRIBUTE_GROUP_IDS} focus={focus}
-        className="grid grid-cols-2 gap-x-5 gap-y-4 @[36rem]:grid-cols-3 @[52rem]:grid-cols-4" />
+      <div className="rounded-lg border border-border bg-card p-3.5">
+        <AttributeGrid attributes={p.attributes} groups={ATTRIBUTE_GROUP_IDS} focus={focus}
+          className="grid grid-cols-2 gap-x-5 gap-y-4 @[36rem]:grid-cols-3 @[52rem]:grid-cols-4" />
+      </div>
     </div>
   )
 }

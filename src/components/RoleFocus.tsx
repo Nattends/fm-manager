@@ -24,11 +24,11 @@ export function BestRoleList({ items, focus, title }: { items: BestRole[]; focus
           return (
             <button key={b.role.id} type="button" title={t.player.focusRole}
               onPointerEnter={() => focus.hover(b.role)} onClick={() => focus.toggle(b.role)}
-              className={cn('flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[13px] transition-colors hover:bg-secondary/60',
-                pinned && 'bg-emerald-500/10 ring-1 ring-emerald-500/40')}>
+              className={cn('flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[13px] transition-colors',
+                pinned ? 'bg-[#1C2B41] text-[#85B8FF] ring-1 ring-[#579DFF]/50' : 'hover:bg-secondary/60')}>
               <span className="flex min-w-0 items-center gap-1">
-                {pinned && <PinIcon className="size-3 shrink-0 text-emerald-300" />}
-                <span className={cn('truncate', pinned ? 'text-emerald-100' : 'text-slate-300')}>{roleName(b.role)}</span>
+                {pinned && <PinIcon className="size-3 shrink-0 text-[#85B8FF]" />}
+                <span className={cn('truncate', pinned ? 'text-[#85B8FF]' : 'text-slate-300')}>{roleName(b.role)}</span>
               </span>
               <RatingBadge rating={b.rating} size="sm" />
             </button>
@@ -52,15 +52,15 @@ export function AttributeGrid({ attributes, groups, focus, className }: {
     <div className="space-y-2">
       {role && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 py-0.5 pr-1 pl-2 text-emerald-200 ring-1 ring-emerald-500/30">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#1C2B41] py-0.5 pr-1 pl-2 text-[#85B8FF] ring-1 ring-[#579DFF]/50">
             {roleName(role)}
             {focus.pinned?.id === role.id && (
               <button type="button" onClick={focus.clear} title={t.common.close} aria-label={t.common.close}
-                className="rounded-full p-0.5 hover:bg-emerald-500/20"><XIcon className="size-3" /></button>
+                className="rounded-full p-0.5 hover:bg-[#579DFF]/20"><XIcon className="size-3" /></button>
             )}
           </span>
-          <span className="inline-flex items-center gap-1"><span className="size-2 rounded-sm bg-emerald-400/70" />{t.player.keyAttribute}</span>
-          <span className="inline-flex items-center gap-1"><span className="size-2 rounded-sm bg-emerald-400/25" />{t.player.preferredAttribute}</span>
+          <span className="inline-flex items-center gap-1"><span className="size-2 rounded-sm bg-[#579DFF]/70" />{t.player.keyAttribute}</span>
+          <span className="inline-flex items-center gap-1"><span className="size-2 rounded-sm bg-[#579DFF]/25" />{t.player.preferredAttribute}</span>
         </div>
       )}
       <div className={className}>
@@ -73,8 +73,8 @@ export function AttributeGrid({ attributes, groups, focus, className }: {
                 return (
                   <div key={a} className={cn('grid grid-cols-[minmax(0,1fr)_3.25rem_1.5rem] items-center gap-2 rounded px-1.5 py-0.5 text-[13px] transition-[opacity,background-color]',
                     w === null && 'odd:bg-secondary/30',
-                    w !== null && w >= KEY_WEIGHT && 'bg-emerald-500/20 ring-1 ring-emerald-500/40',
-                    w !== null && w > 0 && w < KEY_WEIGHT && 'bg-emerald-500/[0.07]',
+                    w !== null && w >= KEY_WEIGHT && 'bg-[#1C2B41]/70 ring-1 ring-[#579DFF]/50',
+                    w !== null && w > 0 && w < KEY_WEIGHT && 'bg-[#1C2B41]/30',
                     w === 0 && 'opacity-35',
                     // trait au-dessus des coups de pied arrêtés (sans élément en plus, pour garder l'alternance des lignes)
                     a === FIRST_SET_PIECE && 'relative mt-3 before:absolute before:inset-x-1.5 before:-top-[7px] before:border-t before:border-border')}>

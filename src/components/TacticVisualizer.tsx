@@ -1,7 +1,15 @@
 import { Grid3x3Icon, MoveUpRightIcon, RulerIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { LINE_COLORS, lineColorOf, scoreText } from '@/components/styles'
+import { LINE_COLORS, lineColorOf, scoreText, type LineColorKey } from '@/components/styles'
+
+/** Couleur d'accent de 2.5px par ligne sur les jetons du visualiseur (Atlassian Dark). */
+const TOKEN_TOP_ACCENT: Record<LineColorKey, string> = {
+  goalkeeper: 'bg-[#F5CD47]',
+  defence: 'bg-[#579DFF]',
+  midfield: 'bg-[#4BCE97]',
+  attack: 'bg-[#F87168]',
+}
 import type { Lineup } from '@/domain/lineup'
 import {
   PITCH_ZONES,
@@ -191,15 +199,15 @@ export function TacticVisualizer({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {/* Bandeau compact de contrôles au-dessus du terrain */}
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 rounded-lg border border-border bg-[#161A1D] px-2.5 py-1.5">
         {/* Sélecteur segmenté IP / OOP */}
-        <div className="inline-flex items-center rounded-lg border border-border bg-card/80 p-0.5">
+        <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-[#1D2125] p-0.5">
           <button
             type="button"
             onClick={() => onPhaseChange('ip')}
             className={cn(
               'rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
-              isIp ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40' : 'text-muted-foreground hover:text-slate-200',
+              isIp ? 'bg-[#164B35] text-[#7EE2B8] ring-1 ring-[#2B5B47]' : 'text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]',
             )}>
             {t.tactic.phase.ip}
           </button>
@@ -208,7 +216,7 @@ export function TacticVisualizer({
             onClick={() => onPhaseChange('oop')}
             className={cn(
               'rounded-md px-2.5 py-1 text-xs font-semibold transition-colors',
-              !isIp ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40' : 'text-muted-foreground hover:text-slate-200',
+              !isIp ? 'bg-[#164555] text-[#9DD9EE] ring-1 ring-[#2A5366]' : 'text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]',
             )}>
             {t.tactic.phase.oop}
           </button>
@@ -218,8 +226,8 @@ export function TacticVisualizer({
         <span className={cn(
           'inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1',
           isIp
-            ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/35'
-            : 'bg-sky-500/15 text-sky-300 ring-sky-500/35',
+            ? 'bg-[#164B35] text-[#7EE2B8] ring-[#2B5B47]'
+            : 'bg-[#164555] text-[#9DD9EE] ring-[#2A5366]',
         )}>
           {activeZoneLabel}
         </span>
@@ -265,15 +273,15 @@ export function TacticVisualizer({
           aria-label={vt.hint}
           className={cn(
             'relative touch-none overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1 select-none',
-            isIp ? 'ring-emerald-500/40' : 'ring-sky-500/40',
+            isIp ? 'ring-[#2B5B47]' : 'ring-[#2A5366]',
             dragging ? 'cursor-grabbing' : 'cursor-crosshair',
           )}
           style={{
             height: '100cqh',
             width: `min(100cqw, ${PITCH_RATIO * 100}cqh)`,
             background: isIp
-              ? 'radial-gradient(ellipse at center, rgba(16, 185, 129, 0.09) 0%, rgba(0, 0, 0, 0.44) 100%), repeating-linear-gradient(180deg, #13532d 0 10%, #166534 10% 20%)'
-              : 'radial-gradient(ellipse at center, rgba(56, 189, 248, 0.08) 0%, rgba(0, 0, 0, 0.46) 100%), repeating-linear-gradient(180deg, #114b31 0 10%, #145c38 10% 20%)',
+              ? 'radial-gradient(ellipse at center, rgba(126, 226, 184, 0.05) 0%, rgba(0, 0, 0, 0.38) 100%), repeating-linear-gradient(180deg, #163529 0 10%, #193C2E 10% 20%)'
+              : 'radial-gradient(ellipse at center, rgba(157, 217, 238, 0.05) 0%, rgba(0, 0, 0, 0.40) 100%), repeating-linear-gradient(180deg, #152E38 0 10%, #183642 10% 20%)',
           }}>
           <PitchLines ratio={ratio} />
 
@@ -288,15 +296,15 @@ export function TacticVisualizer({
                     key={zone.id}
                     aria-label={vt.zoneAria(thirdLabels[zone.third], vt.lanes[zone.lane])}
                     className={cn(
-                      'flex flex-col items-start justify-start border border-white/10 p-1.5 transition-colors',
-                      isActive && (isIp ? 'bg-emerald-400/12 border-emerald-400/35' : 'bg-sky-400/12 border-sky-400/35'),
-                      !isActive && isHovered && 'bg-white/6',
+                      'flex flex-col items-start justify-start border border-white/8 p-1.5 transition-colors',
+                      isActive && (isIp ? 'bg-[#4BCE97]/12 border-[#4BCE97]/35' : 'bg-[#6CC3E0]/12 border-[#6CC3E0]/35'),
+                      !isActive && isHovered && 'bg-white/5',
                     )}>
                     <span className={cn(
                       'rounded px-1.5 py-0.5 text-[9px] font-semibold tracking-wide uppercase backdrop-blur-[2px]',
                       isActive
-                        ? (isIp ? 'bg-emerald-950/75 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-sky-950/75 text-sky-200 ring-1 ring-sky-400/40')
-                        : 'bg-black/25 text-white/45',
+                        ? (isIp ? 'bg-[#164B35]/90 text-[#7EE2B8] ring-1 ring-[#4BCE97]/40' : 'bg-[#164555]/90 text-[#9DD9EE] ring-1 ring-[#6CC3E0]/40')
+                        : 'bg-black/25 text-[#9FADBC]/70',
                     )}>
                       {thirdLabels[zone.third]} · {vt.lanes[zone.lane]}
                     </span>
@@ -311,18 +319,18 @@ export function TacticVisualizer({
             <>
               <div
                 style={{ top: `${snapshot.metrics.engagementLineY}%` }}
-                className={cn('pointer-events-none absolute inset-x-0 z-[3] border-t border-dashed', lineMoveClass, isIp ? 'border-emerald-300/65' : 'border-amber-300/70')}>
+                className={cn('pointer-events-none absolute inset-x-0 z-[3] border-t border-dashed', lineMoveClass, isIp ? 'border-[#4BCE97]/65' : 'border-[#F5CD47]/70')}>
                 <span className={cn(
                   'absolute top-0.5 right-1.5 rounded px-1 py-0 text-[9px] font-bold tracking-wider uppercase',
-                  isIp ? 'bg-emerald-950/80 text-emerald-200' : 'bg-amber-950/85 text-amber-200',
+                  isIp ? 'bg-[#164B35]/90 text-[#7EE2B8]' : 'bg-[#332E1B]/95 text-[#F5CD47]',
                 )}>
                   {vt.lineLabelEng}
                 </span>
               </div>
               <div
                 style={{ top: `${snapshot.metrics.defensiveLineY}%` }}
-                className={cn('pointer-events-none absolute inset-x-0 z-[3] border-t border-dashed', lineMoveClass, isIp ? 'border-sky-300/70' : 'border-sky-200/80')}>
-                <span className="absolute right-1.5 bottom-0.5 rounded bg-sky-950/85 px-1 py-0 text-[9px] font-bold tracking-wider text-sky-200 uppercase">
+                className={cn('pointer-events-none absolute inset-x-0 z-[3] border-t border-dashed', lineMoveClass, isIp ? 'border-[#6CC3E0]/70' : 'border-[#9DD9EE]/80')}>
+                <span className="absolute right-1.5 bottom-0.5 rounded bg-[#164555]/92 px-1 py-0 text-[9px] font-bold tracking-wider text-[#9DD9EE] uppercase">
                   {vt.lineLabelDef}
                 </span>
               </div>
@@ -344,7 +352,7 @@ export function TacticVisualizer({
                     orient="auto-start-reverse">
                     <path
                       d="M 0 0 L 6 3 L 0 6 z"
-                      fill={isIp ? 'rgba(110, 231, 183, 0.78)' : 'rgba(125, 211, 252, 0.8)'}
+                      fill={isIp ? 'rgba(126, 226, 184, 0.78)' : 'rgba(157, 217, 238, 0.8)'}
                     />
                   </marker>
                 </defs>
@@ -357,7 +365,7 @@ export function TacticVisualizer({
                       y1={p.baseY}
                       x2={p.x}
                       y2={p.y}
-                      stroke={isIp ? 'rgba(110, 231, 183, 0.65)' : 'rgba(125, 211, 252, 0.68)'}
+                      stroke={isIp ? 'rgba(126, 226, 184, 0.65)' : 'rgba(157, 217, 238, 0.68)'}
                       strokeWidth="1.6"
                       strokeDasharray="4 3"
                       vectorEffect="non-scaling-stroke"
@@ -374,7 +382,7 @@ export function TacticVisualizer({
                     style={pitchPoint(p.baseX, p.baseY)}
                     className={cn(
                       'pointer-events-none absolute z-[4] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed',
-                      isIp ? 'border-emerald-300/55 bg-emerald-400/10' : 'border-sky-300/55 bg-sky-400/10',
+                      isIp ? 'border-[#7EE2B8]/55 bg-[#4BCE97]/10' : 'border-[#9DD9EE]/55 bg-[#6CC3E0]/10',
                     )}
                   />
                 )
@@ -387,7 +395,8 @@ export function TacticVisualizer({
             const slotInfo = lineupBySlot.get(p.slotId)
             const otherInfo = otherBySlot.get(p.slotId)
             const starter = slotInfo?.starter
-            const line = LINE_COLORS[lineColorOf(p.position)]
+            const lineKey = lineColorOf(p.position)
+            const line = LINE_COLORS[lineKey]
             const roleLabel = slotInfo ? roleName(slotInfo.role) : p.roleId
             const roleShort = abbrevs[p.roleId] ?? roleInitials(roleLabel)
             const activePi = slotInfo?.tacticSlot.instructions ?? []
@@ -403,44 +412,43 @@ export function TacticVisualizer({
                 }}
                 style={{ ...pitchPoint(p.x, p.y), fontSize: tokenSize }}
                 className={cn(
-                  'group absolute z-[10] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-[0.15em] focus:outline-none',
+                  'group absolute z-[10] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center focus:outline-none',
                   moveClass,
                   starter ? 'cursor-pointer' : 'cursor-default opacity-75',
                 )}>
-                <span className="relative flex items-center justify-center">
-                  {/* Anneau d'animation sur le presseur OOP ou le porteur IP */}
+                <span className={cn(
+                  'relative flex w-[7.8em] flex-col overflow-hidden rounded-md border bg-[#22272B]/96 shadow-lg shadow-black/45 transition-transform group-hover:scale-105',
+                  p.isPressing
+                    ? 'border-[#F5CD47] ring-2 ring-[#F5CD47]/70'
+                    : p.isBallHolder
+                      ? 'border-[#4BCE97] ring-2 ring-[#4BCE97]/75'
+                      : 'border-[#38414A] group-hover:border-[#738496]',
+                )}>
+                  {/* Anneau d'animation sur le presseur OOP */}
                   {p.isPressing && (
-                    <span className="pointer-events-none absolute -inset-[0.35em] animate-ping rounded-full bg-amber-400/35" />
+                    <span className="pointer-events-none absolute inset-0 animate-pulse rounded-md ring-2 ring-[#F5CD47]/50" />
                   )}
-                  {p.isBallHolder && (
-                    <span className="pointer-events-none absolute -inset-[0.28em] rounded-full ring-2 ring-emerald-300/85" />
-                  )}
-                  <span className={cn(
-                    'flex h-[2.35em] min-w-[2.95em] items-center justify-center gap-[0.25em] rounded-full px-[0.45em] font-bold shadow-lg shadow-black/50 ring-2 transition-transform group-hover:scale-110',
-                    line.chip,
-                    p.isPressing
-                      ? 'ring-amber-300'
-                      : p.isBallHolder
-                        ? 'ring-emerald-200'
-                        : 'ring-slate-950/90',
-                  )}>
-                    <span className="text-[0.82em] leading-none">{t.positions[p.position]}</span>
+                  <span className={cn('h-[2.5px] w-full shrink-0', TOKEN_TOP_ACCENT[lineKey])} />
+                  <span className="flex items-center justify-between gap-[0.25em] px-[0.35em] pt-[0.2em]">
+                    <span className={cn('rounded-[3px] px-[0.3em] py-[0.05em] text-[0.72em] leading-tight font-bold', line.soft)}>
+                      {t.positions[p.position]}
+                    </span>
                     {ratingScore !== null && (
-                      <span className="rounded bg-black/25 px-[0.25em] py-[0.05em] text-[0.76em] leading-none tabular-nums">
+                      <span className={cn('text-[0.78em] leading-none font-bold tabular-nums', scoreText(ratingScore))}>
                         {ratingScore.toFixed(0)}
                       </span>
                     )}
                   </span>
-                </span>
-                <span className="flex max-w-[8.5em] flex-col items-center rounded bg-slate-950/88 px-[0.38em] py-[0.1em] text-center leading-tight shadow-md ring-1 ring-white/10 backdrop-blur-[2px]">
-                  <span className="max-w-full truncate text-[0.78em] font-semibold text-slate-100">
-                    {starter ? lastName(starter.player.name) : vt.emptySlot}
-                  </span>
-                  <span className={cn(
-                    'max-w-full truncate text-[0.68em] font-medium',
-                    p.isPressing ? 'text-amber-300' : p.isBallHolder ? 'text-emerald-300' : 'text-slate-400',
-                  )}>
-                    {roleShort}
+                  <span className="flex flex-col items-center px-[0.35em] pt-[0.12em] pb-[0.22em] text-center leading-tight">
+                    <span className="max-w-full truncate text-[0.8em] font-semibold text-[#DEE4EA]">
+                      {starter ? lastName(starter.player.name) : vt.emptySlot}
+                    </span>
+                    <span className={cn(
+                      'max-w-full truncate text-[0.68em] font-medium',
+                      p.isPressing ? 'text-[#F5CD47]' : p.isBallHolder ? 'text-[#7EE2B8]' : 'text-[#9FADBC]',
+                    )}>
+                      {roleShort}
+                    </span>
                   </span>
                 </span>
               </button>
@@ -449,38 +457,38 @@ export function TacticVisualizer({
             return (
               <Tooltip key={p.slotId}>
                 <TooltipTrigger asChild>{badge}</TooltipTrigger>
-                <TooltipContent side="top" className="max-w-64 space-y-1 text-xs">
+                <TooltipContent side="top" className="max-w-64 space-y-1 border-[#38414A] bg-[#282E33] text-xs text-[#DEE4EA]">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-semibold text-slate-100">
+                    <span className="font-semibold text-[#DEE4EA]">
                       {starter ? starter.player.name : `${t.positions[p.position]} · ${vt.emptySlot}`}
                     </span>
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold">{t.positions[p.position]}</span>
+                    <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-bold', line.soft)}>{t.positions[p.position]}</span>
                   </div>
-                  <div className="text-slate-300">{roleLabel}</div>
+                  <div className="text-[#9FADBC]">{roleLabel}</div>
                   {starter && (
                     <div className="flex items-center gap-2 text-[11px] tabular-nums">
-                      <span className={cn('font-semibold', starter.rating.rated ? scoreText(starter.rating.score) : 'text-slate-500')}>
+                      <span className={cn('font-semibold', starter.rating.rated ? scoreText(starter.rating.score) : 'text-[#738496]')}>
                         {isIp ? t.tactic.phase.ip : t.tactic.phase.oop}: {starter.rating.rated ? starter.rating.score.toFixed(0) : '—'}
                       </span>
                       {otherInfo?.starter?.rating.rated && (
-                        <span className="text-slate-400">
+                        <span className="text-[#9FADBC]">
                           {otherPhase === 'ip' ? t.tactic.phase.ip : t.tactic.phase.oop}: {otherInfo.starter.rating.score.toFixed(0)}
                         </span>
                       )}
                     </div>
                   )}
                   {(p.isPressing || p.isBallHolder) && (
-                    <div className={cn('font-semibold', p.isPressing ? 'text-amber-300' : 'text-emerald-300')}>
+                    <div className={cn('font-semibold', p.isPressing ? 'text-[#F5CD47]' : 'text-[#7EE2B8]')}>
                       {p.isPressing ? vt.pressing : vt.ballHolder}
                     </div>
                   )}
                   {p.shiftDistance >= 1 && (
-                    <div className="text-[11px] text-slate-400 tabular-nums">
+                    <div className="text-[11px] text-[#9FADBC] tabular-nums">
                       {vt.moved(vt.units(p.shiftDistance.toFixed(1)))}
                     </div>
                   )}
                   {activePi.length > 0 && (
-                    <div className="border-t border-white/10 pt-1 text-[11px] text-emerald-200/90">
+                    <div className="border-t border-[#38414A] pt-1 text-[11px] text-[#7EE2B8]">
                       {activePi.map((k) => t.tactic.playerInstructions[k]).join(' · ')}
                     </div>
                   )}
@@ -503,12 +511,12 @@ export function TacticVisualizer({
             )}>
             <span className={cn(
               'absolute -inset-2.5 rounded-full opacity-60 blur-[1px]',
-              isIp ? 'bg-emerald-400/35 ring-2 ring-emerald-300/70' : 'bg-sky-400/35 ring-2 ring-amber-300/75',
+              isIp ? 'bg-[#4BCE97]/35 ring-2 ring-[#4BCE97]/70' : 'bg-[#6CC3E0]/35 ring-2 ring-[#F5CD47]/75',
               !dragging && 'animate-pulse',
             )} />
             <div className={cn(
               'relative flex size-6 items-center justify-center rounded-full bg-white shadow-xl ring-2',
-              isIp ? 'ring-emerald-400' : 'ring-amber-400',
+              isIp ? 'ring-[#4BCE97]' : 'ring-[#F5CD47]',
             )}>
               <FootballSvg />
             </div>
@@ -517,7 +525,7 @@ export function TacticVisualizer({
       </div>
 
       {/* Pied compact d'indicateurs tactiques en direct */}
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 text-[11px]">
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-lg border border-border bg-[#161A1D] px-2.5 py-1.5 text-[11px]">
         <MetricChip
           label={vt.defLine}
           value={`${heightText[defHeightLabel]} · ${vt.units(snapshot.metrics.defensiveLineY.toFixed(0))}`}
@@ -533,21 +541,21 @@ export function TacticVisualizer({
           value={vt.units(snapshot.metrics.depth.toFixed(0))}
           tone="slate"
         />
-        <span className="mx-0.5 hidden h-3.5 w-px bg-border sm:inline-block" />
-        <span className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-slate-300">
+        <span className="mx-0.5 hidden h-3.5 w-px bg-[#38414A] sm:inline-block" />
+        <span className="rounded-md border border-[#38414A] bg-[#22272B] px-2 py-0.5 text-[#DEE4EA]">
           {t.tactic.mentality[team.mentality]}
         </span>
-        <span className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-slate-300">
+        <span className="rounded-md border border-[#38414A] bg-[#22272B] px-2 py-0.5 text-[#DEE4EA]">
           {isIp
             ? t.tactic.teamValues[team.attackingWidth]
             : t.tactic.teamValues[team.lineOfEngagement]}
         </span>
         {!isIp && (
-          <span className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-slate-300">
+          <span className="rounded-md border border-[#38414A] bg-[#22272B] px-2 py-0.5 text-[#DEE4EA]">
             {t.tactic.teamValues[team.defensiveLine]}
           </span>
         )}
-        <span className="hidden text-muted-foreground xl:inline">{vt.hint}</span>
+        <span className="hidden text-[#9FADBC] xl:inline">{vt.hint}</span>
       </div>
     </div>
   )
@@ -580,9 +588,9 @@ function OverlayToggle({ active, phase, title, onClick, children }: {
         'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors',
         active
           ? (phase === 'ip'
-            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-            : 'border-sky-500/45 bg-sky-500/15 text-sky-200')
-          : 'border-border bg-card/60 text-muted-foreground hover:bg-secondary/70 hover:text-slate-200',
+            ? 'border-[#2B5B47] bg-[#164B35] text-[#7EE2B8]'
+            : 'border-[#2A5366] bg-[#164555] text-[#9DD9EE]')
+          : 'border-[#38414A] bg-[#22272B] text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]',
       )}>
       {children}
     </button>
@@ -597,11 +605,11 @@ function MetricChip({ label, value, tone }: {
   return (
     <span className={cn(
       'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 tabular-nums',
-      tone === 'emerald' && 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
-      tone === 'sky' && 'border-sky-500/30 bg-sky-500/10 text-sky-200',
-      tone === 'slate' && 'border-border bg-card/80 text-slate-200',
+      tone === 'emerald' && 'border-[#2B5B47] bg-[#164B35] text-[#7EE2B8]',
+      tone === 'sky' && 'border-[#2A5366] bg-[#164555] text-[#9DD9EE]',
+      tone === 'slate' && 'border-[#38414A] bg-[#22272B] text-[#DEE4EA]',
     )}>
-      <span className="text-muted-foreground">{label}</span>
+      <span className="opacity-75">{label}</span>
       <span className="font-semibold">{value}</span>
     </span>
   )
@@ -626,10 +634,18 @@ function FootballSvg() {
 function PitchLines({ ratio }: { ratio: number }) {
   const w = ratio * 100
   const mid = w / 2
+  const innerW = w - 4
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${w} 100`}>
-      <g fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="0.35">
-        <rect x="2" y="2" width={w - 4} height="96" />
+      {/* 5 couloirs verticaux discrets (demi-espaces tactiques) */}
+      <g fill="none" stroke="rgba(143,191,171,0.09)" strokeWidth="0.3" strokeDasharray="1.8 1.8">
+        {[1, 2, 3, 4].map((lane) => {
+          const x = 2 + (innerW * lane) / 5
+          return <line key={lane} x1={x} y1="2" x2={x} y2="98" />
+        })}
+      </g>
+      <g fill="none" stroke="rgba(143,191,171,0.34)" strokeWidth="0.35">
+        <rect x="2" y="2" width={innerW} height="96" />
         <line x1="2" y1="50" x2={w - 2} y2="50" />
         <circle cx={mid} cy="50" r="9" />
         <rect x={mid - 22} y="2" width="44" height="15" />
@@ -639,7 +655,7 @@ function PitchLines({ ratio }: { ratio: number }) {
         <rect x={mid - 10} y="92.5" width="20" height="5.5" />
         <path d={`M ${mid - 7.5} 83 A 9 9 0 0 1 ${mid + 7.5} 83`} />
       </g>
-      <g fill="rgba(255,255,255,0.32)">
+      <g fill="rgba(143,191,171,0.38)">
         <circle cx={mid} cy="50" r="0.6" />
         <circle cx={mid} cy="12" r="0.5" />
         <circle cx={mid} cy="88" r="0.5" />

@@ -24,13 +24,13 @@ export function PositionPitch({ positions, fill, highlight, className }: {
   const { t, familiarity } = useI18n()
   const focused = highlight && highlight.length > 0 ? new Set(highlight) : null
   const pitch = (
-      <div className={cn('relative overflow-hidden rounded-md ring-1 ring-emerald-800', !fill && 'aspect-[68/90] w-full')}
+      <div className={cn('relative overflow-hidden rounded-md ring-1 ring-[#2B5B47]', !fill && 'aspect-[68/90] w-full')}
         style={{
-          background: 'repeating-linear-gradient(180deg, #166534 0 12.5%, #15803d 12.5% 25%)',
+          background: 'repeating-linear-gradient(180deg, #163529 0 12.5%, #193C2E 12.5% 25%)',
           ...(fill ? { width: 'min(100cqw, calc(100cqh * 68 / 90))', aspectRatio: '68 / 90' } : {}),
         }}>
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 68 90" preserveAspectRatio="none">
-          <g fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="0.6">
+          <g fill="none" stroke="rgba(143, 191, 171, 0.35)" strokeWidth="0.6">
             <rect x="2" y="2" width="64" height="86" />
             <line x1="2" y1="45" x2="66" y2="45" />
             <circle cx="34" cy="45" r="7" />
@@ -49,7 +49,7 @@ export function PositionPitch({ positions, fill, highlight, className }: {
                   'absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-bold transition-[opacity,box-shadow]',
                   fill ? 'h-6 min-w-10 px-1.5 text-[11px]' : 'h-5 min-w-8 px-1 text-[10px]',
                   familiaritySolid(value),
-                  focused && (focused.has(pos) ? 'z-[1] ring-2 ring-white shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'opacity-30'),
+                  focused && (focused.has(pos) ? 'z-[1] ring-2 ring-[#579DFF] shadow-[0_0_10px_rgba(87,157,255,0.5)]' : 'opacity-30'),
                 )}>
                 {t.positions[pos]}
               </span>

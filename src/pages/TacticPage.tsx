@@ -28,7 +28,7 @@ import {
 } from '@/components/TacticInstructionsPanel'
 import { TacticVisualizer } from '@/components/TacticVisualizer'
 import { AvgRating, RatingBadge, StatBar } from '@/components/ui'
-import { LINE_COLORS, attrColor, lineColorOf, scoreColor, scoreText } from '@/components/styles'
+import { LINE_COLORS, attrColor, lineColorOf, scoreColor, scoreText, type LineColorKey } from '@/components/styles'
 import { CUSTOM_FORMATION_ID, FORMATIONS, getFormation, type Formation } from '@/domain/formations'
 import {
   bestEleven, benchPlayer, canPlace, clearEleven, computeLineup, fillEmptySlots, copyInPossession, keyAttributesAt, rateAtSlot, defaultTacticSlots, isAvailable, layoutName, mergePhase, moveSlot,
@@ -378,45 +378,61 @@ export function TacticPage() {
       onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <div className={big ? 'fixed inset-0 z-40 flex flex-col bg-background' : 'flex h-full flex-col'}>
         <PageHeader title={t.tactic.title}
+          className="border-b border-border bg-card py-1.5"
           actions={
-            <>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              {/* CTA principal : Tactique optimale en bleu Atlassian */}
+              <Button size="sm"
+                className="h-8 border-transparent bg-[#579DFF] px-2.5 text-xs font-semibold text-[#1D2125] hover:bg-[#85B8FF]"
+                onClick={createOptimal} disabled={optimizing} title={t.tactic.optimalTitle}>
+                {optimizing ? <Loader2Icon className="size-3.5 animate-spin" /> : <TrophyIcon className="size-3.5" />}
+                <span className="max-xl:sr-only">{optimizing ? t.tactic.optimalComputing : t.tactic.optimal}</span>
+              </Button>
+              <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs" onClick={bestXi} title={t.tactic.bestTitle}>
+                <SparklesIcon className="size-3.5 text-[#F5CD47]" />
+                <span className={TOOL_LABEL}>{t.tactic.best}</span>
+              </Button>
+              <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={fillXi} disabled={emptySlots === 0} title={t.tactic.fillTitle}>
+                <WandIcon className="size-3.5 text-[#7EE2B8]" />
+                <span className={TOOL_LABEL}>{t.tactic.fill}</span>
+              </Button>
               {/* panneau masqué : la note du XI reste visible dans la barre */}
               {!showPanel && (
-                <span className={cn('inline-flex h-8 items-center rounded-md px-2.5 text-sm font-semibold tabular-nums ring-1', scoreColor(summary.average))}>
+                <span className={cn('inline-flex h-8 items-center rounded-md px-2.5 text-xs font-semibold tabular-nums ring-1', scoreColor(summary.average))}>
                   {t.tactic.xiRating} {summary.average.toFixed(0)}
                 </span>
               )}
               {/* afficher / masquer l'effectif : dans toutes les vues (normale, grande, portrait) */}
-              <Button variant="outline" onClick={togglePanel} title={showPanel ? t.tactic.hideSquad : t.tactic.showSquad}>
+              <Button variant="outline" size="sm" className="h-8" onClick={togglePanel} title={showPanel ? t.tactic.hideSquad : t.tactic.showSquad}>
                 {showPanel ? (stacked ? <PanelBottomCloseIcon /> : <PanelRightCloseIcon />) : (stacked ? <PanelBottomOpenIcon /> : <PanelRightOpenIcon />)}
                 <span className={TOOL_LABEL}>{showPanel ? t.tactic.hideSquad : t.tactic.showSquad}</span>
               </Button>
-              <Button variant="outline" onClick={() => setBig(!big)} title={big ? t.tactic.exitBigViewTitle : t.tactic.bigViewTitle}>
+              <Button variant="outline" size="sm" className="h-8" onClick={() => setBig(!big)} title={big ? t.tactic.exitBigViewTitle : t.tactic.bigViewTitle}>
                 {big ? <Minimize2Icon /> : <Maximize2Icon />}
                 <span className={TOOL_LABEL}>{big ? t.tactic.exitBigView : t.tactic.bigView}</span>
               </Button>
               {draft.id !== undefined && (
-                <Button variant="destructive" size="icon" onClick={remove} title={t.common.delete} aria-label={t.common.delete}>
-                  <Trash2Icon />
+                <Button variant="destructive" size="icon" className="size-8" onClick={remove} title={t.common.delete} aria-label={t.common.delete}>
+                  <Trash2Icon className="size-3.5" />
                 </Button>
               )}
-              <span className="inline-flex h-8 items-center gap-1.5 px-1 text-xs text-muted-foreground" title={t.tactic.autoSaveTitle}>
-                {dirty ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon className="size-3.5 text-emerald-400" />}
+              <span className="inline-flex h-8 items-center gap-1 px-1 text-xs text-[#9FADBC]" title={t.tactic.autoSaveTitle}>
+                {dirty ? <Loader2Icon className="size-3.5 animate-spin text-[#85B8FF]" /> : <CheckIcon className="size-3.5 text-[#7EE2B8]" />}
                 <span className={TOOL_LABEL}>{dirty ? t.tactic.autoSaving : t.common.saved}</span>
               </span>
-            </>
+            </div>
           }>
           <Select value={draft.id !== undefined ? String(draft.id) : NEW_TACTIC} onValueChange={select}>
-            <SelectTrigger size="sm" className="w-36 sm:w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="h-8 w-36 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               {tactics.map((tc) => <SelectItem key={tc.id} value={String(tc.id)}>{tc.name}</SelectItem>)}
               {draft.id === undefined && <SelectItem value={NEW_TACTIC}>{draft.name || t.tactic.defaultName}</SelectItem>}
               {draft.id !== undefined && <SelectItem value={NEW_TACTIC}>{t.tactic.newTactic}</SelectItem>}
             </SelectContent>
           </Select>
-          <Input className="h-8 w-32 sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
+          <Input className="h-8 w-32 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
           <Select value={layout.presetId} onValueChange={(v) => updateView(phase, remapSlots(view, getFormation(v), roles))}>
-            <SelectTrigger size="sm" className="w-32 sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="h-8 w-32 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
             <SelectContent>
               {layout.presetId === CUSTOM_FORMATION_ID && (
                 <SelectItem value={CUSTOM_FORMATION_ID} disabled>{t.customFormation(layout.shape)}</SelectItem>
@@ -424,55 +440,31 @@ export function TacticPage() {
               {FORMATIONS.map((f) => <SelectItem key={f.id} value={f.id}>{t.formations[f.id] ?? f.id}</SelectItem>)}
             </SelectContent>
           </Select>
-          <ToggleGroup type="single" variant="outline" size="sm" value={phaseView} title={t.tactic.phaseTitle}
+          <ToggleGroup type="single" size="sm" value={phaseView} title={t.tactic.phaseTitle}
+            className="gap-0.5 rounded-lg border border-border bg-[#161A1D] p-0.5"
             onValueChange={(v) => v && setPhaseView(v as PhaseView)}>
-            <ToggleGroupItem value="ip" className="px-2.5 sm:px-3">{t.tactic.phase.ip}</ToggleGroupItem>
-            <ToggleGroupItem value="oop" className="px-2.5 sm:px-3">{t.tactic.phase.oop}</ToggleGroupItem>
-            <ToggleGroupItem value="both" className="px-2.5 sm:px-3" title={t.tactic.bothPhasesTitle}><ColumnsIcon />{t.tactic.bothPhases}</ToggleGroupItem>
-            <ToggleGroupItem value="combined" className="px-2.5 sm:px-3" title={t.tactic.combinedTitle}><LayersIcon />{t.tactic.combined}</ToggleGroupItem>
-            <ToggleGroupItem value="visualizer" className="px-2.5 sm:px-3" title={t.tactic.visualizerTitle}><RadarIcon />{t.tactic.visualizer}</ToggleGroupItem>
+            <ToggleGroupItem value="ip" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#164B35] data-[state=on]:text-[#7EE2B8] data-[state=on]:shadow-xs sm:px-2.5">
+              {t.tactic.phase.ip}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="oop" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#164555] data-[state=on]:text-[#9DD9EE] data-[state=on]:shadow-xs sm:px-2.5">
+              {t.tactic.phase.oop}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="both" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#2C333A] data-[state=on]:text-[#DEE4EA] sm:px-2.5" title={t.tactic.bothPhasesTitle}>
+              <ColumnsIcon />{t.tactic.bothPhases}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="combined" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#2C333A] data-[state=on]:text-[#DEE4EA] sm:px-2.5" title={t.tactic.combinedTitle}>
+              <LayersIcon />{t.tactic.combined}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="visualizer" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#1C2B41] data-[state=on]:text-[#85B8FF] sm:px-2.5" title={t.tactic.visualizerTitle}>
+              <RadarIcon />{t.tactic.visualizer}
+            </ToggleGroupItem>
           </ToggleGroup>
         </PageHeader>
-
-        {/* Bandeau fin d'actions rapides : groupées logiquement (composition vs utilitaires), libellés toujours visibles. */}
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-card/45 px-3 py-1.5 lg:px-5">
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={fillXi} disabled={emptySlots === 0} title={t.tactic.fillTitle}>
-            <WandIcon className="size-3.5 text-emerald-400" />{t.tactic.fill}
-          </Button>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={bestXi} title={t.tactic.bestTitle}>
-            <SparklesIcon className="size-3.5 text-amber-300" />{t.tactic.best}
-          </Button>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={createOptimal} disabled={optimizing} title={t.tactic.optimalTitle}>
-            {optimizing ? <Loader2Icon className="size-3.5 animate-spin text-sky-300" /> : <TrophyIcon className="size-3.5 text-sky-300" />}
-            {optimizing ? t.tactic.optimalComputing : t.tactic.optimal}
-          </Button>
-          <div className="mx-1 h-4 w-px bg-border" />
-          {phaseView !== 'ip' && (
-            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-slate-300" onClick={() => update({ slots: copyInPossession(draft.slots) })} title={t.tactic.copyFromIpTitle}>
-              <CopyIcon className="size-3.5" />{t.tactic.copyFromIp}
-            </Button>
-          )}
-          <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm" className="h-7 px-2 text-xs text-slate-300" onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
-            title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
-            {allPinned ? <LockIcon className="size-3.5" /> : <LockOpenIcon className="size-3.5" />}{allPinned ? t.tactic.unpinAll : t.tactic.pinAll}
-          </Button>
-          <Button variant={showPanel && tab === 'instructions' ? 'secondary' : 'ghost'} size="sm" className="h-7 px-2 text-xs text-slate-300"
-            onClick={() => {
-              setTab('instructions')
-              if (overlay) setPanelOpen(true)
-              else if (!panelShown) setPanelShown(true)
-            }}>
-            <SlidersHorizontalIcon className="size-3.5 text-emerald-400" />{t.tactic.instructions}
-          </Button>
-          <Button variant="ghost" size="sm" className="ml-auto h-7 px-2 text-xs text-muted-foreground hover:text-rose-300" onClick={clearXi} title={t.tactic.resetTitle}>
-            <EraserIcon className="size-3.5" />{t.tactic.reset}
-          </Button>
-        </div>
 
         <div className={cn('relative flex min-h-0 flex-1 overflow-hidden', stacked ? 'flex-col' : cn('gap-3', big ? 'p-2.5' : 'p-3'))}>
           {/* Les deux phases : empilées en portrait (1080×1920), côte à côte en demi-écran (1080×940) et 1440p — jamais de scroll. */}
           <div className={cn(
-            'flex min-h-0 min-w-0 flex-1 gap-2.5',
+            'relative flex min-h-0 min-w-0 flex-1 gap-2.5',
             stacked && (big ? 'p-2.5' : 'p-3 pb-2'),
             stackPitches && 'flex-col',
           )}>
@@ -503,6 +495,44 @@ export function TacticPage() {
                   onOpen={setOpenId} />
               </div>
             ))}
+
+            {/* HUD flottant d'utilitaires en bas à gauche du terrain (à l'écart de la carte GK centrée) */}
+            {!visualizer && (
+              <div className="pointer-events-auto absolute bottom-2.5 left-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-wrap items-center gap-0.5 rounded-md border border-[#38414A] bg-[#282E33]/92 px-1.5 py-1 shadow-lg backdrop-blur-md">
+                <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm"
+                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', allPinned ? 'bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80' : 'text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]')}
+                  onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
+                  title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
+                  {allPinned ? <LockIcon className="size-3" /> : <LockOpenIcon className="size-3" />}
+                  <span>{allPinned ? t.tactic.unpinAll : t.tactic.pinAll}</span>
+                </Button>
+                {phaseView !== 'ip' && (
+                  <Button variant="ghost" size="sm"
+                    className="h-6 gap-1 rounded px-2 text-[11px] text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]"
+                    onClick={() => update({ slots: copyInPossession(draft.slots) })} title={t.tactic.copyFromIpTitle}>
+                    <CopyIcon className="size-3" />
+                    <span>{t.tactic.copyFromIp}</span>
+                  </Button>
+                )}
+                <Button variant={showPanel && tab === 'instructions' ? 'secondary' : 'ghost'} size="sm"
+                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', showPanel && tab === 'instructions' ? 'bg-[#164B35] text-[#7EE2B8] hover:bg-[#164B35]/80' : 'text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]')}
+                  onClick={() => {
+                    setTab('instructions')
+                    if (overlay) setPanelOpen(true)
+                    else if (!panelShown) setPanelShown(true)
+                  }}>
+                  <SlidersHorizontalIcon className="size-3" />
+                  <span>{t.tactic.instructions}</span>
+                </Button>
+                <div className="mx-0.5 h-3.5 w-px bg-[#38414A]" />
+                <Button variant="ghost" size="sm"
+                  className="h-6 gap-1 rounded px-2 text-[11px] text-[#9FADBC] hover:bg-[#42221F] hover:text-[#FD9891]"
+                  onClick={clearXi} title={t.tactic.resetTitle}>
+                  <EraserIcon className="size-3" />
+                  <span>{t.tactic.reset}</span>
+                </Button>
+              </div>
+            )}
           </div>
 
           {showPanel && (
@@ -511,13 +541,13 @@ export function TacticPage() {
                 'flex min-h-0 shrink-0 flex-col',
                 // écran vertical : volet inférieur redimensionnable ; 1440p : colonne fixe à droite
                 stacked ? 'min-h-[180px] w-full bg-background/95' : 'w-[370px] gap-3',
-                overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-border bg-background/95 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
+                overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-[#38414A] bg-[#22272B]/96 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
               )}>
               {stacked && <ResizeHandle onPointerDown={startPanelResize} title={t.common.resizePane} />}
               <div className={cn('flex min-h-0 flex-1 flex-col gap-2.5', stacked && 'p-3 pt-2')}>
                 <SummaryPanel summary={summary} compact={stacked} />
-                <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 rounded-lg border border-border bg-card">
-                  <TabsList variant="line" className="w-full shrink-0 justify-start overflow-x-auto border-b border-border px-1.5">
+                <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 overflow-hidden rounded-lg border border-border bg-card">
+                  <TabsList variant="line" className="w-full shrink-0 justify-start overflow-x-auto border-b border-border bg-[#161A1D]/70 px-1.5">
                     <TabsTrigger value="squad" className="flex-none px-2 text-xs">{t.tactic.squad}</TabsTrigger>
                     <TabsTrigger value="backups" className="flex-none px-2 text-xs" title={t.tactic.backupsTitle}>{t.tactic.backups}</TabsTrigger>
                     <TabsTrigger value="unused" className="flex-none px-2 text-xs">{t.tactic.unused(unused.length)}</TabsTrigger>
@@ -566,16 +596,16 @@ export function TacticPage() {
 
       <DragOverlay dropAnimation={null}>
         {dragged?.kind === 'player' && (
-          <div className="pointer-events-none flex w-max items-center gap-2 rounded-lg border border-amber-400/80 bg-popover px-2.5 py-1.5 text-sm font-semibold shadow-2xl">
+          <div className="pointer-events-none flex w-max items-center gap-2 rounded-lg border border-[#F5CD47] bg-[#282E33] px-2.5 py-1.5 text-sm font-semibold text-[#DEE4EA] shadow-2xl">
             {dragged.player.name}
           </div>
         )}
         {dragged?.kind === 'card' && (
-          <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-sky-400/80 bg-popover px-2.5 py-1.5 text-sm shadow-2xl">
+          <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-[#579DFF] bg-[#282E33] px-2.5 py-1.5 text-sm text-[#DEE4EA] shadow-2xl">
             <PositionChip position={dragged.slot.slot.position} />
             <span>{roleName(dragged.slot.role)}</span>
             {dragged.slot.starter && (
-              <span className="text-muted-foreground">· {dragged.slot.starter.player.name}</span>
+              <span className="text-[#9FADBC]">· {dragged.slot.starter.player.name}</span>
             )}
           </div>
         )}
@@ -653,23 +683,23 @@ function ReplaceCompare({ phase, shown, ip, oop, incoming, swap }: {
   const position = shown.slot.position
   const phases: Phase[] = [phase, phase === 'ip' ? 'oop' : 'ip']
   const score = (r: RoleRating) => (r.rated ? r.score.toFixed(0) : '—')
-  const better = (x: number, y: number) => (x > y ? 'font-bold text-emerald-300' : x < y ? 'text-slate-400' : 'text-slate-200')
+  const better = (x: number, y: number) => (x > y ? 'font-bold text-[#7EE2B8]' : x < y ? 'text-[#738496]' : 'text-[#DEE4EA]')
 
   return (
-    <div className="w-[22rem] overflow-hidden rounded-xl border border-border bg-popover text-[12px] shadow-2xl">
-      <div className="flex items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2">
+    <div className="w-[22rem] overflow-hidden rounded-xl border border-[#38414A] bg-[#282E33] text-[12px] shadow-2xl">
+      <div className="flex items-center gap-2 border-b border-[#38414A] bg-[#22272B] px-3 py-2">
         <PositionChip position={position} />
-        <span className="min-w-0 flex-1 truncate font-semibold text-slate-100">{roleName(shown.role)}</span>
-        <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold', swap ? 'bg-sky-500/20 text-sky-300' : 'bg-amber-400/20 text-amber-300')}>
+        <span className="min-w-0 flex-1 truncate font-semibold text-[#DEE4EA]">{roleName(shown.role)}</span>
+        <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold', swap ? 'bg-[#1C2B41] text-[#85B8FF]' : 'bg-[#332E1B] text-[#F5CD47]')}>
           {swap ? t.tactic.swap : t.tactic.compareReplace}
         </span>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 px-3 pt-3">
         {[current, null, incoming].map((p, i) => p === null ? (
-          <span key={i} className="self-center text-[11px] text-muted-foreground">{t.tactic.versus}</span>
+          <span key={i} className="self-center text-[11px] text-[#738496]">{t.tactic.versus}</span>
         ) : (
-          <div key={p.id} className={cn('flex min-w-0 flex-col items-center gap-1 text-center', i === 2 && 'text-amber-200')}>
+          <div key={p.id} className={cn('flex min-w-0 flex-col items-center gap-1 text-center text-[#DEE4EA]', i === 2 && 'text-[#F5CD47]')}>
             <span className="line-clamp-2 w-full font-semibold">{p.name}</span>
             <FamiliarityTag value={p.positions[position]} className="text-[11px]" />
           </div>
@@ -685,8 +715,8 @@ function ReplaceCompare({ phase, shown, ip, oop, incoming, swap }: {
           leftClass={better(a.overall, b.overall)} rightClass={better(b.overall, a.overall)} />
       </div>
 
-      <div className="mt-2 border-t border-border px-3 pt-2 pb-1">
-        <div className="mb-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.compareAttributes}</div>
+      <div className="mt-2 border-t border-[#38414A] px-3 pt-2 pb-1">
+        <div className="mb-1 text-[10px] font-semibold tracking-wide text-[#738496] uppercase">{t.tactic.compareAttributes}</div>
         {keyAttributesAt(ip, oop).map((attr) => {
           const x = current.attributes[attr]
           const y = incoming.attributes[attr]
@@ -699,7 +729,7 @@ function ReplaceCompare({ phase, shown, ip, oop, incoming, swap }: {
       </div>
 
       <div className={cn('px-3 py-2 text-center text-[12px] font-semibold',
-        delta > 0 ? 'bg-emerald-500/15 text-emerald-300' : delta < 0 ? 'bg-rose-500/15 text-rose-300' : 'bg-secondary/40 text-slate-300')}>
+        delta > 0 ? 'bg-[#164B35]/70 text-[#7EE2B8]' : delta < 0 ? 'bg-[#42221F]/70 text-[#FD9891]' : 'bg-[#22272B] text-[#9FADBC]')}>
         {t.tactic.compareDelta(delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1))}
       </div>
     </div>
@@ -724,38 +754,122 @@ function CompareRow({ label, left, right, leftClass, rightClass, strong }: {
 }
 
 const LINES: PitchLine[] = ['defence', 'midfield', 'attack']
+const SUMMARY_BAR_LINES: PitchLine[] = ['attack', 'midfield', 'defence']
+
+/** Accent de bordure gauche Atlassian selon la note moyenne du XI. */
+function xiAccentBorder(score: number): string {
+  if (score >= 88) return 'border-l-[#6CC3E0]'
+  if (score >= 75) return 'border-l-[#4BCE97]'
+  if (score >= 60) return 'border-l-[#7EE2B8]'
+  if (score >= 45) return 'border-l-[#F5CD47]'
+  return 'border-l-[#F87168]'
+}
+
+/** Barre horizontale colorée Atlassian pour chaque ligne (ATT / MID / DEF). */
+const LINE_BAR_FILL: Record<PitchLine, string> = {
+  attack: 'bg-[#F87168]',
+  midfield: 'bg-[#4BCE97]',
+  defence: 'bg-[#579DFF]',
+}
+
+/** Accent supérieur de 3px sur chaque carte de poste (palette Atlassian Dark). */
+const LINE_TOP_ACCENT: Record<LineColorKey, string> = {
+  goalkeeper: 'bg-[#F5CD47]',
+  defence: 'bg-[#579DFF]',
+  midfield: 'bg-[#4BCE97]',
+  attack: 'bg-[#F87168]',
+}
 
 function SummaryPanel({ summary, compact = false }: { summary: LineupSummary; compact?: boolean }) {
   const { t } = useI18n()
+  const accentLeft = xiAccentBorder(summary.average)
+
+  if (compact) {
+    return (
+      <section className="flex shrink-0 items-stretch gap-2 rounded-lg border border-border bg-card p-2">
+        <div className={cn(
+          'flex shrink-0 items-center justify-center gap-2 rounded-md border border-border border-l-[3px] bg-[#161A1D] px-3 py-1',
+          accentLeft,
+        )}>
+          <span className={cn('text-xl leading-none font-bold tabular-nums', scoreText(summary.average))}>{summary.average.toFixed(0)}</span>
+          <span className="flex flex-col">
+            <span className="text-[10px] tracking-wide text-[#9FADBC] uppercase">{t.tactic.xiRating.replace(':', '')}</span>
+            <span className="text-[9px] leading-tight text-[#738496]">
+              {t.tactic.phaseRatings(Math.round(summary.phases.ip), Math.round(summary.phases.oop))}
+            </span>
+          </span>
+        </div>
+        <div className="grid flex-1 grid-cols-6 gap-1.5">
+          {LINES.map((line) => {
+            const v = summary.lines[line]
+            return (
+              <StatTile key={line} label={t.tactic.lines[line]} value={v === null ? '—' : v.toFixed(0)}
+                className={cn('border-border/70 border-t-2 bg-[#161A1D]', LINE_COLORS[line].accent)}
+                valueClassName={v === null ? 'text-[#738496]' : scoreText(v)} />
+            )
+          })}
+          <StatTile label={t.tactic.avgAge} value={summary.averageAge === null ? '—' : summary.averageAge.toFixed(1)}
+            className="border-border/70 bg-[#161A1D]" />
+          <StatTile label={t.tactic.outOfPosition} value={summary.outOfPosition} title={t.tactic.outOfPositionTitle}
+            className="border-border/70 bg-[#161A1D]"
+            valueClassName={summary.outOfPosition > 0 ? 'text-[#F5CD47]' : undefined} />
+          <StatTile label={t.tactic.emptySlots} value={summary.emptySlots}
+            className="border-border/70 bg-[#161A1D]"
+            valueClassName={summary.emptySlots > 0 ? 'text-[#F5CD47]' : undefined} />
+        </div>
+      </section>
+    )
+  }
+
   return (
-    <section className={cn('flex shrink-0 items-stretch gap-2 rounded-lg border border-border bg-card', compact ? 'p-2' : 'p-2.5')}>
-      <div className={cn(
-        'flex shrink-0 items-center justify-center rounded-md ring-1',
-        compact ? 'gap-2 px-3 py-1' : 'w-24 flex-col py-1',
-        scoreColor(summary.average),
-      )}>
-        <span className={cn('leading-none font-bold tabular-nums', compact ? 'text-xl' : 'text-2xl')}>{summary.average.toFixed(0)}</span>
-        <span className={cn('flex flex-col', !compact && 'mt-1 items-center')}>
-          <span className="text-[10px] tracking-wide uppercase opacity-80">{t.tactic.xiRating.replace(':', '')}</span>
-          <span className={cn('text-[9px] leading-tight opacity-70', !compact && 'mt-1 px-1 text-center')}>
+    <section className="flex shrink-0 flex-col gap-2 rounded-lg border border-border bg-card p-2.5">
+      <div className="flex items-stretch gap-2.5">
+        {/* Bloc note du XI avec accent gauche 3px */}
+        <div className={cn(
+          'flex w-24 shrink-0 flex-col items-center justify-center rounded-md border border-border border-l-[3px] bg-[#161A1D] py-1.5',
+          accentLeft,
+        )}>
+          <span className={cn('text-2xl leading-none font-bold tabular-nums', scoreText(summary.average))}>{summary.average.toFixed(0)}</span>
+          <span className="mt-1 text-[10px] font-medium tracking-wide text-[#9FADBC] uppercase">{t.tactic.xiRating.replace(':', '')}</span>
+          <span className="mt-0.5 px-1 text-center text-[9px] leading-tight text-[#738496]">
             {t.tactic.phaseRatings(Math.round(summary.phases.ip), Math.round(summary.phases.oop))}
           </span>
-        </span>
+        </div>
+
+        {/* Barres horizontales ATT / MID / DEF */}
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+          {SUMMARY_BAR_LINES.map((line) => {
+            const v = summary.lines[line]
+            const pct = v === null ? 0 : Math.max(0, Math.min(100, v))
+            return (
+              <div key={line} className="grid grid-cols-[3.6rem_minmax(0,1fr)_1.8rem] items-center gap-2 text-[11px]">
+                <span className="truncate font-medium text-[#9FADBC]">{t.tactic.lines[line]}</span>
+                <div className="h-2 overflow-hidden rounded-full border border-border/50 bg-[#161A1D]">
+                  <div className={cn('h-full rounded-full transition-[width]', LINE_BAR_FILL[line])} style={{ width: `${pct}%` }} />
+                </div>
+                <span className={cn('text-right font-semibold tabular-nums', v === null ? 'text-[#738496]' : scoreText(v))}>
+                  {v === null ? '—' : v.toFixed(0)}
+                </span>
+              </div>
+            )
+          })}
+        </div>
       </div>
-      <div className={cn('grid flex-1 gap-1.5', compact ? 'grid-cols-6' : 'grid-cols-3')}>
-        {LINES.map((line) => {
-          const v = summary.lines[line]
-          return (
-            <StatTile key={line} label={t.tactic.lines[line]} value={v === null ? '—' : v.toFixed(0)}
-              className={cn('border-t-2', LINE_COLORS[line].accent)}
-              valueClassName={v === null ? 'text-slate-600' : scoreText(v)} />
-          )
-        })}
-        <StatTile label={t.tactic.avgAge} value={summary.averageAge === null ? '—' : summary.averageAge.toFixed(1)} />
-        <StatTile label={t.tactic.outOfPosition} value={summary.outOfPosition} title={t.tactic.outOfPositionTitle}
-          valueClassName={summary.outOfPosition > 0 ? 'text-amber-300' : undefined} />
-        <StatTile label={t.tactic.emptySlots} value={summary.emptySlots}
-          valueClassName={summary.emptySlots > 0 ? 'text-amber-300' : undefined} />
+
+      {/* Ligne méta compacte : Âge moy. · Hors poste · Postes vides */}
+      <div className="grid grid-cols-3 gap-1.5 border-t border-border/70 pt-2 text-[11px]">
+        <div className="flex items-center justify-between gap-1 rounded border border-border/60 bg-[#161A1D]/70 px-2 py-1">
+          <span className="truncate text-[#9FADBC]">{t.tactic.avgAge}</span>
+          <span className="font-semibold tabular-nums text-[#DEE4EA]">{summary.averageAge === null ? '—' : summary.averageAge.toFixed(1)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-1 rounded border border-border/60 bg-[#161A1D]/70 px-2 py-1" title={t.tactic.outOfPositionTitle}>
+          <span className="truncate text-[#9FADBC]">{t.tactic.outOfPosition}</span>
+          <span className={cn('font-semibold tabular-nums', summary.outOfPosition > 0 ? 'text-[#F5CD47]' : 'text-[#DEE4EA]')}>{summary.outOfPosition}</span>
+        </div>
+        <div className="flex items-center justify-between gap-1 rounded border border-border/60 bg-[#161A1D]/70 px-2 py-1">
+          <span className="truncate text-[#9FADBC]">{t.tactic.emptySlots}</span>
+          <span className={cn('font-semibold tabular-nums', summary.emptySlots > 0 ? 'text-[#F5CD47]' : 'text-[#DEE4EA]')}>{summary.emptySlots}</span>
+        </div>
       </div>
     </section>
   )
@@ -781,32 +895,33 @@ function SquadList({ players, roles, excludedIds, starterIds, dropActive, twoCol
   return (
     <div ref={setNodeRef}
       className={cn('min-h-full p-2 transition-colors', dropActive && 'bg-amber-500/5 outline-2 -outline-offset-4 outline-dashed outline-amber-500/50', dropActive && isOver && 'bg-amber-500/10 outline-amber-400')}>
-      <p className="mb-2 px-1 text-[11px] leading-snug text-muted-foreground">{t.tactic.squadHint}</p>
-      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-x-2 gap-y-0.5 md:grid-cols-2' : 'space-y-0.5')}>
+      <p className="mb-2 px-1 text-[11px] leading-snug text-[#9FADBC]">{t.tactic.squadHint}</p>
+      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-1.5 md:grid-cols-2' : 'space-y-1')}>
         {pool.map(({ player, best }) => {
           const available = isAvailable(player)
+          const isStarter = starterIds.has(player.id)
           const row = (
             <div onClick={() => onOpen(player.id)}
               className={cn(
-                'flex items-center gap-2 rounded-md border border-transparent px-2 py-1.5 transition-colors hover:border-border/80 hover:bg-secondary/60',
-                starterIds.has(player.id) && 'border-l-2 border-l-emerald-400 bg-emerald-500/10',
+                'flex items-center gap-2 rounded-md border border-border/60 bg-[#161A1D]/65 px-2 py-1.5 transition-colors hover:border-[#38414A] hover:bg-[#2C333A]',
+                isStarter && 'border-l-[3px] border-l-[#4BCE97] bg-[#164B35]/20 hover:bg-[#164B35]/35',
                 available ? 'cursor-grab' : 'cursor-not-allowed opacity-40',
               )}>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[13px] font-medium text-slate-100">{player.name}</span>
-                  {starterIds.has(player.id) && <span className="text-[10px] font-semibold text-emerald-400">{t.tactic.inXi}</span>}
-                  {excluded.has(player.id) && <span className="text-[10px] font-semibold text-amber-400">{t.tactic.dropped}</span>}
-                  {!available && <span className="text-[10px] font-semibold text-rose-400">{t.tactic.unavailable}</span>}
+                  <span className="truncate text-[13px] font-medium text-[#DEE4EA]">{player.name}</span>
+                  {isStarter && <span className="rounded-[3px] bg-[#164B35] px-1 py-0 text-[9px] font-bold tracking-wide text-[#7EE2B8]">{t.tactic.inXi}</span>}
+                  {excluded.has(player.id) && <span className="rounded-[3px] bg-[#332E1B] px-1 py-0 text-[9px] font-semibold text-[#F5CD47]">{t.tactic.dropped}</span>}
+                  {!available && <span className="rounded-[3px] bg-[#42221F] px-1 py-0 text-[9px] font-semibold text-[#FD9891]">{t.tactic.unavailable}</span>}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-[11px] text-[#9FADBC]">
                   {t.player.ageValue(player.age)} · {POSITIONS.filter((p) => (player.positions[p] ?? 0) >= 17).map((p) => t.positions[p]).join(' / ')}
                   {best?.rating.rated && <> · {roleName(best.role)}</>}
                 </span>
               </span>
               {excluded.has(player.id) && (
                 <Button variant="ghost" size="icon-xs" title={t.tactic.restore} aria-label={t.tactic.restore}
-                  className="text-amber-400 hover:text-amber-200"
+                  className="text-[#F5CD47] hover:text-[#F5CD47]"
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); onRestore(player.id) }}>
                   <Undo2Icon />
@@ -839,21 +954,21 @@ function UnusedList({ unused, excludedIds, twoColumns = false, onOpen }: {
   if (unused.length === 0) return <p className="px-1 py-2 text-xs text-muted-foreground">{t.tactic.unusedEmpty}</p>
   return (
     <div>
-      <p className="mb-2 px-1 text-[11px] leading-snug text-muted-foreground">{t.tactic.unusedHint}</p>
-      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-x-2 gap-y-0.5 md:grid-cols-2' : 'space-y-0.5')}>
+      <p className="mb-2 px-1 text-[11px] leading-snug text-[#9FADBC]">{t.tactic.unusedHint}</p>
+      <ul className={cn(twoColumns ? 'grid grid-cols-1 gap-1.5 md:grid-cols-2' : 'space-y-1')}>
         {unused.map(({ player, best, backupOf }) => {
           const available = isAvailable(player)
           const row = (
             <div onClick={() => onOpen(player.id)}
-              className={cn('flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-secondary/60', available ? 'cursor-grab' : 'cursor-not-allowed opacity-40')}>
+              className={cn('flex items-center gap-2 rounded-md border border-border/60 bg-[#161A1D]/65 px-2 py-1.5 transition-colors hover:border-[#38414A] hover:bg-[#2C333A]', available ? 'cursor-grab' : 'cursor-not-allowed opacity-40')}>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="truncate text-[13px] font-medium text-slate-100">{player.name}</span>
-                  {excluded.has(player.id) && <span className="text-[10px] font-semibold text-amber-400">{t.tactic.dropped}</span>}
-                  {!available && <span className="text-[10px] font-semibold text-rose-400">{t.tactic.unavailable}</span>}
-                  {backupOf && <span className="text-[10px] font-semibold text-sky-400">{t.tactic.laterBackup(t.positions[backupOf])}</span>}
+                  <span className="truncate text-[13px] font-medium text-[#DEE4EA]">{player.name}</span>
+                  {excluded.has(player.id) && <span className="rounded-[3px] bg-[#332E1B] px-1 py-0 text-[9px] font-semibold text-[#F5CD47]">{t.tactic.dropped}</span>}
+                  {!available && <span className="rounded-[3px] bg-[#42221F] px-1 py-0 text-[9px] font-semibold text-[#FD9891]">{t.tactic.unavailable}</span>}
+                  {backupOf && <span className="rounded-[3px] bg-[#164555] px-1 py-0 text-[9px] font-semibold text-[#9DD9EE]">{t.tactic.laterBackup(t.positions[backupOf])}</span>}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-[11px] text-[#9FADBC]">
                   {t.player.ageValue(player.age)} · {POSITIONS.filter((p) => (player.positions[p] ?? 0) >= 17).map((p) => t.positions[p]).join(' / ')}
                   {best?.rating.rated && <> · {roleName(best.role)}</>}
                 </span>
@@ -875,16 +990,16 @@ function UnusedList({ unused, excludedIds, twoColumns = false, onOpen }: {
 
 function BackupsList({ lineup, twoColumns = false, onOpen }: { lineup: Lineup; twoColumns?: boolean; onOpen: (id: number) => void }) {
   return (
-    <div className={cn(twoColumns ? 'grid grid-cols-1 gap-x-4 md:grid-cols-2' : 'divide-y divide-border/70')}>
+    <div className={cn(twoColumns ? 'grid grid-cols-1 gap-1.5 md:grid-cols-2' : 'space-y-1')}>
       {lineup.slots.map((s) => (
-        <div key={s.slot.id} className={cn('grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 py-1', twoColumns && 'border-b border-border/70')}>
+        <div key={s.slot.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 rounded-md border border-border/60 bg-[#161A1D]/65 px-1.5 py-1">
           <PositionChip position={s.slot.position} className="justify-center" />
-          {s.backups.length === 0 && <span className="col-span-2 text-xs text-slate-600">—</span>}
+          {s.backups.length === 0 && <span className="col-span-2 text-xs text-[#738496]">—</span>}
           {s.backups.map((b) => (
             <DraggablePlayer key={b.player.id} id={`backup-${s.slot.id}-${b.player.id}`} playerId={b.player.id}>
               <button onClick={() => onOpen(b.player.id)} title={b.player.name}
-                className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-secondary/60">
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-300">{b.player.name}</span>
+                className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-[#2C333A]">
+                <span className="min-w-0 flex-1 truncate text-xs text-[#DEE4EA]">{b.player.name}</span>
                 <RatingBadge rating={b.rating} size="sm" />
               </button>
             </DraggablePlayer>
@@ -928,21 +1043,24 @@ function PitchView({ phase, lineup, oop, view, roles, starterIds, big, label, mo
     return () => ro.disconnect()
   }, [])
   const ratio = area && area.h > 0 ? Math.min(PITCH_RATIO, area.w / area.h) : PITCH_RATIO
+  const isIp = phase === 'ip'
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {label && (
         <div className={cn('shrink-0 self-center rounded-full px-3 py-0.5 text-xs font-semibold ring-1',
-          phase === 'ip' ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' : 'bg-sky-500/15 text-sky-300 ring-sky-500/30')}>
+          isIp ? 'bg-[#164B35] text-[#7EE2B8] ring-[#2B5B47]' : 'bg-[#164555] text-[#9DD9EE] ring-[#2A5366]')}>
           {label}
         </div>
       )}
       {/* Terrain vertical sur toute la hauteur de sa zone. */}
       <div ref={areaRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center" style={{ containerType: 'size' }}>
-        <div className="relative overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1 ring-emerald-500/35"
+        <div className={cn('relative overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1', isIp ? 'ring-[#2B5B47]' : 'ring-[#2A5366]')}
           style={{
             height: '100cqh',
             width: `min(100cqw, ${PITCH_RATIO * 100}cqh)`,
-            background: 'radial-gradient(ellipse at center, rgba(16, 185, 129, 0.08) 0%, rgba(0, 0, 0, 0.42) 100%), repeating-linear-gradient(180deg, #13532d 0 10%, #166534 10% 20%)',
+            background: isIp
+              ? 'radial-gradient(ellipse at center, rgba(126, 226, 184, 0.05) 0%, rgba(0, 0, 0, 0.38) 100%), repeating-linear-gradient(180deg, #163529 0 10%, #193C2E 10% 20%)'
+              : 'radial-gradient(ellipse at center, rgba(157, 217, 238, 0.05) 0%, rgba(0, 0, 0, 0.40) 100%), repeating-linear-gradient(180deg, #152E38 0 10%, #183642 10% 20%)',
           }}>
           <PitchLines ratio={ratio} />
           {oop && !movingId && <OopShape ip={lineup} oop={oop} />}
@@ -978,15 +1096,15 @@ function OopShape({ ip, oop }: { ip: Lineup; oop: Lineup }) {
       <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
         {moves.map(({ from, to }) => (
           <line key={from.slot.id} x1={from.slot.x} y1={from.slot.y} x2={to.slot.x} y2={to.slot.y}
-            stroke="rgb(125 211 252 / 0.85)" strokeWidth="2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+            stroke="rgba(157, 217, 238, 0.8)" strokeWidth="2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
         ))}
       </svg>
       {moves.map(({ from, to }) => (
         <div key={from.slot.id} style={pitchPoint(to.slot.x, to.slot.y)}
           title={`${t.tactic.phase.oop} · ${t.positions[to.slot.position]}${from.starter ? ` · ${from.starter.player.name}` : ''}`}
-          className="pointer-events-auto absolute z-[5] flex max-w-[17%] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-sky-950/90 px-2 py-0.5 text-[11px] font-semibold text-sky-200 shadow-lg ring-1 ring-sky-400/70">
+          className="pointer-events-auto absolute z-[5] flex max-w-[17%] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-[#164555]/92 px-2 py-0.5 text-[11px] font-semibold text-[#9DD9EE] shadow-lg ring-1 ring-[#6CC3E0]/55">
           <span className="shrink-0">{t.positions[to.slot.position]}</span>
-          {from.starter && <span className="truncate font-normal text-sky-300/90">{lastName(from.starter.player.name)}</span>}
+          {from.starter && <span className="truncate font-normal text-[#9DD9EE]/85">{lastName(from.starter.player.name)}</span>}
         </div>
       ))}
     </>
@@ -1098,33 +1216,46 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
     : null
   const fam = starter?.player.positions[position]
   const backup = slot.backups[0]
-  const line = LINE_COLORS[lineColorOf(position)]
+  const lineKey = lineColorOf(position)
+  const line = LINE_COLORS[lineKey]
+  const piList = slot.tacticSlot.instructions ?? []
+  const hasFooter = Boolean(backup) || piList.length > 0
   // Pas de photo dans l'écran Tactique : la note précède le nom, qui prend toute la largeur de la carte.
-  const s = { bar: 'text-[0.85em]', name: 'text-[1em]', meta: 'text-[0.82em]', body: 'p-[0.5em]' }
+  const s = { bar: 'text-[0.82em]', name: 'text-[0.98em]', meta: 'text-[0.79em]', body: 'px-[0.45em] py-[0.25em]' }
 
   return (
     <div ref={setNodeRef} data-slot={`${phase}:${slot.slot.id}`} style={{ ...pitchPoint(slot.slot.x, slot.slot.y), fontSize: cardFont(big) }}
       className={cn(
-        // 19 % de large : 5 cartes tiennent côte à côte sur une ligne ; style C4 (bordures nettes, contraste élevé)
-        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-md border bg-slate-950/95 shadow-xl shadow-black/50 backdrop-blur-sm transition',
-        isOver ? 'scale-105 border-amber-300 ring-2 ring-amber-300/60' : 'border-slate-700/80 hover:border-slate-500/80',
+        // 19 % de large : 5 cartes tiennent côte à côte sur une ligne ; carte Atlassian Dark surélevée
+        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-[#22272B]/95 shadow-lg shadow-black/40 backdrop-blur-sm transition',
+        isOver ? 'scale-105 border-[#F5CD47] ring-2 ring-[#F5CD47]/40' : 'border-[#38414A] hover:border-[#738496]',
         cardDragging && 'opacity-30',
       )}>
-      {/* Barre colorée selon la ligne : poste (poignée de déplacement) et rôle */}
-      <div className={cn('flex items-center gap-[0.3em] px-[0.3em] py-[0.15em]', NARROW.bar, line.bar, s.bar)}>
+      {/* Barre d'accent supérieure 3px selon la ligne (GK / DEF / MID / ATT) */}
+      <div className={cn('h-[3px] w-full', LINE_TOP_ACCENT[lineKey])} />
+
+      {/* En-tête sombre épuré : lozenge de poste (poignée de déplacement), sélecteur de rôle, verrou */}
+      <div className={cn('flex items-center gap-[0.3em] px-[0.4em] pt-[0.35em] pb-[0.15em]', NARROW.bar, s.bar)}>
         <span ref={setHandleRef} {...handleListeners} {...handleAttributes}
           title={isGk ? undefined : t.tactic.dragCard}
-          className={cn('flex h-[1.7em] shrink-0 touch-none items-center rounded bg-black/25 px-[0.35em] font-bold', !isGk && 'cursor-grab hover:bg-black/40')}>
-          {!isGk && <GripVerticalIcon className="-ml-0.5 size-[1.1em] opacity-70" />}
+          className={cn(
+            'flex h-[1.65em] shrink-0 touch-none items-center rounded-[4px] px-[0.35em] font-bold',
+            line.soft,
+            !isGk && 'cursor-grab hover:brightness-115',
+          )}>
+          {!isGk && <GripVerticalIcon className="-ml-0.5 size-[1.05em] opacity-75" />}
           {t.positions[position]}
         </span>
         <RolePicker roles={roles} value={slot.shape.roleId} current={slot.role} position={position} phase={phase} player={slot.starter?.player} onChange={onRole}
-          className={cn('h-[1.7em] flex-1 font-medium text-current hover:bg-black/20', NARROW.role)} />
+          className={cn('h-[1.65em] flex-1 font-medium text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]', NARROW.role)} />
         <button onClick={onPin} onPointerDown={(e) => e.stopPropagation()}
           title={slot.tacticSlot.pinned ? t.tactic.unpinTitle : t.tactic.pinTitle}
           aria-label={slot.tacticSlot.pinned ? t.tactic.unpinTitle : t.tactic.pinTitle}
-          className={cn('flex h-[1.7em] shrink-0 items-center rounded px-[0.3em] hover:bg-black/40', slot.tacticSlot.pinned ? 'bg-black/30' : 'opacity-50 hover:opacity-100')}>
-          {slot.tacticSlot.pinned ? <LockIcon className="size-[1.1em]" /> : <LockOpenIcon className="size-[1.1em]" />}
+          className={cn(
+            'flex h-[1.65em] shrink-0 items-center rounded px-[0.28em] transition-opacity hover:bg-[#2C333A]',
+            slot.tacticSlot.pinned ? 'bg-[#1C2B41] text-[#85B8FF] opacity-100' : 'text-[#9FADBC] opacity-45 hover:opacity-100',
+          )}>
+          {slot.tacticSlot.pinned ? <LockIcon className="size-[1.05em]" /> : <LockOpenIcon className="size-[1.05em]" />}
         </button>
       </div>
 
@@ -1132,11 +1263,11 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
         <DraggablePlayer id={`xi-${phase}-${slot.slot.id}`} playerId={starter.player.id}>
           <div className={cn('group/body relative cursor-grab', s.body)} onClick={() => onOpen(starter.player.id)}>
             <div className="flex items-start gap-[0.35em]">
-              <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-white hover:underline', s.name)} title={starter.player.name}>
+              <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-[#DEE4EA] hover:underline', s.name)} title={starter.player.name}>
                 {starter.player.name}
               </div>
             </div>
-            <div className={cn('mt-[0.25em] truncate text-slate-400', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
+            <div className={cn('mt-[0.2em] truncate text-[#9FADBC]', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
               {/* note moyenne en match de la saison, en tête : visible même quand la ligne est tronquée */}
               {starter.player.avgRating != null && (
                 <><AvgRating value={starter.player.avgRating} matches={starter.player.ratedMatches} className="px-[0.25em] text-[0.95em]" />{' · '}</>
@@ -1146,15 +1277,15 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
               {' · '}<FamiliarityTag value={fam} />
             </div>
             {starter.rating.rated && (
-              <StatBar value={starter.rating.score} max={100} kind="score" className="mt-[0.3em] h-[0.22em]" />
+              <StatBar value={starter.rating.score} max={100} kind="score" className="mt-[0.28em] h-[0.22em]" />
             )}
             {/* « retirer du XI » au survol, pour laisser toute la place au nom */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button onClick={(e) => { e.stopPropagation(); onRemove() }} onPointerDown={(e) => e.stopPropagation()}
                   aria-label={t.tactic.removeFromXi}
-                  className="absolute top-0.5 right-0.5 rounded bg-slate-950/90 p-0.5 text-slate-500 opacity-0 transition group-hover/body:opacity-100 hover:bg-rose-500/20 hover:text-rose-300 focus-visible:opacity-100">
-                  <XIcon className="size-[1.1em]" />
+                  className="absolute top-0.5 right-0.5 rounded bg-[#22272B]/95 p-0.5 text-[#738496] opacity-0 transition group-hover/body:opacity-100 hover:bg-[#42221F] hover:text-[#FD9891] focus-visible:opacity-100">
+                  <XIcon className="size-[1.05em]" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>{t.tactic.removeFromXi}</TooltipContent>
@@ -1162,44 +1293,44 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
           </div>
         </DraggablePlayer>
       ) : (
-        <div className={cn('text-muted-foreground', s.body, s.meta)}>{t.tactic.dropHere}</div>
+        <div className={cn('text-[#738496]', s.body, s.meta)}>{t.tactic.dropHere}</div>
       )}
 
       {dropHint && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-amber-400 px-[0.5em] py-[0.15em] text-center text-[0.85em] font-semibold text-slate-950">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-[#F5CD47] px-[0.5em] py-[0.15em] text-center text-[0.85em] font-semibold text-[#1D2125]">
           {dropHint}
         </div>
       )}
 
       {/* Vue combinée : rôle sans ballon quand il change */}
       {oopRole && oopRole.id !== slot.role.id && (
-        <div className={cn('truncate border-t border-sky-400/20 bg-sky-500/15 px-[0.6em] py-[0.15em] text-sky-200', s.meta)}
+        <div className={cn('truncate border-t border-[#6CC3E0]/20 bg-[#164555]/75 px-[0.45em] py-[0.15em] text-[#9DD9EE]', s.meta)}
           title={`${t.tactic.phase.oop} : ${roleName(oopRole)}`}>
-          <span className="text-sky-400/80">{t.tactic.oopShort}</span> {roleName(oopRole)}
+          <span className="opacity-75">{t.tactic.oopShort}</span> {roleName(oopRole)}
         </div>
       )}
 
-      {/* Consignes individuelles actives sur le poste (clic → onglet Instructions › Joueurs) */}
-      {(slot.tacticSlot.instructions?.length ?? 0) > 0 && (
-        <button type="button" onClick={onInstructions} onPointerDown={(e) => e.stopPropagation()}
-          title={`${slot.tacticSlot.instructions!.map((k) => t.tactic.playerInstructions[k]).join(' · ')} — ${t.tactic.piClickHint}`}
-          className={cn('flex w-full items-center gap-[0.35em] border-t border-emerald-400/15 bg-emerald-500/10 px-[0.6em] py-[0.12em] text-left text-emerald-200 transition-colors hover:bg-emerald-500/20', s.meta)}>
-          <span className="shrink-0 font-semibold text-emerald-400">{t.tactic.piBadge(slot.tacticSlot.instructions!.length)}</span>
-          <span className="min-w-0 flex-1 truncate opacity-90">
-            {slot.tacticSlot.instructions!.map((k) => t.tactic.playerInstructions[k]).join(', ')}
-          </span>
-        </button>
-      )}
-
-      {/* Remplaçant du poste, dans toutes les vues */}
-      {backup && (
-        <div className={cn('flex items-center gap-[0.4em] border-t border-white/5 bg-black/20 px-[0.6em] py-[0.15em] text-slate-400', s.meta)}
-          title={`${backup.player.name} — ${t.tactic.nextBackup}`}>
-          <span className="text-slate-600">↳</span>
-          <span className="min-w-0 flex-1 truncate">{backup.player.name}</span>
-          <span className={cn('font-semibold tabular-nums', backup.rating.rated ? scoreText(backup.rating.score) : 'text-slate-600')}>
-            {backup.rating.rated ? backup.rating.score.toFixed(0) : '—'}
-          </span>
+      {/* Pied unifié : doublure à gauche + pastille compacte « N PI » cliquable à droite */}
+      {hasFooter && (
+        <div className={cn('flex items-center gap-[0.35em] border-t border-[#2C333A] bg-[#161A1D]/65 px-[0.45em] py-[0.18em] text-[#9FADBC]', s.meta)}>
+          {backup ? (
+            <div className="flex min-w-0 flex-1 items-center gap-[0.3em]" title={`${backup.player.name} — ${t.tactic.nextBackup}`}>
+              <span className="text-[#738496]">↳</span>
+              <span className="min-w-0 flex-1 truncate">{backup.player.name}</span>
+              <span className={cn('shrink-0 font-semibold tabular-nums', backup.rating.rated ? scoreText(backup.rating.score) : 'text-[#738496]')}>
+                {backup.rating.rated ? backup.rating.score.toFixed(0) : '—'}
+              </span>
+            </div>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {piList.length > 0 && (
+            <button type="button" onClick={onInstructions} onPointerDown={(e) => e.stopPropagation()}
+              title={`${piList.map((k) => t.tactic.playerInstructions[k]).join(' · ')} — ${t.tactic.piClickHint}`}
+              className="shrink-0 rounded-[3px] bg-[#164B35] px-[0.35em] py-[0.05em] text-[0.92em] font-semibold text-[#7EE2B8] transition-colors hover:bg-[#164B35]/80">
+              {t.tactic.piBadge(piList.length)}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -1209,10 +1340,18 @@ function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers
 function PitchLines({ ratio }: { ratio: number }) {
   const w = ratio * 100
   const mid = w / 2
+  const innerW = w - 4
   return (
     <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${w} 100`}>
-      <g fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="0.35">
-        <rect x="2" y="2" width={w - 4} height="96" />
+      {/* 5 couloirs verticaux discrets (demi-espaces tactiques) */}
+      <g fill="none" stroke="rgba(143,191,171,0.09)" strokeWidth="0.3" strokeDasharray="1.8 1.8">
+        {[1, 2, 3, 4].map((lane) => {
+          const x = 2 + (innerW * lane) / 5
+          return <line key={lane} x1={x} y1="2" x2={x} y2="98" />
+        })}
+      </g>
+      <g fill="none" stroke="rgba(143,191,171,0.34)" strokeWidth="0.35">
+        <rect x="2" y="2" width={innerW} height="96" />
         <line x1="2" y1="50" x2={w - 2} y2="50" />
         <circle cx={mid} cy="50" r="9" />
         <rect x={mid - 22} y="2" width="44" height="15" />
@@ -1222,7 +1361,7 @@ function PitchLines({ ratio }: { ratio: number }) {
         <rect x={mid - 10} y="92.5" width="20" height="5.5" />
         <path d={`M ${mid - 7.5} 83 A 9 9 0 0 1 ${mid + 7.5} 83`} />
       </g>
-      <g fill="rgba(255,255,255,0.32)">
+      <g fill="rgba(143,191,171,0.38)">
         <circle cx={mid} cy="50" r="0.6" />
         <circle cx={mid} cy="12" r="0.5" />
         <circle cx={mid} cy="88" r="0.5" />
