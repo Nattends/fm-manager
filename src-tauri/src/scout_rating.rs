@@ -9,8 +9,9 @@
 use serde::Deserialize;
 use std::sync::{Arc, Mutex};
 
-/// Partie fixe d'une fiche joueur `FMS8` / `FMS9` (voir `scouting_snapshot`), avant le nom [u8 + texte].
+/// Partie fixe d'une fiche joueur `FMS8` / `FMS9`, puis `FMSA` (voir `scouting_snapshot`), avant le nom [u8 + texte].
 const RECORD_FIXED: usize = 141;
+const RECORD_FIXED_ADVANCED: usize = 147;
 const POSITIONS: usize = 15;
 const VALUES: usize = 54;
 
@@ -64,6 +65,10 @@ pub struct Stats {
   pub crosses_done: f64,
   pub saves: f64,
   pub conceded: f64,
+  /// Présents seulement dans les bases FMSA et suivantes.
+  pub key_passes: Option<f64>,
+  pub pressures_completed: Option<f64>,
+  pub np_xg: Option<f64>,
 }
 
 /// Champs d'un joueur utilisés par les calculs (comme `ScoutPlayer`, mêmes conversions que `readPlayer`).
@@ -114,8 +119,8 @@ fn date_at(r: &[u8], at: usize) -> Option<GameDate> {
   (year != 0).then_some(GameDate { day, year })
 }
 
-/// Fiche fixe d'un joueur `FMS8` (voir `readPlayer`).
-fn read_player(r: &[u8]) -> Player {
+/// Fiche fixe d'un joueur `FMS8` à `FMSA` (voir `readPlayer`).
+fn read_player(r: &[u8], advanced: bool) -> Player {
   let at = POSITIONS + VALUES;
   let index = |v: u32| if v == NONE { -1 } else { v as i32 };
   // [naissance 4][nation 2][club 4][propriétaire 4][fin de contrat 4][salaire 4][valeur 4][notes 2 + 1][stats…]
@@ -151,7 +156,11 @@ fn read_player(r: &[u8]) -> Player {
     crosses_done: u(15),
     saves: r[s + 39] as f64,
     conceded: r[s + 40] as f64,
+    key_passes: advanced.then(|| u16_at(r, s + 41) as f64),
+    pressures_completed: advanced.then(|| u16_at(r, s + 43) as f64),
+    np_xg: advanced.then(|| u16_at(r, s + 45) as f64 / 100.0),
   });
+  let ability = s + if advanced { 47 } else { 41 };
   Player {
     birth: date_at(r, at).unwrap_or(GameDate { day: 1, year: 2000 }),
     club: index(u32_at(r, at + 6)),
@@ -166,16 +175,19 @@ fn read_player(r: &[u8]) -> Player {
       if left.min(right) >= 80 { 0 } else if left > right { 1 } else { 2 }
     },
     stats,
-    ca: Some(r[s + 41]).filter(|&v| v != 0),
-    pa: Some(r[s + 42]).filter(|&v| v != 0),
+    ca: Some(r[ability]).filter(|&v| v != 0),
+    pa: Some(r[ability + 1]).filter(|&v| v != 0),
   }
 }
 
-/// Lit une base `FMS8` / `FMS9` ; None pour un autre format (le front calcule alors lui-même).
+/// Lit une base `FMS8` à `FMSA` ; None pour un autre format (le front calcule alors lui-même).
 pub fn matrix(d: &[u8]) -> Option<Matrix> {
-  if !matches!(d.get(..4), Some(b"FMS8" | b"FMS9")) {
-    return None;
-  }
+  let advanced = match d.get(..4)? {
+    b"FMS8" | b"FMS9" => false,
+    b"FMSA" => true,
+    _ => return None,
+  };
+  let record_fixed = if advanced { RECORD_FIXED_ADVANCED } else { RECORD_FIXED };
   let refreshed_at = u64::from_le_bytes(d.get(4..12)?.try_into().ok()?);
   let leagues = {
     // championnats : juste avant les clubs, après l'en-tête [chemin][date]
@@ -197,11 +209,11 @@ pub fn matrix(d: &[u8]) -> Option<Matrix> {
   let mut shown = Vec::with_capacity(count * VALUES);
   let mut players = Vec::with_capacity(count);
   for _ in 0..count {
-    let record = d.get(p..p + RECORD_FIXED + 1)?;
+    let record = d.get(p..p + record_fixed + 1)?;
     positions.extend_from_slice(&record[..POSITIONS]);
     shown.extend(record[POSITIONS..POSITIONS + VALUES].iter().map(|&v| displayed(v)));
-    players.push(read_player(record));
-    p += RECORD_FIXED + 1 + record[RECORD_FIXED] as usize;
+    players.push(read_player(record, advanced));
+    p += record_fixed + 1 + record[record_fixed] as usize;
   }
   (p <= d.len()).then_some(Matrix { refreshed_at, count, positions, shown, players, club_league, leagues })
 }
@@ -441,6 +453,30 @@ pub fn part_tenths(m: &Matrix, req: &Request, parts: &[Part]) -> Result<Vec<u16>
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn reads_optional_advanced_stats() {
+    let mut record = vec![0u8; RECORD_FIXED_ADVANCED];
+    let s = POSITIONS + VALUES + 29;
+    record[s..s + 2].copy_from_slice(&900u16.to_le_bytes());
+    record[s + 41..s + 43].copy_from_slice(&7u16.to_le_bytes());
+    record[s + 43..s + 45].copy_from_slice(&33u16.to_le_bytes());
+    record[s + 45..s + 47].copy_from_slice(&350u16.to_le_bytes());
+    record[s + 47] = 158;
+    record[s + 48] = 160;
+    let player = read_player(&record, true);
+    let stats = player.stats.unwrap();
+    assert_eq!((stats.key_passes, stats.pressures_completed, stats.np_xg), (Some(7.0), Some(33.0), Some(3.5)));
+    assert_eq!((player.ca, player.pa), (Some(158), Some(160)));
+
+    let mut old = vec![0u8; RECORD_FIXED];
+    old[s..s + 2].copy_from_slice(&900u16.to_le_bytes());
+    old[s + 41] = 158;
+    old[s + 42] = 160;
+    let player = read_player(&old, false);
+    assert_eq!(player.stats.unwrap().key_passes, None);
+    assert_eq!((player.ca, player.pa), (Some(158), Some(160)));
+  }
 
   #[test]
   fn interpolates_like_the_front() {

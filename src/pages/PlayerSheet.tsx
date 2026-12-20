@@ -1,5 +1,5 @@
 import { ArrowLeftRightIcon, EllipsisIcon, PencilIcon, RefreshCwIcon, SearchIcon, Trash2Icon, UserXIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useAppNavigation } from '@/lib/appNavigation'
 import { askConfirm } from '@/lib/confirm'
 import { cn } from '@/lib/utils'
@@ -32,6 +32,7 @@ import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
 import { PlayerForm } from './PlayerForm'
+import { PlayerStatsTab } from './PlayerStatsTab'
 import { ReplacementsTab } from './ReplacementsTab'
 
 const TAB_TRIGGER = 'flex-none px-3 text-[#9FADBC] hover:text-[#DEE4EA] data-active:text-[#85B8FF] data-active:after:bg-[#579DFF] data-[state=active]:text-[#85B8FF] data-[state=active]:after:bg-[#579DFF]'
@@ -46,6 +47,10 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
   const [roleSearch, setRoleSearch] = useState('')
   const [playedOnly, setPlayedOnly] = useState(true)
   const playerHistory = usePlayerHistory({ playerId })
+  const subjectsKey = useMemo(
+    () => [...new Set(playerHistory.map((entry) => entry.subject))].sort().join('\n'),
+    [playerHistory],
+  )
   const [tab, setTab] = useState('attributes')
   // rôle survolé / épinglé : ses attributs clés ressortent dans l'onglet Attributs, ses postes sur le mini-terrain
   const focus = useRoleFocus()
@@ -175,9 +180,10 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
         {/* Corps : onglets, et le mini-terrain des postes sur le côté en ≥ xl (intégré sous les attributs en < xl) */}
         <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 min-w-0 flex-1 gap-0">
-          <TabsList variant="line" className="w-full justify-start border-b border-border bg-card px-4 xl:px-5">
+          <TabsList variant="line" className="w-full justify-start overflow-x-auto border-b border-border bg-card px-4 xl:px-5">
             <TabsTrigger value="attributes" className={TAB_TRIGGER}>{t.player.tabAttributes}</TabsTrigger>
             <TabsTrigger value="roles" className={TAB_TRIGGER}>{t.player.tabRoles}</TabsTrigger>
+            <TabsTrigger value="stats" className={TAB_TRIGGER}>{t.player.tabStats}</TabsTrigger>
             <TabsTrigger value="replacements" className={TAB_TRIGGER}>{t.player.tabReplacements}</TabsTrigger>
             <TabsTrigger value="contract" className={TAB_TRIGGER}>{t.player.tabContract}</TabsTrigger>
             <TabsTrigger value="history" className={TAB_TRIGGER}>{t.history.tab}</TabsTrigger>
@@ -255,6 +261,10 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
               </div>
               {ratings.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t.tactic.noRole}</p>}
             </div>
+          </TabsContent>
+
+          <TabsContent value="stats" className="flex min-h-0 flex-col bg-background">
+            <PlayerStatsTab player={player} subjectsKey={subjectsKey} />
           </TabsContent>
 
           <TabsContent value="replacements" className="flex min-h-0 flex-col bg-background">

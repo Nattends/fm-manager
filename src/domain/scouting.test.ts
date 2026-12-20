@@ -20,7 +20,8 @@ interface Fake {
   /** Notes de la saison : somme des notes×10 et matchs. */
   ratings?: [number, number]
   /** Stats de la saison (FMS5) : minutes, titularisations, entrées, buts, passes D, HdM, puis 9 u16 (xG et xA ×100) ;
-   * FMS6 : puis 7 u16 (fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis) et 2 u8 (arrêts, encaissés). */
+   * FMS6 : puis 7 u16 (fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis) et 2 u8 (arrêts, encaissés) ;
+   * FMSA : puis 3 u16 (key passes, pressures completed, NP-xG ×100). */
   stats?: number[]
   /** CA et PA (FMS7), absents = inconnus (0). */
   ability?: [number, number]
@@ -30,16 +31,17 @@ interface Fake {
 }
 
 /**
- * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMS8` = championnats sans leurs noms,
- * `FMS7` = sans championnats, `FMS6` = sans CA ni PA, `FMS5` = sans les stats étendues, `FMS4` = sans les stats,
- * `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
+ * Même format que `scouting_snapshot` (src-tauri/src/fm_save.rs) ; `FMSA` = avec key passes, pressures completed et NP-xG,
+ * `FMS9` = sans ces trois stats, `FMS8` = championnats sans leurs noms, `FMS7` = sans championnats, `FMS6` = sans CA ni PA,
+ * `FMS5` = sans les stats étendues, `FMS4` = sans les stats, `FMS3` = sans les notes, `FMS2` = sans la valeur non plus.
  * Clubs : nom, nation, championnat (index dans `leagues`, absent = inconnu).
  * Championnats : règle, nation, nom complet et nom court (vides par défaut).
  */
 function encode(
-  clubs: [string, number, number?][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' | 'FMS8' | 'FMS9' = 'FMS9',
+  clubs: [string, number, number?][], players: Fake[], magic: 'FMS2' | 'FMS3' | 'FMS4' | 'FMS5' | 'FMS6' | 'FMS7' | 'FMS8' | 'FMS9' | 'FMSA' = 'FMSA',
   leagues: [string, number, string?, string?][] = LEAGUES,
 ): Uint8Array {
+  const version = magic === 'FMSA' ? 10 : Number(magic.slice(3))
   const out: number[] = []
   const u16 = (v: number) => out.push(v & 255, (v >> 8) & 255)
   const u32 = (v: number) => out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255)
@@ -48,17 +50,17 @@ function encode(
   for (let i = 0; i < 8; i++) out.push(0)
   text16('C:/save.fm')
   u16(228); u16(2026)
-  if (magic >= 'FMS8') {
+  if (version >= 8) {
     u16(leagues.length)
     for (const [rule, nation, full, short] of leagues) {
       u16(nation); text16(rule)
-      if (magic >= 'FMS9') { text16(full ?? ''); text16(short ?? '') }
+      if (version >= 9) { text16(full ?? ''); text16(short ?? '') }
     }
   }
   u32(clubs.length)
   for (const [name, nation, league] of clubs) {
     u16(nation)
-    if (magic >= 'FMS8') u16(league ?? 0xffff)
+    if (version >= 8) u16(league ?? 0xffff)
     text16(name)
   }
   u32(players.length)
@@ -71,14 +73,15 @@ function encode(
     u32(p.owner ?? 0xffffffff)
     u16(181); u16(2029)
     u32(p.wage ?? 0)
-    if (magic !== 'FMS2') u32(p.value ?? 0xffffffff)
-    if (magic >= 'FMS4') { u16(p.ratings?.[0] ?? 0); out.push(p.ratings?.[1] ?? 0) }
-    if (magic >= 'FMS5') {
-      const s = p.stats ?? new Array(24).fill(0)
+    if (version >= 3) u32(p.value ?? 0xffffffff)
+    if (version >= 4) { u16(p.ratings?.[0] ?? 0); out.push(p.ratings?.[1] ?? 0) }
+    if (version >= 5) {
+      const s = p.stats ?? new Array(27).fill(0)
       u16(s[0]); out.push(...s.slice(1, 6)); s.slice(6, 15).forEach(u16)
-      if (magic >= 'FMS6') { s.slice(15, 22).forEach(u16); out.push(s[22] ?? 0, s[23] ?? 0) }
+      if (version >= 6) { s.slice(15, 22).forEach(u16); out.push(s[22] ?? 0, s[23] ?? 0) }
+      if (version >= 10) s.slice(24, 27).forEach(u16)
     }
-    if (magic >= 'FMS7') out.push(...(p.ability ?? [0, 0]))
+    if (version >= 7) out.push(...(p.ability ?? [0, 0]))
     const b = new TextEncoder().encode(p.name)
     out.push(b.length, ...b)
   }
@@ -91,7 +94,7 @@ const LEAGUES: [string, number][] = [['esp_first', 170], ['ned_prm_euro_teams', 
 const CLUBS: [string, number, number?][] = [['Real Sociedad', 170, 0], ['Feyenoord', 158, 1]]
 const FAKES: Fake[] = [
   { name: 'Mikel Oyarzábal', birthYear: 1997, nation: 170, club: 0, positions: ST, finishing: 85, wage: 37043, value: 64_427_392, ratings: [610, 9],
-    stats: [720, 8, 1, 5, 2, 1, 210, 180, 6, 4, 9, 25, 12, 431, 160, 7, 11, 20, 9, 3, 15, 4, 0, 0], ability: [158, 160] },
+    stats: [720, 8, 1, 5, 2, 1, 210, 180, 6, 4, 9, 25, 12, 431, 160, 7, 11, 20, 9, 3, 15, 4, 0, 0, 7, 33, 350], ability: [158, 160] },
   { name: 'Orri Óskarsson', birthYear: 2004, nation: 148, club: 0, positions: ST, finishing: 70, wage: 42951, value: 71_604_775, ratings: [476, 7],
     ability: [140, 172] },
   { name: 'Igor Zubeldia', birthYear: 1997, nation: 170, club: 0, positions: DC, finishing: 20, value: 29_765_456 },
@@ -266,8 +269,14 @@ describe('base de scouting', () => {
       minutes: 720, starts: 8, subs: 1, goals: 5, assists: 2, pom: 1, passes: 210, passesDone: 180, tackles: 6, tacklesWon: 4,
       dribbles: 9, shots: 25, shotsOnTarget: 12, xg: 4.31, xa: 1.6, extended: true,
       fouls: 7, fouled: 11, aerials: 20, aerialsWon: 9, offsides: 3, crosses: 15, crossesDone: 4, saves: 0, conceded: 0,
+      keyPasses: 7, pressuresCompleted: 33, npXg: 3.5,
     })
     expect(db.players[2].stats).toBeNull()
+    const previous = decodeScouting(encode(CLUBS, FAKES, 'FMS9'))!
+    expect(previous.players[0].stats?.keyPasses).toBeUndefined()
+    expect(previous.players[0].stats?.pressuresCompleted).toBeUndefined()
+    expect(previous.players[0].stats?.npXg).toBeUndefined()
+    expect(previous.players[0]).toMatchObject({ ca: 158, pa: 160, name: 'Mikel Oyarzábal' })
     // base de la v0.24 (FMS5) : sans les stats étendues
     const old = decodeScouting(encode(CLUBS, FAKES, 'FMS5'))!
     expect(old.players[0].stats).toMatchObject({ xa: 1.6, extended: false, fouls: 0 })
@@ -346,8 +355,8 @@ describe('base de scouting', () => {
 describe('fiche archivée et identité', () => {
   it('décode une fiche seule comme dans la base', () => {
     const one = encode([], [FAKES[0]])
-    const record = one.subarray(one.length - (141 + 1 + new TextEncoder().encode(FAKES[0].name).length))
-    const p = decodeScoutRecord(record)!
+    const record = one.subarray(one.length - (147 + 1 + new TextEncoder().encode(FAKES[0].name).length))
+    const p = decodeScoutRecord(record, 'FMSA')!
     const { index: _i, ...expected } = decodeScouting(one)!.players[0]
     expect(p).toMatchObject(expected)
     expect(decodeScoutRecord(record.subarray(0, 100))).toBeNull()

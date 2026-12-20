@@ -1,5 +1,6 @@
 import type { AttributeGroup, AttributeKey } from '../domain/attributes'
 import type { OutputGroup } from '../domain/moneyball'
+import type { NightingaleStat } from '../domain/nightingale'
 import type { Section, SubPage } from '../domain/navigation'
 import type { SeasonStat } from '../domain/seasonStats'
 import type { FamiliarityLevel, Position } from '../domain/positions'
@@ -249,6 +250,7 @@ export const en = {
     footValue: (foot: string) => `${foot} foot`,
     tabAttributes: 'Attributes',
     tabRoles: 'Roles',
+    tabStats: 'Stats',
     tabContract: 'Contract & notes',
     tabReplacements: 'Replacements',
     searchRole: 'Search a role…',
@@ -835,6 +837,7 @@ export const en = {
       pom: { short: 'PoM', label: 'Player of the match', long: 'Player of the match awards' },
       goals90: { short: 'Gls/90', label: 'Goals', long: 'Goals per 90 minutes' },
       xg90: { short: 'xG/90', label: 'xG', long: 'Expected goals per 90 minutes' },
+      npXg90: { short: 'NP-xG/90', label: 'Non-penalty xG', long: 'Non-penalty expected goals per 90 minutes' },
       xgDiff: { short: 'G−xG', label: 'Goals − xG', long: 'Goals minus expected goals: above 0 = finishes better than his chances suggest' },
       shots90: { short: 'Sh/90', label: 'Shots', long: 'Shots per 90 minutes' },
       shotsOnTarget90: { short: 'SoT/90', label: 'Shots on target', long: 'Shots on target per 90 minutes' },
@@ -843,11 +846,13 @@ export const en = {
       xgPerShot: { short: 'xG/Sh', label: 'xG per shot', long: 'Expected goals per shot: quality of the chances (10 shots or more)' },
       assists90: { short: 'Ast/90', label: 'Assists', long: 'Assists per 90 minutes' },
       xa90: { short: 'xA/90', label: 'xA', long: 'Expected assists per 90 minutes' },
+      keyPasses90: { short: 'KP/90', label: 'Key passes', long: 'Key passes per 90 minutes' },
       passes90: { short: 'Pas/90', label: 'Passes', long: 'Passes attempted per 90 minutes' },
       passPct: { short: 'Pas %', label: 'Pass completion', long: 'Pass completion (20 passes or more)' },
       dribbles90: { short: 'Drb/90', label: 'Dribbles', long: 'Dribbles per 90 minutes' },
       tacklesWon90: { short: 'Tck/90', label: 'Tackles won', long: 'Tackles won per 90 minutes' },
       tackleWinPct: { short: 'Tck %', label: 'Tackle success', long: 'Share of tackles won (10 tackles or more)' },
+      pressuresCompleted90: { short: 'Pres C/90', label: 'Pressures completed', long: 'Pressures completed per 90 minutes' },
       crosses90: { short: 'Crs/90', label: 'Crosses', long: 'Crosses attempted per 90 minutes' },
       crossPct: { short: 'Crs %', label: 'Cross completion', long: 'Share of crosses completed (10 crosses or more)' },
       aerialsWon90: { short: 'Hdr/90', label: 'Aerial duels won', long: 'Aerial duels won per 90 minutes' },
@@ -874,6 +879,27 @@ export const en = {
     groupName: {
       gk: 'goalkeepers', cb: 'centre-backs', fb: 'full-backs', dm: 'defensive midfielders', mid: 'midfielders', att: 'attackers',
     } satisfies Record<OutputGroup, string>,
+    playerNotFound: 'This player was not found in the scouting database for the active save.',
+    nightingaleTitle: 'Completeness profile',
+    nightingaleValues: 'Key values',
+    comparisonScope: 'Compared with',
+    scopeLeague: 'His league',
+    scopeNearby: 'Nearby levels (±5)',
+    scopeAll: 'Whole database',
+    scopeNearbyCount: (n: number) => `${n} other league${n > 1 ? 's' : ''} within ±5 level points`,
+    nightingaleLabel: {
+      aerialWinPct: 'Hdr %', pressuresCompleted90: 'Pres C/90', goals: 'Goals', npXg90: 'NP-xG/90', shots90: 'Shot/90',
+      shotAccuracy: 'Shot %', xa90: 'xA/90', keyPasses90: 'KP/90', dribbles90: 'Drb/90', aerialsWon90: 'Hdrs W/90',
+    } satisfies Record<NightingaleStat, string>,
+    nightingalePercentile: (p: number | null) => (p === null ? 'P–' : `P${p}`),
+    nightingaleAxis: (label: string, value: string, percentile: string, sample: number) => `${label}: ${value} · ${percentile} · ${sample.toLocaleString()} player${sample === 1 ? '' : 's'}`,
+    nightingaleHint: (group: string, minutes: number, minSample: number, scope: string) =>
+      `Radius = percentile among ${group} with ${minutes}+ minutes · ${scope}. Ties count half. Grey = unknown or fewer than ${minSample} players.`,
+    nightingaleRefresh: 'Refresh the scouting database to show NP-xG/90, Pres C/90 and KP/90.',
+    comparisonNoGroup: 'No position group: comparison unavailable.',
+    comparisonNoStats: 'No detailed statistic available for this player.',
+    comparisonNoLeague: 'His league is unknown in the scouting database.',
+    comparisonNoNearby: 'Nearby levels are unavailable: his league level or leagues within 5 points are unknown.',
   },
   moneyball: {
     title: 'Moneyball',

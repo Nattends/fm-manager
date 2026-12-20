@@ -6,8 +6,19 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Partie fixe d'une fiche joueur `FMS8` (voir `scouting_snapshot`), avant le nom [u8 + texte].
+/// Partie fixe d'une fiche joueur `FMS8` / `FMS9`, puis `FMSA` (voir `scouting_snapshot`), avant le nom [u8 + texte].
 const RECORD_FIXED: usize = 141;
+/// `FMSA` = version 10.
+const RECORD_FIXED_ADVANCED: usize = 147;
+
+fn record_fixed(d: &[u8]) -> Option<usize> {
+  match d.get(..4)? {
+    b"FMS8" | b"FMS9" => Some(RECORD_FIXED),
+    b"FMSA" => Some(RECORD_FIXED_ADVANCED),
+    _ => None,
+  }
+}
+
 /// Décalages dans la fiche : naissance (jour, année u16), club et club propriétaire (u32).
 const BIRTH_AT: usize = 69;
 const CLUB_AT: usize = 75;
@@ -35,7 +46,9 @@ pub struct ArchivedPlayer {
   pub year: u16,
   pub club: String,
   pub owner: String,
-  /// Fiche brute `FMS8` (partie fixe, longueur du nom, nom).
+  /// Format de la fiche brute (`FMS8`, `FMS9` ou `FMSA`).
+  pub format: String,
+  /// Fiche brute (partie fixe, longueur du nom, nom).
   pub record: Vec<u8>,
 }
 
@@ -68,14 +81,18 @@ impl<'a> Reader<'a> {
   }
 }
 
-/// Base `FMS8` ou `FMS9` (championnats avec leurs noms), seuls formats archivés.
+/// Base `FMS8` à `FMSA`, seuls formats archivés.
 fn is_archived_format(d: &[u8]) -> bool {
-  matches!(d.get(..4), Some(b"FMS8" | b"FMS9"))
+  record_fixed(d).is_some()
 }
 
-/// Position du nombre de clubs dans une base `FMS8` / `FMS9` (après l'en-tête et les championnats).
+/// Position du nombre de clubs dans une base `FMS8` à `FMSA` (après l'en-tête et les championnats).
 pub(crate) fn clubs_at(d: &[u8]) -> Option<usize> {
-  let names = if d.get(..4)? == b"FMS9" { 3 } else { 1 };
+  let names = match d.get(..4)? {
+    b"FMS8" => 1,
+    b"FMS9" | b"FMSA" => 3,
+    _ => return None,
+  };
   let mut r = Reader { d, p: 12 };
   r.text16()?;
   r.take(4)?;
@@ -88,7 +105,7 @@ pub(crate) fn clubs_at(d: &[u8]) -> Option<usize> {
   Some(r.p)
 }
 
-/// Position du nombre de joueurs dans une base `FMS8` / `FMS9` (après l'en-tête, les championnats et les clubs).
+/// Position du nombre de joueurs dans une base `FMS8` à `FMSA` (après l'en-tête, les championnats et les clubs).
 pub(crate) fn players_at(d: &[u8]) -> Option<usize> {
   let mut r = Reader { d, p: clubs_at(d)? };
   for _ in 0..r.u32()? {
@@ -98,24 +115,25 @@ pub(crate) fn players_at(d: &[u8]) -> Option<usize> {
   Some(r.p)
 }
 
-/// Base `FMS8` rangée colonne par colonne : l'en-tête et les clubs tels quels, puis l'octet i de la partie fixe de
-/// chaque joueur (i = 0 à `RECORD_FIXED`), puis les noms [u8 + texte]. D'une sauvegarde à l'autre, la plupart des
+/// Base rangée colonne par colonne : l'en-tête et les clubs tels quels, puis l'octet i de la partie fixe de
+/// chaque joueur (taille déduite du format), puis les noms [u8 + texte]. D'une sauvegarde à l'autre, la plupart des
 /// colonnes (attributs, naissance, club…) ne changent pas : la compression par rapport à l'archive précédente y gagne.
 fn to_columns(d: &[u8]) -> Option<Vec<u8>> {
+  let fixed_len = record_fixed(d)?;
   let head = players_at(d)?;
   let mut r = Reader { d, p: head };
   let n = r.u32()? as usize;
   let mut fixed: Vec<&[u8]> = Vec::with_capacity(n);
   let mut names = Vec::new();
   for _ in 0..n {
-    fixed.push(r.take(RECORD_FIXED)?);
+    fixed.push(r.take(fixed_len)?);
     let len = *r.take(1)?.first()? as usize;
     names.push(len as u8);
     names.extend_from_slice(r.take(len)?);
   }
   let mut out = Vec::with_capacity(d.len());
   out.extend_from_slice(&d[..head + 4]);
-  for i in 0..RECORD_FIXED {
+  for i in 0..fixed_len {
     out.extend(fixed.iter().map(|f| f[i]));
   }
   out.extend_from_slice(&names);
@@ -125,14 +143,15 @@ fn to_columns(d: &[u8]) -> Option<Vec<u8>> {
 /// Inverse de `to_columns`.
 #[cfg(test)]
 fn from_columns(c: &[u8]) -> Option<Vec<u8>> {
+  let fixed_len = record_fixed(c)?;
   let head = players_at(c)?;
   let n = u32::from_le_bytes(c.get(head..head + 4)?.try_into().ok()?) as usize;
   let cols = head + 4;
-  let mut names = cols + n * RECORD_FIXED;
+  let mut names = cols + n * fixed_len;
   let mut out = Vec::with_capacity(c.len());
   out.extend_from_slice(&c[..cols]);
   for k in 0..n {
-    for i in 0..RECORD_FIXED {
+    for i in 0..fixed_len {
       out.push(*c.get(cols + i * n + k)?);
     }
     let len = *c.get(names)? as usize;
@@ -142,7 +161,7 @@ fn from_columns(c: &[u8]) -> Option<Vec<u8>> {
   Some(out)
 }
 
-/// Date du jeu d'une base `FMS8` (None si autre format ou date inconnue).
+/// Date du jeu d'une base archivée (None si autre format ou date inconnue).
 fn header_date(d: &[u8]) -> Option<(u16, u16)> {
   if !is_archived_format(d) {
     return None;
@@ -337,14 +356,15 @@ pub fn find(dir: &Path, queries: &[Query]) -> Vec<ArchivedPlayer> {
   out
 }
 
-/// Recherche dans une base en colonnes ; renvoie les fiches trouvées au format ligne (`FMS8`).
+/// Recherche dans une base en colonnes ; renvoie les fiches trouvées au format ligne, avec leur format.
 fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
+  let fixed_len = record_fixed(c)?;
   let (day, year) = header_date(c)?;
   let head = players_at(c)?;
   let mut r = Reader { d: c, p: head };
   let n = r.u32()? as usize;
   let cols = r.p;
-  c.get(cols..cols + n * RECORD_FIXED)?;
+  c.get(cols..cols + n * fixed_len)?;
   let byte = |i: usize, k: usize| c[cols + i * n + k];
   let u16_at = |i: usize, k: usize| u16::from_le_bytes([byte(i, k), byte(i + 1, k)]);
   let u32_at = |i: usize, k: usize| u32::from_le_bytes([byte(i, k), byte(i + 1, k), byte(i + 2, k), byte(i + 3, k)]);
@@ -359,14 +379,14 @@ fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
     if i == NONE { String::new() } else { clubs.get(i as usize).map_or(String::new(), |b| String::from_utf8_lossy(b).into_owned()) }
   };
   let mut found = Vec::new();
-  let mut names = Reader { d: c, p: cols + n * RECORD_FIXED };
+  let mut names = Reader { d: c, p: cols + n * fixed_len };
   for k in 0..n {
     let len = *names.take(1)?.first()? as usize;
     let name = names.take(len)?;
     let (birth_day, birth_year) = (u16_at(BIRTH_AT, k), u16_at(BIRTH_AT + 2, k));
     for (q, query) in queries.iter().enumerate() {
       if query.day == birth_day && query.year == birth_year && query.name.as_bytes() == name {
-        let mut record: Vec<u8> = (0..RECORD_FIXED).map(|i| byte(i, k)).collect();
+        let mut record: Vec<u8> = (0..fixed_len).map(|i| byte(i, k)).collect();
         record.push(len as u8);
         record.extend_from_slice(name);
         found.push(ArchivedPlayer {
@@ -375,6 +395,7 @@ fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
           year,
           club: club_name(u32_at(CLUB_AT, k)),
           owner: club_name(u32_at(OWNER_AT, k)),
+          format: String::from_utf8_lossy(&c[..4]).into_owned(),
           record,
         });
       }
@@ -391,8 +412,9 @@ mod tests {
     snapshot_as(b"FMS8", day, year, players)
   }
 
-  /// `FMS9` : le championnat a en plus un nom complet et un nom court.
+  /// `FMS9` et suivant : le championnat a en plus un nom complet et un nom court ; `FMSA` : fiche de 147 octets.
   fn snapshot_as(magic: &[u8; 4], day: u16, year: u16, players: &[(&str, u16, u16, u32)]) -> Vec<u8> {
+    let fixed_len = if magic == b"FMSA" { RECORD_FIXED_ADVANCED } else { RECORD_FIXED };
     let mut d = magic.to_vec();
     d.extend_from_slice(&0u64.to_le_bytes());
     d.extend_from_slice(&4u16.to_le_bytes());
@@ -404,7 +426,7 @@ mod tests {
     d.extend_from_slice(&7u16.to_le_bytes());
     d.extend_from_slice(&8u16.to_le_bytes());
     d.extend_from_slice(b"eng_prem");
-    if magic == b"FMS9" {
+    if magic != b"FMS8" {
       for name in ["Premier League", "PL"] {
         d.extend_from_slice(&(name.len() as u16).to_le_bytes());
         d.extend_from_slice(name.as_bytes());
@@ -418,7 +440,7 @@ mod tests {
     }
     d.extend_from_slice(&(players.len() as u32).to_le_bytes());
     for &(name, bday, byear, club) in players {
-      let mut rec = vec![0u8; RECORD_FIXED];
+      let mut rec = vec![0u8; fixed_len];
       rec[BIRTH_AT..BIRTH_AT + 2].copy_from_slice(&bday.to_le_bytes());
       rec[BIRTH_AT + 2..BIRTH_AT + 4].copy_from_slice(&byear.to_le_bytes());
       rec[CLUB_AT..CLUB_AT + 4].copy_from_slice(&club.to_le_bytes());
@@ -436,6 +458,18 @@ mod tests {
     assert_eq!(from_columns(&to_columns(&s).unwrap()).unwrap(), s);
     let s = snapshot_as(b"FMS9", 1, 2027, &[("Jean", 10, 2004, 1)]);
     assert_eq!(from_columns(&to_columns(&s).unwrap()).unwrap(), s);
+    let s = snapshot_as(b"FMSA", 1, 2027, &[("Jean", 10, 2004, 1)]);
+    assert_eq!(from_columns(&to_columns(&s).unwrap()).unwrap(), s);
+  }
+
+  #[test]
+  fn finds_advanced_format() {
+    let s = snapshot_as(b"FMSA", 1, 2027, &[("Jean", 10, 2004, 1)]);
+    let columns = to_columns(&s).unwrap();
+    let q = [Query { name: "Jean".into(), day: 10, year: 2004 }];
+    let found = scan(&columns, &q).unwrap();
+    assert_eq!(found[0].format, "FMSA");
+    assert_eq!(found[0].record.len(), RECORD_FIXED_ADVANCED + 1 + 4);
   }
 
   /// Sur de vraies bases (`FM_SCOUTS` = fichiers .bin séparés par `;`, dans l'ordre des dates) : taille et lecture.

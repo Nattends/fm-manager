@@ -3,9 +3,9 @@ import type { ScoutPlayer, SeasonStats } from './scouting'
 
 export const SEASON_STATS = [
   'apps', 'minutes', 'goals', 'assists', 'pom',
-  'goals90', 'xg90', 'xgDiff', 'shots90', 'shotsOnTarget90', 'shotAccuracy', 'conversion', 'xgPerShot',
-  'assists90', 'xa90', 'passes90', 'passPct', 'dribbles90', 'crosses90', 'crossPct',
-  'tacklesWon90', 'tackleWinPct', 'aerialsWon90', 'aerialWinPct', 'fouls90', 'fouled90', 'offsides90',
+  'goals90', 'xg90', 'npXg90', 'xgDiff', 'shots90', 'shotsOnTarget90', 'shotAccuracy', 'conversion', 'xgPerShot',
+  'assists90', 'xa90', 'keyPasses90', 'passes90', 'passPct', 'dribbles90', 'crosses90', 'crossPct',
+  'tacklesWon90', 'tackleWinPct', 'pressuresCompleted90', 'aerialsWon90', 'aerialWinPct', 'fouls90', 'fouled90', 'offsides90',
   'saves90', 'savePct', 'conceded90',
 ] as const
 export type SeasonStat = (typeof SEASON_STATS)[number]
@@ -46,6 +46,7 @@ export const STAT_DEFS: Record<SeasonStat, StatDef> = {
   pom: { kind: 'total', value: (s) => s.pom },
   goals90: { kind: 'per90', value: (s) => per90(s, s.goals) },
   xg90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.xg) },
+  npXg90: { kind: 'per90', detailed: true, value: (s) => (s.npXg === undefined ? null : per90(s, s.npXg)) },
   xgDiff: { kind: 'diff', detailed: true, value: (s) => s.goals - s.xg },
   shots90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.shots) },
   shotsOnTarget90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.shotsOnTarget) },
@@ -54,11 +55,13 @@ export const STAT_DEFS: Record<SeasonStat, StatDef> = {
   xgPerShot: { kind: 'ratio', detailed: true, value: (s) => (s.shots >= MIN_SHOTS ? s.xg / s.shots : null) },
   assists90: { kind: 'per90', value: (s) => per90(s, s.assists) },
   xa90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.xa) },
+  keyPasses90: { kind: 'per90', detailed: true, value: (s) => (s.keyPasses === undefined ? null : per90(s, s.keyPasses)) },
   passes90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.passes) },
   passPct: { kind: 'pct', detailed: true, value: (s) => pct(s.passesDone, s.passes, MIN_PASSES) },
   dribbles90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.dribbles) },
   tacklesWon90: { kind: 'per90', detailed: true, value: (s) => per90(s, s.tacklesWon) },
   tackleWinPct: { kind: 'pct', detailed: true, value: (s) => pct(s.tacklesWon, s.tackles, MIN_TACKLES) },
+  pressuresCompleted90: { kind: 'per90', detailed: true, value: (s) => (s.pressuresCompleted === undefined ? null : per90(s, s.pressuresCompleted)) },
   crosses90: { kind: 'per90', detailed: true, extended: true, value: (s) => per90(s, s.crosses) },
   crossPct: { kind: 'pct', detailed: true, extended: true, value: (s) => pct(s.crossesDone, s.crosses, MIN_CROSSES) },
   aerialsWon90: { kind: 'per90', detailed: true, extended: true, value: (s) => per90(s, s.aerialsWon) },

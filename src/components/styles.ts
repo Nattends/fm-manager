@@ -38,13 +38,22 @@ export function scoreText(score: number): string {
   return scoreColor(score).split(' ').find((c) => c.startsWith('text-')) ?? ''
 }
 
+function percentileTone(p: number): { bg: string; fill: string } {
+  if (p >= 80) return { bg: 'bg-[#6CC3E0]', fill: '#6CC3E0' }
+  if (p >= 60) return { bg: 'bg-[#4BCE97]', fill: '#4BCE97' }
+  if (p >= 40) return { bg: 'bg-[#94C748]', fill: '#94C748' }
+  if (p >= 20) return { bg: 'bg-[#F5CD47]', fill: '#F5CD47' }
+  return { bg: 'bg-[#F87168]', fill: '#F87168' }
+}
+
 /** Barre de percentile d'une stat (0-100) : comparé aux joueurs du même poste. */
 export function percentileColor(p: number): string {
-  if (p >= 80) return 'bg-[#6CC3E0]'
-  if (p >= 60) return 'bg-[#4BCE97]'
-  if (p >= 40) return 'bg-[#94C748]'
-  if (p >= 20) return 'bg-[#F5CD47]'
-  return 'bg-[#F87168]'
+  return percentileTone(p).bg
+}
+
+/** Remplissage SVG d'un percentile, avec les mêmes seuils que `percentileColor`. */
+export function percentileFill(p: number): string {
+  return percentileTone(p).fill
 }
 
 /** Note sur fond plein (cartes du terrain) : plus lisible sur une photo ou un fond coloré. */

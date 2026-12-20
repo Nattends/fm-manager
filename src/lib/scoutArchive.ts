@@ -22,6 +22,7 @@ interface ArchivedPlayer {
   year: number
   club: string
   owner: string
+  format: 'FMS8' | 'FMS9' | 'FMSA'
   record: number[]
 }
 
@@ -89,7 +90,7 @@ export function fetchArchived(scope: ArchiveScope, subjects: string[]): void {
     const out: HistoryEntry[][] = queries.map(() => [])
     for (const a of found) {
       const q = queries[a.query]
-      const p = q && decodeScoutRecord(Uint8Array.from(a.record))
+      const p = q && decodeScoutRecord(Uint8Array.from(a.record), a.format)
       // même nom et même date de naissance : la nationalité départage les homonymes
       if (!p || p.nationality !== q.key!.nationality) continue
       const today = { day: a.day, year: a.year }

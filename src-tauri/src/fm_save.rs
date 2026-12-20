@@ -749,11 +749,16 @@ pub struct SeasonStats {
   /// Gardiens : arrêts et buts encaissés.
   pub saves: u8,
   pub conceded: u8,
+  pub key_passes: u16,
+  pub pressures_completed: u16,
+  /// Buts attendus hors penalties ×100.
+  pub np_xg: u16,
 }
 
 /// Emplacement de stats `01 07` puis, après ces deux octets : somme des notes×10 u16, minutes u16, titularisations,
 /// entrées, matchs notés, buts, passes D (u8), homme du match (+12), puis des u16 : passes tentées (+25) et réussies (+27),
-/// tacles tentés (+29) et gagnés (+31), dribbles (+37), tirs (+43) et cadrés (+45), xG×100 (+89), xA×100 (+91).
+/// tacles tentés (+29) et gagnés (+31), dribbles (+37), tirs (+43) et cadrés (+45), xG×100 (+89), xA×100 (+91),
+/// key passes (+71), pressures completed (+121) et NP-xG×100 (+125) (ces trois derniers recoupés avec fmsave).
 /// Établi sur 21 joueurs d'une capture du jeu ; Σ xG = Σ buts à 0,3 % près sur toute la base.
 ///
 /// Sans capture de référence, par profil par poste et équilibres sur toute la base : fautes commises (+39) et subies (+41)
@@ -791,6 +796,9 @@ fn read_slot(d: &[u8], s: usize) -> SeasonStats {
     crosses_done: u16_at(d, b + 131),
     saves: d[b + 61],
     conceded: d[b + 9],
+    key_passes: u16_at(d, b + 71),
+    pressures_completed: u16_at(d, b + 121),
+    np_xg: u16_at(d, b + 125),
   }
 }
 
@@ -1463,7 +1471,7 @@ impl ParsedSave {
 
   /// Base de scouting : tous les joueurs, en binaire compact (décodé par src/domain/scouting.ts).
   ///
-  /// `FMS9`, horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
+  /// `FMSA` (version 10, magic sur quatre octets), horodatage u64 (ms), chemin [u16 + texte], date du jeu (jour u16, année u16, 0 si inconnue),
   /// championnats [u16 n] × (nation u16, règle, nom complet, nom court [u16 + texte] ; noms vides si inconnus),
   /// clubs [u32 n] × (nation u16, championnat u16 (FFFF si inconnu), nom [u16 + texte]),
   /// joueurs [u32 n] × (15 postes, 54 valeurs, naissance jour/année u16,
@@ -1471,8 +1479,11 @@ impl ParsedSave {
   /// valeur u32 (£, FFFFFFFF si inconnue), somme des notes×10 de la saison u16, matchs notés u8,
   /// stats de la saison : minutes u16, titularisations, entrées, buts, passes D, homme du match (u8), passes tentées,
   /// réussies, tacles tentés, gagnés, dribbles, tirs, cadrés, xG×100, xA×100 (u16), fautes commises, subies, duels aériens,
-  /// gagnés, hors-jeu, centres, réussis (u16), arrêts, buts encaissés (u8), CA, PA (u8, 0 si inconnus), nom [u8 + texte]).
-  /// `FMS8` : championnats sans leurs noms ; `FMS7` : sans championnats (ni la table, ni le u16 des clubs) ; `FMS6` : sans CA ni PA ; `FMS5` : sans les stats après xA ; `FMS4` : sans les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
+  /// gagnés, hors-jeu, centres, réussis (u16), arrêts, buts encaissés (u8), key passes, pressures completed,
+  /// NP-xG×100 (u16), CA, PA (u8, 0 si inconnus), nom [u8 + texte]).
+  /// `FMS9` : sans les trois dernières stats ; `FMS8` : championnats sans leurs noms ; `FMS7` : sans championnats
+  /// (ni la table, ni le u16 des clubs) ; `FMS6` : sans CA ni PA ; `FMS5` : sans les stats après xA ; `FMS4` : sans
+  /// les stats ; `FMS3` : sans les notes non plus ; `FMS2` : sans la valeur non plus.
   pub fn scouting_snapshot(&self, path: &str, refreshed_at: u64) -> Vec<u8> {
     fn text16(out: &mut Vec<u8>, s: &str) {
       let b = &s.as_bytes()[..s.len().min(u16::MAX as usize)];
@@ -1481,13 +1492,13 @@ impl ParsedSave {
     }
     let owner = self.team_owner();
     let mut out = Vec::with_capacity(self.players.len() * 136 + self.clubs.len() * 24);
-    out.extend_from_slice(b"FMS9");
+    out.extend_from_slice(b"FMSA");
     out.extend_from_slice(&refreshed_at.to_le_bytes());
     text16(&mut out, path);
     let date = self.game_date.unwrap_or(GameDate { day: 0, year: 0 });
     out.extend_from_slice(&date.day.to_le_bytes());
     out.extend_from_slice(&date.year.to_le_bytes());
-    // FMS8 : championnats ; FMS9 : avec leurs noms complet et court
+    // FMS8 : championnats ; FMS9 et suivant : avec leurs noms complet et court
     let leagues = &self.leagues[..self.leagues.len().min(u16::MAX as usize)];
     out.extend_from_slice(&(leagues.len() as u16).to_le_bytes());
     for l in leagues {
@@ -1539,6 +1550,10 @@ impl ParsedSave {
         out.extend_from_slice(&v.to_le_bytes());
       }
       out.extend_from_slice(&[s.saves, s.conceded]);
+      // FMSA
+      for v in [s.key_passes, s.pressures_completed, s.np_xg] {
+        out.extend_from_slice(&v.to_le_bytes());
+      }
       // FMS7
       out.extend_from_slice(&[p.ca, p.pa]);
       let name = &p.name.as_bytes()[..p.name.len().min(255)];
@@ -2189,6 +2204,16 @@ mod tests {
     assert_eq!((kone.minutes, kone.starts, kone.subs, kone.goals, kone.rated, kone.rating_sum, kone.xg), (1064, 8, 20, 6, 21, 1417, 540));
     assert_eq!((r[&10250].starts, r[&10250].goals), (19, 4));
     assert_eq!((r[&10251].starts, r[&10251].subs, r[&10251].rated), (13, 13, 19));
+  }
+
+  #[test]
+  fn reads_advanced_stats_offsets() {
+    let mut slot = vec![0u8; 155];
+    slot[73..75].copy_from_slice(&7u16.to_le_bytes());
+    slot[123..125].copy_from_slice(&33u16.to_le_bytes());
+    slot[127..129].copy_from_slice(&350u16.to_le_bytes());
+    let s = read_slot(&slot, 0);
+    assert_eq!((s.key_passes, s.pressures_completed, s.np_xg), (7, 33, 350));
   }
 
   /// Sur une sauvegarde déjà décompressée : `FM_RAW=save.bin FM_IDS=42565,33445 cargo test --release season_stats_raw -- --ignored --nocapture`

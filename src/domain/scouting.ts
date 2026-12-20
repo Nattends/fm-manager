@@ -97,6 +97,11 @@ export interface SeasonStats {
   /** Gardiens : arrêts et buts encaissés (0 pour un joueur de champ). */
   saves: number
   conceded: number
+  /** Présents seulement dans les bases FMSA et suivantes. */
+  keyPasses?: number
+  pressuresCompleted?: number
+  /** Buts attendus hors penalties, déjà divisés par 100. */
+  npXg?: number
 }
 
 export interface ScoutDb {
@@ -114,10 +119,12 @@ export interface ScoutDb {
  * FMS6 les stats étendues après xA (7 × u16 : fautes, subies, duels aériens, gagnés, hors-jeu, centres, réussis ;
  * 2 × u8 : arrêts, buts encaissés), FMS7 le CA et le PA (2 × u8, 0 = inconnu) avant le nom, FMS8 les championnats
  * (table [u16 n] × (nation u16, règle [u16 + texte]) avant les clubs, puis championnat u16 de chaque club, FFFF = inconnu),
- * FMS9 le nom complet et le nom court de chaque championnat après sa règle ([u16 + texte], vides si inconnus) ;
+ * FMS9 le nom complet et le nom court de chaque championnat après sa règle ([u16 + texte], vides si inconnus),
+ * FMSA les key passes, pressures completed et NP-xG×100 après les arrêts et buts encaissés ;
  * FMS2 (bases plus anciennes) n'a rien de tout ça.
  */
-const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8', 'FMS9']
+// FMSA = version 10 : le magic reste sur quatre octets.
+const MAGICS = ['FMS2', 'FMS3', 'FMS4', 'FMS5', 'FMS6', 'FMS7', 'FMS8', 'FMS9', 'FMSA']
 const NONE = 0xffffffff
 
 /** Champs présents selon la version du format. */
@@ -129,17 +136,20 @@ interface Format {
   withAbility: boolean
   withLeagues: boolean
   withLeagueNames: boolean
+  withAdvancedStats: boolean
 }
 
 function formatOf(magic: string): Format {
+  const version = magic === 'FMSA' ? 10 : Number(magic.slice(3))
   return {
-    withValue: magic !== 'FMS2',
-    withRating: magic >= 'FMS4',
-    withStats: magic >= 'FMS5',
-    extended: magic >= 'FMS6',
-    withAbility: magic >= 'FMS7',
-    withLeagues: magic >= 'FMS8',
-    withLeagueNames: magic >= 'FMS9',
+    withValue: version >= 3,
+    withRating: version >= 4,
+    withStats: version >= 5,
+    extended: version >= 6,
+    withAbility: version >= 7,
+    withLeagues: version >= 8,
+    withLeagueNames: version >= 9,
+    withAdvancedStats: version >= 10,
   }
 }
 
@@ -178,14 +188,15 @@ function readPlayer(r: Reader, f: Format, index: number): ScoutPlayer {
   const ratedMatches = f.withRating ? r.u8() : 0
   let stats: SeasonStats | null = null
   if (f.withStats) {
-    // taille fixe : 2 + 5 + 9 × 2 (+ 7 × 2 + 2 étendues) octets ; sans minute, rien à lire
+    // taille fixe : 2 + 5 + 9 × 2 (+ 7 × 2 + 2 étendues + 3 FMSA) octets ; sans minute, rien à lire
     const minutes = r.u16()
-    const size = 5 + 18 + (f.extended ? 16 : 0)
+    const size = 5 + 18 + (f.extended ? 16 : 0) + (f.withAdvancedStats ? 6 : 0)
     if (!minutes) r.p += size
     else {
       const b = r.p
       const u8 = (k: number) => r.bytes[b + k]
-      const u16 = (k: number) => r.bytes[b + 5 + 2 * k] | (r.bytes[b + 6 + 2 * k] << 8)
+      const u16At = (at: number) => r.bytes[at] | (r.bytes[at + 1] << 8)
+      const u16 = (k: number) => u16At(b + 5 + 2 * k)
       stats = {
         minutes, starts: u8(0), subs: u8(1), goals: u8(2), assists: u8(3), pom: u8(4),
         passes: u16(0), passesDone: u16(1), tackles: u16(2), tacklesWon: u16(3), dribbles: u16(4), shots: u16(5), shotsOnTarget: u16(6),
@@ -193,6 +204,7 @@ function readPlayer(r: Reader, f: Format, index: number): ScoutPlayer {
         fouls: f.extended ? u16(9) : 0, fouled: f.extended ? u16(10) : 0, aerials: f.extended ? u16(11) : 0,
         aerialsWon: f.extended ? u16(12) : 0, offsides: f.extended ? u16(13) : 0, crosses: f.extended ? u16(14) : 0,
         crossesDone: f.extended ? u16(15) : 0, saves: f.extended ? u8(37) : 0, conceded: f.extended ? u8(38) : 0,
+        ...(f.withAdvancedStats ? { keyPasses: u16At(b + 39), pressuresCompleted: u16At(b + 41), npXg: u16At(b + 43) / 100 } : {}),
       }
       r.p += size
     }
@@ -254,13 +266,13 @@ export function decodeScouting(bytes: Uint8Array): ScoutDb | null {
 }
 
 /**
- * Fiche d'un joueur au format de la base actuelle (FMS8), telle que la renvoie l'archive des anciennes bases
- * (`scout_archive.rs`). Les index de club n'ont de sens que dans la base d'origine : les noms sont fournis à part.
+ * Fiche d'un joueur telle que la renvoie l'archive des anciennes bases (`scout_archive.rs`), de FMS8 à FMSA.
+ * Les index de club n'ont de sens que dans la base d'origine : les noms sont fournis à part.
  */
-export function decodeScoutRecord(record: Uint8Array): ScoutPlayer | null {
+export function decodeScoutRecord(record: Uint8Array, format: 'FMS8' | 'FMS9' | 'FMSA' = 'FMS8'): ScoutPlayer | null {
   try {
     const r = new Reader(record)
-    const p = readPlayer(r, formatOf('FMS8'), 0)
+    const p = readPlayer(r, formatOf(format), 0)
     return r.p === record.length ? p : null
   } catch {
     return null
@@ -433,6 +445,26 @@ export function scoutAges(db: ScoutDb, today: GameDate): Int16Array {
     agesCache.set(db, entry)
   }
   return entry.ages
+}
+
+/**
+ * Retrouve un joueur de l'effectif dans la base : identité d'historique d'abord, puis nom normalisé,
+ * nationalité et âge. En cas de plusieurs candidats identiques, null plutôt que d'afficher les stats d'un autre.
+ */
+export function findScoutPlayer(
+  db: ScoutDb, player: Pick<Player, 'name' | 'nationality' | 'age'>, subjects: ReadonlySet<string>, today: GameDate,
+): ScoutPlayer | null {
+  for (const p of db.players) if (subjects.has(scoutKey(p))) return p
+  const names = normalizedNames(db)
+  const ages = scoutAges(db, today)
+  const name = normalizeText(player.name)
+  let found: ScoutPlayer | null = null
+  for (const p of db.players) {
+    if (names[p.index] !== name || p.nationality !== player.nationality || ages[p.index] !== player.age) continue
+    if (found) return null
+    found = p
+  }
+  return found
 }
 
 /*

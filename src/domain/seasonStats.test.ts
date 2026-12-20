@@ -26,9 +26,12 @@ function scout(s: SeasonStats | null, positions = ST): ScoutPlayer {
 
 describe('stats de la saison', () => {
   it('valeurs par 90, pourcentages et écart aux buts attendus', () => {
-    const p = scout(stats({ minutes: 1800, goals: 10, xg: 8, shots: 40, shotsOnTarget: 20, passes: 400, passesDone: 300, starts: 18, subs: 2 }))
+    const p = scout(stats({ minutes: 1800, goals: 10, xg: 8, npXg: 6, keyPasses: 14, pressuresCompleted: 30, shots: 40, shotsOnTarget: 20, passes: 400, passesDone: 300, starts: 18, subs: 2 }))
     expect(seasonStat(p, 'goals90')).toBeCloseTo(0.5)
     expect(seasonStat(p, 'xg90')).toBeCloseTo(0.4)
+    expect(seasonStat(p, 'npXg90')).toBeCloseTo(0.3)
+    expect(seasonStat(p, 'keyPasses90')).toBeCloseTo(0.7)
+    expect(seasonStat(p, 'pressuresCompleted90')).toBeCloseTo(1.5)
     expect(seasonStat(p, 'xgDiff')).toBeCloseTo(2)
     expect(seasonStat(p, 'shotAccuracy')).toBe(50)
     expect(seasonStat(p, 'conversion')).toBe(25)
@@ -42,6 +45,9 @@ describe('stats de la saison', () => {
     const bare = scout(stats({ goals: 3 }))
     expect(seasonStat(bare, 'goals')).toBe(3)
     expect(seasonStat(bare, 'xg90')).toBeNull()
+    expect(seasonStat(scout(stats({ passes: 100 })), 'npXg90')).toBeNull()
+    expect(seasonStat(scout(stats({ passes: 100 })), 'keyPasses90')).toBeNull()
+    expect(seasonStat(scout(stats({ passes: 100 })), 'pressuresCompleted90')).toBeNull()
     expect(seasonStat(scout(stats({ shots: 5, goals: 2, passes: 50 })), 'conversion')).toBeNull()
   })
 

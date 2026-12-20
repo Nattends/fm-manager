@@ -2,6 +2,7 @@ import { ChevronDownIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { SectionTitle } from '@/components/layout'
+import { ScoutNightingale } from '@/components/ScoutNightingale'
 import { percentileColor } from '@/components/styles'
 import { binOf, histogram, quantile } from '@/domain/chart'
 import type { OutputGroup } from '@/domain/moneyball'
@@ -99,6 +100,7 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
               </div>
             ))}
           </div>
+          <ScoutNightingale db={db} player={p} group={group} />
           {!detailed && <p className="text-[13px] text-muted-foreground">{t.scouting.statsBasic}</p>}
           {detailed && !s.extended && <p className="text-[13px] text-muted-foreground">{t.scouting.statsOld}</p>}
           <div className="grid grid-cols-1 gap-x-6 gap-y-3 @[42rem]:grid-cols-2 @[66rem]:grid-cols-3">
