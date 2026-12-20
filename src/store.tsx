@@ -1,17 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Backup, DataSource } from './data/dataSource'
-import { deleteSaveData, migrateSaveData, setScoutingScope } from './data/fmSave'
+import { deleteSaveData, setScoutingScope } from './data/fmSave'
 import { ManualSource } from './data/manualSource'
-import { findTransfermarktPhoto } from './data/transfermarkt'
 import { cleanStoredRoles, DEFAULT_ROLES } from './domain/defaultRoles'
 import type { HistoryEntry } from './domain/history'
 import { photoCacheKey } from './domain/photoMatch'
-import { defaultSaveName, findSaveByPath, normalizeSavePath, saveForClub } from './domain/saves'
+import { defaultSaveName, findSaveByPath, saveForClub } from './domain/saves'
 import type { Club, NewPlayer, NewTactic, Player, RoleDefinition, SaveFile, Tactic } from './domain/types'
-import {
-  clearLegacySaveLink, clearLegacySaveStamp, clearSaveStamp, getSaveStamp, readLegacySaveLink, readLegacySaveStamp, setLastSavePath,
-  setSaveStamp,
-} from './lib/saveLink'
+import { clearSaveStamp, setLastSavePath } from './lib/saveLink'
+import { migrateLegacyLinks } from './lib/store/migrateLegacy'
+import { useClubData } from './lib/store/useClubData'
+import { usePhotoQueue } from './lib/store/usePhotoQueue'
 
 export interface ClubUpdate {
   name?: string
@@ -83,57 +82,6 @@ function loadActiveClub(): number | null {
   } catch { return null }
 }
 
-/** Migre les anciens liens `fmSave.link.<clubId>` stockés dans localStorage vers la table `saves` de SQLite. */
-async function migrateLegacyLinks(saves: SaveFile[], clubs: Club[]): Promise<{ saves: SaveFile[]; clubs: Club[] }> {
-  const pending: { club: Club; path: string; saveClubId: number | null }[] = []
-  for (const club of clubs) {
-    if (club.saveId != null) continue
-    const legacy = readLegacySaveLink(club.id)
-    if (legacy) pending.push({ club, path: legacy.path, saveClubId: legacy.saveClubId })
-  }
-  if (!pending.length) return { saves, clubs }
-
-  const nextSaves = [...saves]
-  const nextClubs = [...clubs]
-  // Regroupe par chemin normalisé pour réunir sous la même sauvegarde les clubs d'une même carrière.
-  const byNorm = new Map<string, { save: SaveFile; clubIds: number[] }>()
-
-  for (const item of pending) {
-    const norm = normalizeSavePath(item.path)
-    let entry = byNorm.get(norm)
-    if (!entry) {
-      let save = findSaveByPath(nextSaves, item.path)
-      if (!save) {
-        save = await source.saveSaveFile({ name: defaultSaveName(item.path), path: item.path })
-        nextSaves.push(save)
-      }
-      entry = { save, clubIds: [] }
-      byNorm.set(norm, entry)
-    }
-    const updated = await source.saveClub({
-      id: item.club.id,
-      name: item.club.name,
-      saveId: entry.save.id,
-      saveClubId: item.saveClubId,
-    })
-    const idx = nextClubs.findIndex((c) => c.id === updated.id)
-    if (idx !== -1) nextClubs[idx] = updated
-    entry.clubIds.push(item.club.id)
-
-    const oldStamp = readLegacySaveStamp(item.club.id, item.path)
-    if (oldStamp && !getSaveStamp(entry.save.id, entry.save.path)) {
-      setSaveStamp(entry.save.id, entry.save.path, oldStamp)
-    }
-    clearLegacySaveLink(item.club.id)
-    clearLegacySaveStamp(item.club.id)
-  }
-
-  for (const { save, clubIds } of byNorm.values()) {
-    await migrateSaveData(save.id, save.path, clubIds).catch((e) => console.warn('Migration des données de sauvegarde', e))
-  }
-  return { saves: nextSaves, clubs: nextClubs }
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -154,7 +102,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const [s, c, p, t, r] = await Promise.all([
         source.listSaves(), source.listClubs(), source.listPlayers(), source.listTactics(), source.getRoles(),
       ])
-      const migrated = await migrateLegacyLinks(s, c)
+      const migrated = await migrateLegacyLinks(source, s, c)
       savesRef.current = migrated.saves
       clubsRef.current = migrated.clubs
       setSaves(migrated.saves)
@@ -185,47 +133,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
-  // Recherche automatique des photos, un joueur à la fois. Le cache (nom + nationalité) est
-  // consulté d'abord ; sinon Transfermarkt est interrogé, avec une pause entre deux requêtes.
-  // Un joueur est cherché quand son nom diffère de la dernière recherche.
-  const attempted = useRef(new Set<string>())
-  const searching = useRef(false)
-  const [photoTick, setPhotoTick] = useState(0)
-  const [photoSearching, setPhotoSearching] = useState(false)
-  useEffect(() => {
-    if (loading || searching.current) return
-    const next = allPlayers.find((p) => p.photoLookup !== p.name && !attempted.current.has(`${p.id}:${p.name}`))
-    if (!next) return
-    searching.current = true
-    attempted.current.add(`${next.id}:${next.name}`)
-    void (async () => {
-      let fromNetwork = false
-      try {
-        const key = photoCacheKey(next)
-        let photo = await source.getCachedPhoto(key)
-        if (photo === undefined) {
-          fromNetwork = true
-          setPhotoSearching(true)
-          photo = await findTransfermarktPhoto(next)
-          await source.cachePhoto(key, photo)
-        }
-        await source.setPlayerPhoto(next.id, photo, next.name)
-        setPlayers((list) =>
-          list.map((x) => (x.id === next.id && x.name === next.name ? { ...x, photo, photoLookup: next.name } : x)),
-        )
-      } catch (e) {
-        // Site injoignable ou bloqué : nouvel essai au prochain lancement.
-        console.warn('Recherche de photo impossible', next.name, e)
-      } finally {
-        setPhotoSearching(false)
-        if (fromNetwork) await new Promise((r) => setTimeout(r, 1500))
-        searching.current = false
-        setPhotoTick((n) => n + 1)
-      }
-    })()
-  }, [allPlayers, loading, photoTick])
-
-  // Logos des clubs : lib/clubLogos.ts (cache permanent, cherchés quand ils s'affichent).
+  // Recherche automatique des photos (file extraite dans usePhotoQueue).
+  const handlePhotoFound = useCallback((playerId: number, playerName: string, photo: string | null) => {
+    setPlayers((list) =>
+      list.map((x) => (x.id === playerId && x.name === playerName ? { ...x, photo, photoLookup: playerName } : x)),
+    )
+  }, [])
+  const { photoSearching, resetAttempt } = usePhotoQueue(allPlayers, loading, source, handlePhotoFound)
 
   // Club actif : celui mémorisé s'il existe encore, sinon le premier.
   const activeClub = useMemo<Club>(
@@ -238,38 +152,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!loading) setScoutingScope(activeClub.saveId ?? null)
   }, [loading, activeClub.saveId])
 
-  // shortlist et historique du club actif, rechargés au changement de club
-  const [clubData, setClubData] = useState<{ clubId: number; shortlist: ReadonlySet<string>; history: HistoryEntry[] } | null>(null)
+  // shortlist et historique du club actif (chargement extrait dans useClubData)
   const [clubDataTick, setClubDataTick] = useState(0)
-  useEffect(() => {
-    if (loading || !activeClub.id) return
-    let cancelled = false
-    const clubId = activeClub.id
-    void (async () => {
-      try {
-        // shortlist enregistrée dans localStorage avant la v0.30 : déplacée en base
-        const legacyKey = `scouting.shortlist.${clubId}`
-        let legacy: string[] = []
-        try {
-          const raw: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? '[]')
-          if (Array.isArray(raw)) legacy = raw.filter((k): k is string => typeof k === 'string')
-        } catch { /* stockage indisponible */ }
-        if (legacy.length) {
-          await source.setShortlisted(clubId, legacy, true)
-          try { localStorage.removeItem(legacyKey) } catch { /* ignoré */ }
-        }
-        const [keys, history] = await Promise.all([source.listShortlist(clubId), source.listHistory(clubId)])
-        if (!cancelled) setClubData({ clubId, shortlist: new Set(keys), history })
-      } catch (e) {
-        console.warn('Shortlist / historique illisibles', e)
-        if (!cancelled) setClubData({ clubId, shortlist: new Set(), history: [] })
-      }
-    })()
-    return () => { cancelled = true }
-  }, [loading, activeClub.id, clubDataTick])
-  const current = clubData?.clubId === activeClub.id ? clubData : null
-  const shortlist = useMemo(() => current?.shortlist ?? new Set<string>(), [current])
-  const history = useMemo(() => current?.history ?? [], [current])
+  const [clubData, setClubData] = useClubData(source, activeClub.id, loading, clubDataTick)
+  const shortlist = useMemo(() => clubData?.shortlist ?? new Set<string>(), [clubData])
+  const history = useMemo(() => clubData?.history ?? [], [clubData])
 
   const players = useMemo(() => allPlayers.filter((p) => p.clubId === activeClub.id), [allPlayers, activeClub.id])
   const tactics = useMemo(() => allTactics.filter((t) => t.clubId === activeClub.id), [allTactics, activeClub.id])
@@ -409,7 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (mode === 'search') await source.uncachePhoto(photoCacheKey(player))
         else await source.cachePhoto(photoCacheKey(player), null)
         await source.setPlayerPhoto(id, null, lookup)
-        attempted.current.delete(`${id}:${player.name}`)
+        resetAttempt(id, player.name)
         setPlayers((list) => list.map((x) => (x.id === id ? { ...x, photo: null, photoLookup: lookup } : x)))
       },
       async saveTactic(t) {
@@ -468,7 +355,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       loading, error, saves, activeSave, createSave, ensureSaveForPath, updateSave, deleteSave,
       clubs, activeClub, updateClub, linkClubToSave, players, tactics, allPlayers, custom, reload,
-      photoSearching, shortlist, history,
+      photoSearching, shortlist, history, resetAttempt,
     ],
   )
 

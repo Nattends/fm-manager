@@ -1,0 +1,1 @@
+export { TacticPage } from './TacticPage'
