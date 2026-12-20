@@ -50,7 +50,7 @@ L'effectif s'importe **directement depuis une sauvegarde FM27** (fichier `.fm`),
 - **Grande vue** plein écran avec terrain horizontal.
 
 ### Divers
-- Interface **anglais / français**.
+- Interface **anglais** (le français a été retiré en v0.25.0).
 - Fenêtre standard de 1500 de large (hauteur 950 à 1300) et **mode portrait 1080×1920** pour un écran vertical.
 - Sauvegarde / restauration en JSON, **équipe de démo** (vrais et faux joueurs) chargeable et retirable d'un clic.
 - **Équipes de test aléatoires** : un nouveau club réel (avec logo) et 27 joueurs tirés au sort, dont environ un tiers de vrais joueurs, pour comparer d'une équipe à l'autre.
@@ -86,6 +86,8 @@ npm run tauri dev      # appli en mode développement, rechargement à chaud
 | `npx tsc -b` | Vérification des types |
 | `npx oxlint` | Lint |
 | `npx tauri build` | Installateurs `.msi` et `.exe` (NSIS) dans `src-tauri/target/release/bundle/` |
+| `bash scripts/benchmark.sh` | Mesure des performances (build, tests, lint, bundle) |
+| `bash scripts/check-parity.sh` | Tests de parité TS/Rust (nécessite `FM_SCOUT` et `FM_RATING_DIR`) |
 
 ## Données
 
@@ -99,12 +101,17 @@ src/
   domain/      Logique pure et testée : types, attributs, postes, notes (rating), rôles,
                formations, grille du terrain, composition (lineup + hungarian), démo, photos
   data/        Accès aux données : DataSource, ManualSource (SQLite), transfermarkt
-  i18n/        Textes EN / FR (en.ts définit le type Messages)
+  i18n/        Textes EN (en.ts définit le type Messages)
   components/  Composants métier (cartes, badges, mini-terrain, RolePicker) ; ui/ = shadcn
-  pages/       Écrans : Squad, PlayerSheet, PlayerForm, Tactic, Roles, Settings
+  pages/       Écrans : Squad, PlayerSheet, PlayerForm, Roles, Settings…
+               TacticPage/ et MoneyballPage/ = dossiers avec sous-composants
   lib/         Utilitaires : confirmations, modes de fenêtre, cn
+               store/ = hooks extraits du store (usePhotoQueue, useClubData, migrateLegacy)
+  store.tsx    État global (clubs, joueurs, tactiques, shortlist, historique)
 src-tauri/     Application Rust : plugins, migrations SQL, commande transfermarkt_get,
-               lecture des sauvegardes FM27 (fm_save.rs), captures et OCR (fm_screen.rs)
+               lecture des sauvegardes FM27 (fm_save.rs), captures et OCR (fm_screen.rs),
+               rating/scouting/moneyball multi-cœur (scout_rating.rs, scout_search.rs…)
+scripts/       benchmark.sh (mesure des performances), check-parity.sh (parité TS/Rust)
 ```
 
 ## Versions
