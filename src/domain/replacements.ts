@@ -4,6 +4,7 @@ import type { Position } from './positions'
 import { rateRole, type RoleRating } from './rating'
 import { ageAt, type GameDate } from './fmSave'
 import { rateScout, scoutRater, type ScoutDb, type ScoutPlayer } from './scouting'
+import { compareNullable, type SortState } from './tableSort'
 import type { Player, RoleDefinition, Tactic } from './types'
 
 /**
@@ -98,6 +99,30 @@ export function squadReplacements(player: Player, squad: readonly Player[], part
     .map((p) => ({ player: p, ...rateTarget(p, parts) }))
     .filter((r) => r.parts.every((x) => x.rated) && shown(r.score) >= target)
     .sort((a, b) => b.score - a.score || a.player.age - b.player.age)
+}
+
+/** Colonnes sur lesquelles les deux listes de remplaçants peuvent être triées. */
+export type ReplacementSortKey = 'score' | 'rating' | 'gain' | 'name' | 'age' | 'value' | 'wage'
+
+/** Trie les coéquipiers sans muter la liste ; à égalité, conserve leur ordre initial. */
+export function sortSquadReplacements(
+  rows: readonly SquadReplacement[], target: number, sort: SortState<ReplacementSortKey>, locale = 'en',
+): SquadReplacement[] {
+  const valueOf = (r: SquadReplacement, key: ReplacementSortKey): number | string | null | undefined => {
+    switch (key) {
+      case 'score':
+      case 'rating': return r.score
+      case 'gain': return Math.round(r.score) - Math.round(target)
+      case 'name': return r.player.name
+      case 'age': return r.player.age
+      case 'value': return r.player.value
+      case 'wage': return r.player.wage
+    }
+  }
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => compareNullable(valueOf(a.row, sort.key), valueOf(b.row, sort.key), sort.desc, locale) || a.index - b.index)
+    .map(({ row }) => row)
 }
 
 export interface ScoutReplacementOptions {

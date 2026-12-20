@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES } from './fmSave'
 import {
-  defaultTarget, rateTarget, scoutReplacements, squadReplacements, tacticTargets, targetParts, type ScoutReplacementOptions,
+  defaultTarget, rateTarget, scoutReplacements, sortSquadReplacements, squadReplacements, tacticTargets, targetParts, type ScoutReplacementOptions,
 } from './replacements'
 import { scoutAsPlayer, type ScoutDb, type ScoutPlayer } from './scouting'
 import type { Player, RoleDefinition, Tactic } from './types'
@@ -55,6 +55,28 @@ const tactic: Tactic = {
 describe('remplaçants sur un rôle', () => {
   it('dans l’effectif : aussi bien ou mieux, sans le joueur ni les prêtés', () => {
     expect(squadReplacements(me, squad, onlyFinisher).map((r) => r.player.name)).toEqual(['Coéquipier fort'])
+  })
+
+  it('trie les coéquipiers par colonne sans muter la liste et garde les montants inconnus à la fin', () => {
+    const players = [
+      asPlayer(2, 10, { name: 'Alice', age: 30, value: 100, wage: 300 }),
+      asPlayer(1, 11, { name: 'Bruno', age: 25, value: null, wage: 100 }),
+      asPlayer(4, 12, { name: 'Chloé', age: 20, value: 300, wage: null }),
+    ]
+    const rows = players.map((p) => ({ player: p, ...rateTarget(p, onlyFinisher) }))
+    const target = rateTarget(me, onlyFinisher).score
+    const names = (key: 'rating' | 'gain' | 'name' | 'age' | 'value' | 'wage', desc: boolean) =>
+      sortSquadReplacements(rows, target, { key, desc }).map((r) => r.player.name)
+
+    expect(names('rating', true)).toEqual(['Bruno', 'Chloé', 'Alice'])
+    expect(names('gain', true)).toEqual(['Bruno', 'Chloé', 'Alice'])
+    expect(names('name', false)).toEqual(['Alice', 'Bruno', 'Chloé'])
+    expect(names('age', false)).toEqual(['Chloé', 'Bruno', 'Alice'])
+    expect(names('value', false)).toEqual(['Alice', 'Chloé', 'Bruno'])
+    expect(names('value', true)).toEqual(['Chloé', 'Alice', 'Bruno'])
+    expect(names('wage', false)).toEqual(['Bruno', 'Alice', 'Chloé'])
+    expect(names('wage', true)).toEqual(['Alice', 'Bruno', 'Chloé'])
+    expect(rows.map((r) => r.player.name)).toEqual(['Alice', 'Bruno', 'Chloé'])
   })
 
   it('dans la base : aussi bien ou mieux, sans l’effectif, du meilleur au moins bon', () => {
