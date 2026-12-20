@@ -59,15 +59,28 @@ describe('championnats', () => {
     const rows = leagueTable(db, new Float32Array([80, 70, 60, NaN, 50, 90, 85, 75, 65]))
     expect(rows[0]).toMatchObject({ label: 'First', clubs: 4, ratedClubs: 3, players: 2, bestClub: 0 })
     expect(rows[0].level).toBeCloseTo(70)
+    expect(rows[0].bestClubLevel).toBeCloseTo(80)
     expect(rows[1]).toMatchObject({ clubs: 1, ratedClubs: 1, players: 1, bestClub: 4 })
     expect(rows[1].level).toBeNaN()
+    expect(rows[1].bestClubLevel).toBeCloseTo(50)
     expect(rows[2].level).toBeCloseTo(75)
+    expect(rows[2].bestClubLevel).toBeCloseTo(85)
 
     expect(sortLeagues(rows, 'level').map((r) => r.league)).toEqual([2, 0, 1])
     expect(sortLeagues(rows, 'level', false).map((r) => r.league)).toEqual([0, 2, 1]) // inconnu toujours en dernier
+    expect(sortLeagues(rows, 'rank').map((r) => r.league)).toEqual([2, 0, 1])
+    expect(sortLeagues(rows, 'gap').map((r) => r.league)).toEqual([2, 0, 1])
+    expect(sortLeagues(rows, 'factor').map((r) => r.league)).toEqual([2, 0, 1])
+    expect(sortLeagues(rows, 'bonus', false).map((r) => r.league)).toEqual([0, 2, 1])
     expect(sortLeagues(rows, 'name').map((r) => r.label)).toEqual(['First', 'Premier', 'Second'])
     expect(sortLeagues(rows, 'clubs').map((r) => r.league)).toEqual([0, 2, 1])
     expect(sortLeagues(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'England')).map((r) => r.league)).toEqual([2, 0, 1])
+    expect(sortLeagues(rows, 'best').map((r) => r.league)).toEqual([2, 0, 1])
+    expect(sortLeagues(rows, 'best', false).map((r) => r.league)).toEqual([1, 0, 2])
+    // meilleur club inconnu (NaN) toujours en dernier
+    const withUnknownBest = [...rows, { ...rows[1], league: 3, bestClub: -1, bestClubLevel: NaN }]
+    expect(sortLeagues(withUnknownBest, 'best').map((r) => r.league)).toEqual([2, 0, 1, 3])
+    expect(sortLeagues(withUnknownBest, 'best', false).map((r) => r.league)).toEqual([1, 0, 2, 3])
   })
 
   it('détaille les clubs d’un championnat, triables', () => {
@@ -93,9 +106,15 @@ describe('championnats', () => {
 
     expect(sortLeagueClubs(rows, 'level').map((r) => r.club)).toEqual([0, 1, 2])
     expect(sortLeagueClubs(rows, 'level', false).map((r) => r.club)).toEqual([1, 0, 2]) // inconnu toujours en dernier
+    expect(sortLeagueClubs(rows, 'rank').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'gap').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'factor').map((r) => r.club)).toEqual([0, 1, 2])
+    expect(sortLeagueClubs(rows, 'bonus', false).map((r) => r.club)).toEqual([1, 0, 2])
     expect(sortLeagueClubs(rows, 'clubs').map((r) => r.club)).toEqual([0, 1, 2])
     expect(sortLeagueClubs(rows, 'name', true).map((r) => r.name)).toEqual(['C', 'B', 'A'])
     expect(sortLeagueClubs(rows, 'players').map((r) => r.club)).toEqual([0, 1, 2])
     expect(sortLeagueClubs(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'Andorra')).map((r) => r.club)).toEqual([2, 0, 1])
+    expect(sortLeagueClubs(rows, 'best').map((r) => r.club)).toEqual([0, 1, 2]) // inconnu (NaN) en dernier
+    expect(sortLeagueClubs(rows, 'best', false).map((r) => r.club)).toEqual([1, 0, 2])
   })
 })

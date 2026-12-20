@@ -46,7 +46,7 @@ import { CompareDialog } from './CompareDialog'
 /** Lignes affichées au plus : au-delà, il faut affiner les filtres. */
 const LIMIT = 200
 
-/** Colonnes du tableau ; chacune (sauf les postes) sert aussi de critère de tri. */
+/** Colonnes du tableau ; toutes sont triables (`positions` en local sur les lignes affichées, sans modifier `fm_scout_search`). */
 type BaseColumn = 'name' | 'age' | 'club' | 'league' | 'positions' | 'foot' | 'contract' | 'wage' | 'value' | 'ca' | 'pa' | 'avgRating' | 'rating'
 type ScoutColumn = BaseColumn | SeasonStat
 const BASE_COLUMNS: BaseColumn[] = ['name', 'age', 'club', 'league', 'positions', 'foot', 'contract', 'wage', 'value', 'ca', 'pa', 'avgRating', 'rating']
@@ -57,6 +57,12 @@ const HIDDEN_COLUMNS = SEASON_STATS.filter((s) => !DEFAULT_STATS.includes(s))
 const COLUMNS_KEY = 'scouting.columns'
 const WIDTHS_KEY = 'scouting.columnWidths'
 const sortOf = (c: ScoutColumn): ScoutSort | null => (c === 'positions' ? null : c)
+
+/** Index du poste principal affiché dans `POSITIONS`, null si le joueur n'a aucun poste Compétent. */
+function scoutPrimaryPosIndex(p: ScoutPlayer): number | null {
+  const first = playedPositions(p, 1)[0]
+  return first ? POSITIONS.indexOf(first.pos) : null
+}
 
 /** Deux bornes (min, max) d'un montant, sous un même libellé. */
 function RangeInputs({ label, title, min, max, onMin, onMax }: {
@@ -102,6 +108,8 @@ export function ScoutingPage() {
   const [sort, setSort] = useState<ScoutSort>('rating')
   /** Sens du tri choisi en cliquant à nouveau sur la colonne ; null = sens par défaut de la colonne. */
   const [desc, setDesc] = useState<boolean | null>(null)
+  /** Tri local de la colonne `positions` sur les lignes affichées (non supporté par `fm_scout_search`). */
+  const [positionsSort, setPositionsSort] = useState<'asc' | 'desc' | null>(null)
   const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, SCOUT_COLUMNS, HIDDEN_COLUMNS))
   const [minMinutes, setMinMinutes] = useState('')
   const [minCa, setMinCa] = useState('')
@@ -180,14 +188,24 @@ export function ScoutingPage() {
     }
   }, [search, positions, role, bestRoles, minAge, maxAge, minWage, maxWage, minValue, maxValue, nationality, club, clubNation, hideLoaned, minMinutes,
     minCa, maxCa, minPa, maxPa, onlyShortlist, shortlist.keys, sort, desc]))
-  /** Clic sur une colonne : la trie ; un second clic inverse le sens. */
+  /** Clic sur une colonne serveur : annule le tri local des postes ; un second clic inverse le sens. */
   const sortBy = (key: ScoutSort) => {
+    if (positionsSort !== null) {
+      setPositionsSort(null)
+      if (key !== sort) {
+        setSort(key)
+        setDesc(null)
+      }
+      return
+    }
     if (key === sort) setDesc(!(desc ?? defaultDescending(key)))
     else {
       setSort(key)
       setDesc(null)
     }
   }
+  /** Clic sur `positions` : trie les lignes chargées selon le poste principal dans `POSITIONS` (inconnus en dernier). */
+  const sortByPositions = () => setPositionsSort((prev) => (prev === 'asc' ? 'desc' : 'asc'))
   const valueText = useValueFormat()
   // recherche calculée en Rust (repli TypeScript) ; le résultat précédent reste affiché pendant le calcul
   const [found, setFound] = useState<{ db: ScoutDb; result: { rows: ScoutRow[]; total: number } } | null>(null)
@@ -198,6 +216,18 @@ export function ScoutingPage() {
     return () => { cancelled = true }
   }, [db, today, filters, t])
   const result = found && found.db === db ? found.result : null
+  const displayRows = useMemo(() => {
+    if (!result) return []
+    if (!positionsSort) return result.rows
+    const dir = positionsSort === 'desc' ? -1 : 1
+    return [...result.rows].sort((a, b) => {
+      const ai = scoutPrimaryPosIndex(a.player)
+      const bi = scoutPrimaryPosIndex(b.player)
+      if (ai === null || bi === null) return ai === bi ? 0 : ai === null ? 1 : -1
+      if (ai !== bi) return (ai - bi) * dir
+      return a.player.name.localeCompare(b.player.name, lang)
+    })
+  }, [result, positionsSort, lang])
   const togglePosition = (p: Position, on: boolean) => {
     const next = POSITIONS.filter((x) => (x === p ? on : positions.includes(x)))
     setPositions(next)
@@ -406,21 +436,23 @@ export function ScoutingPage() {
                   {visible.map((id) => {
                     const def = columnDefs[id]
                     const key = sortOf(id)
-                    const active = key !== null && key === sort
+                    const isPos = id === 'positions'
+                    const active = isPos ? positionsSort !== null : positionsSort === null && key !== null && key === sort
+                    const down = isPos ? positionsSort === 'desc' : key !== null && (desc ?? defaultDescending(key))
                     return (
-                      <ReorderableTh key={id} columnId={id} colWidths={colWidths} onClick={key ? () => sortBy(key) : undefined}
+                      <ReorderableTh key={id} columnId={id} colWidths={colWidths} onClick={isPos ? sortByPositions : key ? () => sortBy(key) : undefined}
                         title={[def.title, t.columns.hint].filter(Boolean).join(' — ')}
                         className={cn(
                           'h-9 border-b border-border px-2.5 py-2 whitespace-nowrap',
                           def.right ? 'text-right' : 'text-left',
-                          key && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
+                          (key || isPos) && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
                           active && 'text-[#85B8FF]',
                           id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', def.right && 'flex-row-reverse')}>
                           {def.label}
-                          {active && (desc ?? defaultDescending(key)) && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
-                          {active && !(desc ?? defaultDescending(key)) && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
+                          {active && down && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
+                          {active && !down && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
                         </span>
                       </ReorderableTh>
                     )
@@ -428,7 +460,7 @@ export function ScoutingPage() {
                 </tr>
               </thead>
               <tbody>
-                {result.rows.map((row) => {
+                {displayRows.map((row) => {
                   const isSel = selected?.index === row.player.index
                   return (
                     <tr key={row.player.index} onClick={() => setSelected(row.player)}

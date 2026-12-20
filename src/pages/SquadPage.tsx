@@ -64,6 +64,32 @@ const col = createColumnHelper<Row>()
 
 /** Ordre par défaut des colonnes : nom, colonnes générales, puis les attributs par groupe. */
 const DEFAULT_ORDER: string[] = ['name', ...BASE_COLUMNS, ...ATTRIBUTE_GROUP_IDS.flatMap((g) => attributesOf(g))]
+const STATUS_ORDER = new Map<PlayerStatus, number>(STATUSES.map((s, i) => [s, i]))
+
+/** Index du poste principal dans `POSITIONS` (familiarité la plus élevée), undefined si aucun poste renseigné. */
+function primaryPositionIndex(p: Player): number | undefined {
+  let best: number | undefined
+  let bestFam = 0
+  for (let i = 0; i < POSITIONS.length; i++) {
+    const fam = p.positions[POSITIONS[i]] ?? 0
+    if (fam >= PLAYS_AT && fam > bestFam) {
+      bestFam = fam
+      best = i
+    }
+  }
+  if (best !== undefined) return best
+  for (let i = 0; i < POSITIONS.length; i++) {
+    const fam = p.positions[POSITIONS[i]] ?? 0
+    if (fam > bestFam) {
+      bestFam = fam
+      best = i
+    }
+  }
+  return best
+}
+
+/** Comparateur numérique strict pour les colonnes dont les valeurs absentes sont `undefined` (placées en dernier via `sortUndefined: 'last'`). */
+const numVal = (v: unknown): number => (typeof v === 'number' ? v : 0)
 
 function defaultVisibility(): VisibilityState {
   const hidden: VisibilityState = { wage: false, nationality: false }
@@ -154,17 +180,19 @@ export function SquadPage({ view }: { view: SquadView }) {
       },
       sortingFn: (a, b) => a.original.player.name.localeCompare(b.original.player.name, t.locale),
     }),
-    col.accessor((r) => r.player.age, { id: 'age', header: t.squad.col.age }),
-    col.accessor((r) => nationalityLabel(r.player.nationality, lang), {
-      id: 'nationality', header: t.squad.col.nationality,
+    col.accessor((r) => r.player.age, { id: 'age', header: t.squad.col.age, sortingFn: 'basic' }),
+    col.accessor((r) => nationalityLabel(r.player.nationality, lang) || undefined, {
+      id: 'nationality', header: t.squad.col.nationality, sortUndefined: 'last',
       cell: (c) => <Nationality value={c.row.original.player.nationality} />,
+      sortingFn: (a, b) => String(a.getValue('nationality') ?? '').localeCompare(String(b.getValue('nationality') ?? ''), t.locale),
     }),
-    col.accessor((r) => (r.player.onLoan ? r.player.club : ''), {
-      id: 'club', header: t.squad.col.club,
+    col.accessor((r) => (r.player.onLoan && r.player.club ? r.player.club : undefined), {
+      id: 'club', header: t.squad.col.club, sortUndefined: 'last',
       cell: (c) => <PlayerClub player={c.row.original.player} className="max-w-56 text-muted-foreground" />,
+      sortingFn: (a, b) => String(a.getValue('club') ?? '').localeCompare(String(b.getValue('club') ?? ''), t.locale),
     }),
-    col.display({
-      id: 'positions', header: t.squad.col.positions,
+    col.accessor((r) => primaryPositionIndex(r.player), {
+      id: 'positions', header: t.squad.col.positions, sortUndefined: 'last',
       cell: (c) => (
         <span className="flex flex-wrap gap-1">
           {POSITIONS.filter((p) => (c.row.original.player.positions[p] ?? 0) >= PLAYS_AT).map((p) => (
@@ -172,28 +200,30 @@ export function SquadPage({ view }: { view: SquadView }) {
           ))}
         </span>
       ),
+      sortingFn: (a, b) => numVal(a.getValue('positions')) - numVal(b.getValue('positions')),
     }),
     col.accessor((r) => r.player.status, {
       id: 'status', header: t.squad.col.status,
       cell: (c) => <StatusBadge status={c.getValue()} />,
+      sortingFn: (a, b) => (STATUS_ORDER.get(a.original.player.status) ?? 99) - (STATUS_ORDER.get(b.original.player.status) ?? 99),
     }),
-    // CA / PA lus dans la sauvegarde ; à défaut les étoiles (saisie manuelle, import par captures)
-    col.accessor((r) => r.player.ca ?? r.player.caStars * 40 - 1000, {
-      id: 'ca', header: t.squad.col.ca, sortDescFirst: true,
+    // CA / PA lus dans la sauvegarde ; à défaut les étoiles (saisie manuelle, import par captures) ; inconnu toujours en dernier
+    col.accessor((r) => r.player.ca ?? (r.player.caStars > 0 ? r.player.caStars * 40 - 1000 : undefined), {
+      id: 'ca', header: t.squad.col.ca, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => {
         const p = c.row.original.player
         return p.ca != null ? <Ability value={p.ca} kind="ca" className="text-xs" /> : <Stars value={p.caStars} className="text-xs" />
       },
     }),
-    col.accessor((r) => r.player.pa ?? r.player.paStars * 40 - 1000, {
-      id: 'pa', header: t.squad.col.pa, sortDescFirst: true,
+    col.accessor((r) => r.player.pa ?? (r.player.paStars > 0 ? r.player.paStars * 40 - 1000 : undefined), {
+      id: 'pa', header: t.squad.col.pa, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => {
         const p = c.row.original.player
         return p.pa != null ? <Ability value={p.pa} kind="pa" className="text-xs" /> : <Stars value={p.paStars} className="text-xs" />
       },
     }),
-    col.accessor((r) => r.best?.rating.score ?? 0, {
-      id: 'bestRole', header: t.squad.col.bestRole, sortDescFirst: true,
+    col.accessor((r) => (r.best?.rating.rated ? r.best.rating.score : undefined), {
+      id: 'bestRole', header: t.squad.col.bestRole, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => {
         const best = c.row.original.best
         return best ? (
@@ -204,19 +234,30 @@ export function SquadPage({ view }: { view: SquadView }) {
         ) : <span className="text-muted-foreground">{t.common.none}</span>
       },
     }),
-    col.accessor((r) => r.player.avgRating ?? -1, {
-      id: 'avgRating', header: t.squad.col.avgRating, sortDescFirst: true,
+    col.accessor((r) => r.player.avgRating ?? undefined, {
+      id: 'avgRating', header: t.squad.col.avgRating, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => <AvgRating value={c.row.original.player.avgRating} matches={c.row.original.player.ratedMatches} />,
     }),
-    col.accessor((r) => r.player.contractEnd ?? '', { id: 'contract', header: t.squad.col.contract, cell: (c) => date(c.getValue() || null) }),
-    col.accessor((r) => r.player.value ?? -1, { id: 'value', header: t.squad.col.value, cell: (c) => money(c.row.original.player.value) }),
-    col.accessor((r) => r.player.wage ?? -1, { id: 'wage', header: t.squad.col.wage, cell: (c) => money(c.row.original.player.wage) }),
+    col.accessor((r) => r.player.contractEnd || undefined, {
+      id: 'contract', header: t.squad.col.contract, sortUndefined: 'last', sortingFn: 'basic',
+      cell: (c) => date(c.getValue() ?? null),
+    }),
+    col.accessor((r) => r.player.value ?? undefined, {
+      id: 'value', header: t.squad.col.value, sortUndefined: 'last', sortingFn: 'basic',
+      cell: (c) => money(c.row.original.player.value),
+    }),
+    col.accessor((r) => r.player.wage ?? undefined, {
+      id: 'wage', header: t.squad.col.wage, sortUndefined: 'last', sortingFn: 'basic',
+      cell: (c) => money(c.row.original.player.wage),
+    }),
     ...ATTRIBUTE_GROUP_IDS.flatMap((g) =>
       attributesOf(g).map((a: AttributeKey) =>
-        col.accessor((r) => r.player.attributes[a] ?? 0, {
+        col.accessor((r) => r.player.attributes[a] ?? undefined, {
           id: a,
           header: t.attributes[a],
           sortDescFirst: true,
+          sortUndefined: 'last',
+          sortingFn: 'basic',
           cell: (c) => {
             const v = c.row.original.player.attributes[a]
             return <span className={cn('font-semibold tabular-nums', attrColor(v))}>{v ?? '–'}</span>
@@ -231,6 +272,7 @@ export function SquadPage({ view }: { view: SquadView }) {
     data: rows,
     columns,
     state: { sorting, columnVisibility: visibility, columnOrder },
+    enableSortingRemoval: false,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setVisibility,
     onColumnOrderChange: setColumnOrder,

@@ -99,13 +99,13 @@ export function LeaguesPage() {
     else { setSort(key); setDesc(null) }
   }
   const down = desc ?? leagueDescending(sort)
-  const th = (label: string, key: LeagueSort | null, opts: { right?: boolean; title?: string; className?: string } = {}) => (
-    <th title={opts.title} onClick={key ? () => sortBy(key) : undefined}
-      className={cn('px-2.5 py-2 align-bottom leading-tight', opts.right ? 'text-right' : 'text-left',
-        key && 'cursor-pointer hover:text-slate-200', key === sort && 'text-slate-200', opts.className)}>
+  const th = (label: string, key: LeagueSort, opts: { right?: boolean; title?: string; className?: string } = {}) => (
+    <th title={opts.title} onClick={() => sortBy(key)}
+      className={cn('cursor-pointer px-2.5 py-2 align-bottom leading-tight select-none transition-colors hover:text-[#DEE4EA]',
+        opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]', opts.className)}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
-        {key === sort && (down ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+        {key === sort && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
       </span>
     </th>
   )
@@ -132,18 +132,18 @@ export function LeaguesPage() {
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
       <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         <table className="w-full text-[13px]">
-          <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
+          <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
             <tr className="border-b border-border">
-              {th(t.leagues.col.rank, null, { right: true, className: 'w-10' })}
+              {th(t.leagues.col.rank, 'rank', { right: true, className: 'w-10' })}
               {th(t.leagues.col.league, 'name')}
               {th(t.leagues.col.nation, 'nation')}
               {th(t.leagues.col.clubs, 'clubs', { right: true, title: t.leagues.help.clubs })}
               {th(t.leagues.col.players, 'players', { right: true, title: t.leagues.help.players, className: 'max-lg:hidden' })}
               {th(t.leagues.col.level, 'level', { right: true, title: t.leagues.help.level })}
-              {th(t.leagues.col.gap, 'level', { right: true, title: t.leagues.help.gap })}
-              {th(t.leagues.col.factor, 'level', { right: true, title: t.leagues.help.factor })}
-              {th(t.leagues.col.bonus, 'level', { right: true, title: t.leagues.help.bonus })}
-              {th(t.leagues.col.best, null, { title: t.leagues.help.best, className: 'max-lg:hidden' })}
+              {th(t.leagues.col.gap, 'gap', { right: true, title: t.leagues.help.gap })}
+              {th(t.leagues.col.factor, 'factor', { right: true, title: t.leagues.help.factor })}
+              {th(t.leagues.col.bonus, 'bonus', { right: true, title: t.leagues.help.bonus })}
+              {th(t.leagues.col.best, 'best', { title: t.leagues.help.best, className: 'max-lg:hidden' })}
             </tr>
           </thead>
           <tbody>
@@ -221,7 +221,7 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('cursor-pointer border-b border-border/50 hover:bg-secondary/40', mine && 'bg-emerald-500/10', open && 'bg-secondary/30')}
+    <tr className={cn('cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65', mine && 'bg-emerald-500/10', open && 'bg-[#1C2B41]/45')}
       title={unknown ? t.leagues.unknownLevel(LEAGUE_MIN_CLUBS) : open ? t.leagues.hideClubs : t.leagues.showClubs}
       tabIndex={0} aria-expanded={open} onClick={onToggle}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() } }}>
@@ -283,7 +283,7 @@ function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level, selected
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('cursor-pointer border-b border-border/30 bg-card/40 text-[12px] hover:bg-secondary/30', mine && 'bg-emerald-500/10',
+    <tr className={cn('cursor-pointer border-b border-border/30 bg-card/40 text-[12px] transition-colors hover:bg-[#2C333A]/65', mine && 'bg-emerald-500/10',
       selected && 'bg-emerald-950/70 shadow-[inset_2px_0_0_0_var(--color-emerald-400)]')}
       title={unknown ? `${t.leagues.clubUnknownLevel}\n${t.leagues.showSquad}` : t.leagues.showSquad}
       tabIndex={0} aria-selected={selected} onClick={onSelect}

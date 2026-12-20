@@ -47,13 +47,20 @@ describe('effectif d’un club', () => {
 
   it('trie par colonne, valeurs inconnues en dernier', () => {
     const rows = clubSquad([
-      player(0, 'A', 'ST', { value: 5e6, birth: { year: 2001, day: 1 } }),
-      player(1, 'B', 'ST', { value: null, birth: { year: 1995, day: 1 } }),
-      player(2, 'C', 'ST', { value: 9e6, birth: { year: 2003, day: 1 } }),
+      player(0, 'A', 'ST', { value: 5e6, birth: { year: 2001, day: 1 }, ca: 130, contractEnd: { year: 2028, day: 1 } }),
+      player(1, 'B', 'GK', { value: null, birth: { year: 1995, day: 1 }, ca: null, contractEnd: null }),
+      player(2, 'C', 'DC', { value: 9e6, birth: { year: 2003, day: 1 }, ca: 150, contractEnd: { year: 2027, day: 1 } }),
     ], 1, Float32Array.from([60, 70, NaN]))
+    expect(sortClubSquad(rows, 'line').map((r) => r.player.name)).toEqual(['B', 'C', 'A'])
+    expect(sortClubSquad(rows, 'line', true).map((r) => r.player.name)).toEqual(['A', 'C', 'B'])
     expect(sortClubSquad(rows, 'value').map((r) => r.player.name)).toEqual(['C', 'A', 'B'])
     expect(sortClubSquad(rows, 'value', false).map((r) => r.player.name)).toEqual(['A', 'C', 'B'])
     expect(sortClubSquad(rows, 'age').map((r) => r.player.name)).toEqual(['C', 'A', 'B'])
+    expect(sortClubSquad(rows, 'age', true).map((r) => r.player.name)).toEqual(['B', 'A', 'C'])
+    expect(sortClubSquad(rows, 'ca').map((r) => r.player.name)).toEqual(['C', 'A', 'B'])
+    expect(sortClubSquad(rows, 'ca', false).map((r) => r.player.name)).toEqual(['A', 'C', 'B'])
+    expect(sortClubSquad(rows, 'contract').map((r) => r.player.name)).toEqual(['C', 'A', 'B'])
+    expect(sortClubSquad(rows, 'contract', true).map((r) => r.player.name)).toEqual(['A', 'C', 'B'])
     expect(sortClubSquad(rows, 'rating').map((r) => r.player.name)).toEqual(['B', 'A', 'C'])
     expect(sortClubSquad(rows, 'name', true).map((r) => r.player.name)).toEqual(['C', 'B', 'A'])
   })

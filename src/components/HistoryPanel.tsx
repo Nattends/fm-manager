@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
 import { useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SectionTitle } from '@/components/layout'
@@ -20,7 +21,34 @@ export function Delta({ value, digits = 0, className }: { value: number | null; 
 }
 
 type SeriesKey = 'ca' | 'pa' | 'rating' | 'value'
+type SortKey = 'date' | 'age' | 'ca' | 'pa' | 'rating' | 'avgRating' | 'value' | 'wage' | 'club'
 interface Row { e: HistoryEntry; rating: number }
+interface IndexedRow extends Row { origIdx: number }
+
+/** Compare deux valeurs en plaçant toujours les valeurs nulles ou vides en dernier. */
+function compareNullable(a: string | number | null | undefined, b: string | number | null | undefined, desc: boolean): number {
+  const aEmpty = a === null || a === undefined || a === '' || (typeof a === 'number' && Number.isNaN(a))
+  const bEmpty = b === null || b === undefined || b === '' || (typeof b === 'number' && Number.isNaN(b))
+  if (aEmpty && bEmpty) return 0
+  if (aEmpty) return 1
+  if (bEmpty) return -1
+  const cmp = typeof a === 'string' && typeof b === 'string'
+    ? a.localeCompare(b)
+    : Number(a) - Number(b)
+  return desc ? -cmp : cmp
+}
+
+const SORT_VALUE: Record<SortKey, (r: IndexedRow) => string | number | null> = {
+  date: (r) => r.e.gameDate,
+  age: (r) => (r.e.data.age > 0 ? r.e.data.age : null),
+  ca: (r) => r.e.data.ca,
+  pa: (r) => r.e.data.pa,
+  rating: (r) => (r.rating > 0 ? r.rating : null),
+  avgRating: (r) => r.e.data.avgRating,
+  value: (r) => r.e.data.value,
+  wage: (r) => r.e.data.wage,
+  club: (r) => r.e.data.club || null,
+}
 
 const SERIES_KEY = 'history.series'
 const DEFAULT_SERIES: SeriesKey[] = ['ca', 'pa', 'rating']
@@ -202,12 +230,43 @@ function TipRow({ swatch, label, children }: { swatch?: string; label: string; c
 export function HistoryPanel({ history, roles, compact = false }: { history: HistoryEntry[]; roles: RoleDefinition[]; compact?: boolean }) {
   const { t, money, date } = useI18n()
   const rows = useMemo(() => history.map((e) => ({ e, rating: snapshotRating(e.data, roles) })), [history, roles])
+  const indexed = useMemo(() => rows.map((row, origIdx) => ({ ...row, origIdx })), [rows])
   const progress = useMemo(() => progressOf(history, roles), [history, roles])
   const [hover, setHover] = useState<number | null>(null)
+  const [sort, setSort] = useState<SortKey>('date')
+  const [desc, setDesc] = useState(true)
+
+  // En mode compact, seules les 4 dernières dates chronologiques sont affichées (le graphique garde tout l'historique).
+  const shown = useMemo(() => {
+    const base = compact ? indexed.slice(Math.max(0, indexed.length - 4)) : indexed
+    const get = SORT_VALUE[sort]
+    return [...base].sort((a, b) => compareNullable(get(a), get(b), desc) || b.origIdx - a.origIdx)
+  }, [indexed, compact, sort, desc])
+
+  const sortBy = (key: SortKey) => {
+    if (sort === key) setDesc((d) => !d)
+    else {
+      setSort(key)
+      setDesc(key !== 'club')
+    }
+  }
+
+  const th = (key: SortKey, label: string, right = true, className?: string) => {
+    const active = sort === key
+    return (
+      <th onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
+        className={cn('cursor-pointer py-1 select-none hover:text-[#DEE4EA]', right ? 'pr-2 text-right' : 'pr-2', active && 'text-[#85B8FF]', className)}>
+        <span className={cn('inline-flex items-center gap-1 font-normal', right && 'flex-row-reverse')}>
+          {label}
+          {active && (desc
+            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+        </span>
+      </th>
+    )
+  }
+
   if (!history.length) return <p className="text-sm text-muted-foreground">{t.history.empty}</p>
-  // en compact, seules les dernières lignes du tableau (le graphique garde tout l'historique)
-  const offset = compact ? Math.max(0, rows.length - 4) : 0
-  const shown = rows.slice(offset)
   return (
     <div className="space-y-4">
       {history.length > 1 && <ProgressChart rows={rows} hover={hover} onHover={setHover} compact={compact} />}
@@ -235,24 +294,23 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
         <table className="w-full text-xs" onPointerLeave={() => setHover(null)}>
           <thead className="text-left text-[11px] text-muted-foreground">
             <tr>
-              <th className="py-1 pr-2 font-normal">{t.history.date}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.squad.col.age}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.squad.col.ca}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.squad.col.pa}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.history.bestRating}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.rating.avg}</th>
-              <th className="py-1 pr-2 text-right font-normal">{t.player.value}</th>
-              {!compact && <th className="py-1 pr-2 text-right font-normal">{t.player.wage}</th>}
-              {!compact && <th className="py-1 font-normal">{t.squad.col.club}</th>}
+              {th('date', t.history.date, false, 'pl-1')}
+              {th('age', t.squad.col.age)}
+              {th('ca', t.squad.col.ca)}
+              {th('pa', t.squad.col.pa)}
+              {th('rating', t.history.bestRating)}
+              {th('avgRating', t.rating.avg)}
+              {th('value', t.player.value)}
+              {!compact && th('wage', t.player.wage)}
+              {!compact && th('club', t.squad.col.club, false, 'pr-0')}
             </tr>
           </thead>
           <tbody>
-            {shown.map(({ e, rating }, k) => {
-              const i = offset + k
-              const prev = i > 0 ? rows[i - 1] : null
+            {shown.map(({ e, rating, origIdx }) => {
+              const prev = origIdx > 0 ? rows[origIdx - 1] : null
               return (
-                <tr key={e.gameDate} onPointerEnter={() => setHover(i)}
-                  className={cn('border-t border-border/50 transition-colors', hover === i && 'bg-secondary/60')}>
+                <tr key={e.gameDate} onPointerEnter={() => setHover(origIdx)}
+                  className={cn('border-t border-border/50 transition-colors', hover === origIdx && 'bg-secondary/60')}>
                   <td className="py-1 pr-2 pl-1 text-slate-300">{date(e.gameDate)}</td>
                   <td className="py-1 pr-2 text-right tabular-nums">{e.data.age || '–'}</td>
                   <td className="py-1 pr-2 text-right"><Ability value={e.data.ca} kind="ca" className="text-[11px]" /></td>

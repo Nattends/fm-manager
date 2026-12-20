@@ -1,7 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog'
 import { readFile } from '@tauri-apps/plugin-fs'
-import { AlertTriangleIcon, ImageIcon, Loader2Icon, XIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, ImageIcon, Loader2Icon, XIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,22 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
 type Kind = 'identity' | 'attributes' | 'unknown'
+type SortKey = 'state' | 'name' | 'age' | 'foot' | 'wage' | 'value' | 'contractEnd' | 'warnings'
+
+const DESC_BY_DEFAULT: ReadonlySet<SortKey> = new Set(['age', 'wage', 'value', 'warnings'])
+
+/** Compare deux valeurs en plaçant toujours les valeurs nulles ou vides en dernier. */
+function compareNullable(a: string | number | null | undefined, b: string | number | null | undefined, desc: boolean): number {
+  const aEmpty = a === null || a === undefined || a === '' || (typeof a === 'number' && Number.isNaN(a))
+  const bEmpty = b === null || b === undefined || b === '' || (typeof b === 'number' && Number.isNaN(b))
+  if (aEmpty && bEmpty) return 0
+  if (aEmpty) return 1
+  if (bEmpty) return -1
+  const cmp = typeof a === 'string' && typeof b === 'string'
+    ? a.localeCompare(b)
+    : Number(a) - Number(b)
+  return desc ? -cmp : cmp
+}
 
 interface Shot {
   id: number
@@ -45,6 +61,8 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [applying, setApplying] = useState(false)
   const [club, setClub] = useState<string | null>(null)
+  const [sort, setSort] = useState<SortKey | null>(null)
+  const [desc, setDesc] = useState(false)
   const counter = useRef(1)
 
   const add = useCallback(async (label: string, png: string, words?: OcrWord[]) => {
@@ -97,6 +115,49 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
   const clubs = useMemo(() => clubsRead(read.players), [read])
   const chosenClub = club ?? managedClubName(read.players)
   const plan = useMemo(() => planImport(read, players, activeClub, chosenClub), [read, players, activeClub, chosenClub])
+
+  // Conserve l'indice d'origine de chaque action pour ne jamais confondre l'ordre d'affichage et l'identité des lignes.
+  const sortedActions = useMemo(() => {
+    const indexed = plan.actions.map((action, origIdx) => ({ action, origIdx }))
+    if (!sort) return indexed
+    const valueOf = (a: (typeof plan.actions)[number]): string | number | null => {
+      const p = a.player
+      switch (sort) {
+        case 'state': return t.fmImport.state[a.kind]
+        case 'name': return p.name || null
+        case 'age': return p.age > 0 ? p.age : null
+        case 'foot': return t.foot[p.foot] || null
+        case 'wage': return p.wage ?? null
+        case 'value': return p.value ?? null
+        case 'contractEnd': return p.contractEnd || null
+        case 'warnings': return a.read.warnings.length > 0 ? a.read.warnings.length : null
+      }
+    }
+    return [...indexed].sort((a, b) => compareNullable(valueOf(a.action), valueOf(b.action), desc) || a.origIdx - b.origIdx)
+  }, [plan.actions, sort, desc, t])
+
+  const sortBy = (key: SortKey) => {
+    if (sort === key) setDesc((d) => !d)
+    else {
+      setSort(key)
+      setDesc(DESC_BY_DEFAULT.has(key))
+    }
+  }
+
+  const th = (key: SortKey, label: ReactNode, className?: string) => {
+    const active = sort === key
+    return (
+      <th onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
+        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-[#DEE4EA]', active && 'text-[#85B8FF]', className)}>
+        <span className="inline-flex items-center gap-1">
+          {label}
+          {active && (desc
+            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+        </span>
+      </th>
+    )
+  }
 
   const apply = async () => {
     setApplying(true)
@@ -177,23 +238,23 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
 
               <div className="overflow-x-auto rounded-md border border-border">
                 <table className="w-full text-[13px]">
-                  <thead className="bg-secondary/40 text-left text-xs text-muted-foreground">
+                  <thead className="bg-[#161A1D] text-left text-xs text-[#9FADBC]">
                     <tr>
-                      <th className="px-2 py-1.5"></th>
-                      <th className="px-2 py-1.5">{t.fmImport.nameCol}</th>
-                      <th className="px-2 py-1.5">{t.squad.col.age}</th>
-                      <th className="px-2 py-1.5">{t.player.foot}</th>
-                      <th className="px-2 py-1.5">{t.player.wage}</th>
-                      <th className="px-2 py-1.5">{t.player.value}</th>
-                      <th className="px-2 py-1.5">{t.player.contractEnd}</th>
-                      <th className="px-2 py-1.5"></th>
+                      {th('state', t.squad.col.status)}
+                      {th('name', t.fmImport.nameCol)}
+                      {th('age', t.squad.col.age)}
+                      {th('foot', t.player.foot)}
+                      {th('wage', t.player.wage)}
+                      {th('value', t.player.value)}
+                      {th('contractEnd', t.player.contractEnd)}
+                      {th('warnings', <AlertTriangleIcon className="size-3.5" />)}
                     </tr>
                   </thead>
                   <tbody>
-                    {plan.actions.map((a, i) => {
+                    {sortedActions.map(({ action: a, origIdx }) => {
                       const p = a.player
                       return (
-                        <tr key={i} className="odd:bg-secondary/20">
+                        <tr key={origIdx} className="odd:bg-secondary/20">
                           <td className="px-2 py-1">
                             <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium',
                               a.kind === 'create' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>

@@ -1,5 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog'
-import { ChevronsUpDownIcon, FolderOpenIcon, Loader2Icon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, FolderOpenIcon, Loader2Icon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -81,6 +81,23 @@ function mainPositions(p: SavePlayer) {
     .slice(0, 3)
 }
 
+type SortKey = 'state' | 'name' | 'age' | 'positions' | 'foot' | 'contractEnd' | 'wage' | 'loan'
+
+const DESC_BY_DEFAULT: ReadonlySet<SortKey> = new Set(['age', 'wage'])
+
+/** Compare deux valeurs en plaçant toujours les valeurs nulles ou vides en dernier. */
+function compareNullable(a: string | number | null | undefined, b: string | number | null | undefined, desc: boolean): number {
+  const aEmpty = a === null || a === undefined || a === '' || (typeof a === 'number' && Number.isNaN(a))
+  const bEmpty = b === null || b === undefined || b === '' || (typeof b === 'number' && Number.isNaN(b))
+  if (aEmpty && bEmpty) return 0
+  if (aEmpty) return 1
+  if (bEmpty) return -1
+  const cmp = typeof a === 'string' && typeof b === 'string'
+    ? a.localeCompare(b)
+    : Number(a) - Number(b)
+  return desc ? -cmp : cmp
+}
+
 export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const { t, lang } = useI18n()
   const { players, activeClub, activeSave, linkClubToSave, savePlayer, shortlist, recordHistory, unshortlist } = useStore()
@@ -90,6 +107,8 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const [read, setRead] = useState<SavePlayer[]>([])
   const [busy, setBusy] = useState<'scan' | 'players' | null>(null)
   const [applying, setApplying] = useState(false)
+  const [sort, setSort] = useState<SortKey | null>(null)
+  const [desc, setDesc] = useState(false)
 
   const pick = async () => {
     const picked = await open({
@@ -131,6 +150,54 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
 
   const today = useMemo(() => summary?.gameDate ?? todayGameDate(), [summary])
   const plan = useMemo(() => planSaveImport(read, players, activeClub, today), [read, players, activeClub, today])
+
+  // Conserve l'indice d'origine de chaque action pour ne jamais confondre l'ordre d'affichage et l'identité des lignes.
+  const sortedActions = useMemo(() => {
+    const indexed = plan.actions.map((action, origIdx) => ({
+      action,
+      origIdx,
+      positions: mainPositions(action.source),
+    }))
+    if (!sort) return indexed
+    const valueOf = (row: (typeof indexed)[number]): string | number | null => {
+      const a = row.action
+      const p = a.player
+      switch (sort) {
+        case 'state': return t.fmImport.state[a.kind]
+        case 'name': return a.source.name || null
+        case 'age': return p.age > 0 ? p.age : null
+        case 'positions': return row.positions.map((x) => t.positions[x.pos]).join(', ') || null
+        case 'foot': return t.foot[p.foot] || null
+        case 'contractEnd': return p.contractEnd || null
+        case 'wage': return p.wage ?? null
+        case 'loan': return p.onLoan ? (p.club || t.player.onLoan) : null
+      }
+    }
+    return [...indexed].sort((a, b) => compareNullable(valueOf(a), valueOf(b), desc) || a.origIdx - b.origIdx)
+  }, [plan.actions, sort, desc, t])
+
+  const sortBy = (key: SortKey) => {
+    if (sort === key) setDesc((d) => !d)
+    else {
+      setSort(key)
+      setDesc(DESC_BY_DEFAULT.has(key))
+    }
+  }
+
+  const th = (key: SortKey, label: string, right = false) => {
+    const active = sort === key
+    return (
+      <th onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
+        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-[#DEE4EA]', right && 'text-right', active && 'text-[#85B8FF]')}>
+        <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
+          {label}
+          {active && (desc
+            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+        </span>
+      </th>
+    )
+  }
 
   const apply = async () => {
     setApplying(true)
@@ -203,23 +270,23 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
             <>
               <div className="overflow-x-auto rounded-md border border-border">
                 <table className="w-full text-[13px]">
-                  <thead className="bg-secondary/40 text-left text-xs text-muted-foreground">
+                  <thead className="bg-[#161A1D] text-left text-xs text-[#9FADBC]">
                     <tr>
-                      <th className="px-2 py-1.5"></th>
-                      <th className="px-2 py-1.5">{t.fmImport.nameCol}</th>
-                      <th className="px-2 py-1.5">{t.squad.col.age}</th>
-                      <th className="px-2 py-1.5">{t.squad.col.positions}</th>
-                      <th className="px-2 py-1.5">{t.player.foot}</th>
-                      <th className="px-2 py-1.5">{t.player.contractEnd}</th>
-                      <th className="px-2 py-1.5 text-right">{t.player.wage}</th>
-                      <th className="px-2 py-1.5"></th>
+                      {th('state', t.squad.col.status)}
+                      {th('name', t.fmImport.nameCol)}
+                      {th('age', t.squad.col.age)}
+                      {th('positions', t.squad.col.positions)}
+                      {th('foot', t.player.foot)}
+                      {th('contractEnd', t.player.contractEnd)}
+                      {th('wage', t.player.wage, true)}
+                      {th('loan', t.player.onLoan)}
                     </tr>
                   </thead>
                   <tbody>
-                    {plan.actions.map((a, i) => {
+                    {sortedActions.map(({ action: a, origIdx, positions }) => {
                       const p = a.player
                       return (
-                        <tr key={i} className="odd:bg-secondary/20">
+                        <tr key={origIdx} className="odd:bg-secondary/20">
                           <td className="px-2 py-1">
                             <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium',
                               a.kind === 'create' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>
@@ -234,7 +301,7 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
                           <td className="px-2 py-1 tabular-nums">{p.age}</td>
                           <td className="px-2 py-1">
                             <span className="inline-flex gap-1">
-                              {mainPositions(a.source).map((x) => <PositionChip key={x.pos} position={x.pos} familiarity={x.v} />)}
+                              {positions.map((x) => <PositionChip key={x.pos} position={x.pos} familiarity={x.v} />)}
                             </span>
                           </td>
                           <td className="px-2 py-1">{t.foot[p.foot]}</td>

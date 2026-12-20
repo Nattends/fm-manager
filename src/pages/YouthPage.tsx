@@ -1,4 +1,4 @@
-import { Loader2Icon, RefreshCwIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, RefreshCwIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,7 @@ import { FM_NATIONS, pickSaveClub, saveFields, todayGameDate, youthTeamLabels, t
 import type { Position } from '@/domain/positions'
 import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
 import { SCOUT_PLAYS_AT } from '@/domain/scouting'
+import { compareNullable, toggleSort, type SortState } from '@/domain/tableSort'
 import type { Player } from '@/domain/types'
 import { clearYouthCache, getCachedYouth, setCachedYouth } from '@/lib/moneyballCache'
 import { useI18n } from '@/i18n'
@@ -30,6 +31,21 @@ interface YouthRow {
   subject: string
   player: Player
   best: ReturnType<typeof rolesForPlayer>[number] | null
+}
+
+type YouthSortKey = 'name' | 'team' | 'age' | 'positions' | 'contractEnd' | 'ca' | 'pa' | 'avgRating' | 'rating'
+
+const YOUTH_DESC_BY_DEFAULT: ReadonlySet<YouthSortKey> = new Set(['ca', 'pa', 'avgRating', 'rating'])
+
+function youthDefaultDesc(key: YouthSortKey): boolean {
+  return YOUTH_DESC_BY_DEFAULT.has(key)
+}
+
+function playedPositions(p: Player): [Position, number][] {
+  return (Object.entries(p.positions) as [Position, number][])
+    .filter(([, v]) => v >= SCOUT_PLAYS_AT)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
 }
 
 /** Joueur de l'application tiré d'un joueur de la sauvegarde (identifiant négatif : jamais dans l'effectif). */
@@ -51,7 +67,7 @@ function asPlayer(y: YouthPlayer, index: number, team: string, today: GameDate):
 
 /** Équipes de jeunes (U19…) et affiliées (B, C…) du club actif, lues dans la sauvegarde liée. */
 export function YouthPage() {
-  const { t, roleName } = useI18n()
+  const { t, lang, roleName } = useI18n()
   const { roles, activeClub, activeSave, recordHistory } = useStore()
   const savePath = activeSave?.path ?? null
   const saveClubId = activeClub.saveClubId ?? null
@@ -63,6 +79,7 @@ export function YouthPage() {
   const [rows, setRows] = useState<YouthRow[] | null>(() => (cacheKey ? getCachedYouth<YouthRow[]>(cacheKey) : null))
   const [loading, setLoading] = useState(() => !!savePath && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [team, setTeam] = useState('all')
+  const [sort, setSort] = useState<SortState<YouthSortKey>>({ key: 'rating', desc: true })
   const [selected, setSelected] = useState<Player | null>(null)
   const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
   const [comparing, setComparing] = useState<Player | null>(null)
@@ -110,10 +127,25 @@ export function YouthPage() {
     setReloads((n) => n + 1)
   }
   const teams = useMemo(() => [...new Set((rows ?? []).map((r) => r.team))], [rows])
-  const shown = useMemo(
-    () => (rows ?? []).filter((r) => team === 'all' || r.team === team)
-      .sort((a, b) => (b.best?.rating.score ?? 0) - (a.best?.rating.score ?? 0)),
-    [rows, team])
+  const shown = useMemo(() => {
+    const valueOf = (r: YouthRow, key: YouthSortKey): number | string | null | undefined => {
+      switch (key) {
+        case 'name': return r.player.name
+        case 'team': return r.team
+        case 'age': return r.player.age
+        case 'positions': return playedPositions(r.player).map(([pos]) => t.positions[pos]).join(', ')
+        case 'contractEnd': return r.player.contractEnd
+        case 'ca': return r.player.ca ?? null
+        case 'pa': return r.player.pa ?? null
+        case 'avgRating': return r.player.avgRating ?? null
+        case 'rating': return r.best?.rating.rated ? r.best.rating.score : null
+      }
+    }
+    return (rows ?? [])
+      .filter((r) => team === 'all' || r.team === team)
+      .sort((a, b) => compareNullable(valueOf(a, sort.key), valueOf(b, sort.key), sort.desc, lang)
+        || compareNullable(a.player.name, b.player.name, false, lang))
+  }, [rows, team, sort, lang, t])
 
   if (!savePath) {
     return (
@@ -124,8 +156,28 @@ export function YouthPage() {
     )
   }
 
-  const played = (p: Player) => (Object.entries(p.positions) as [Position, number][])
-    .filter(([, v]) => v >= SCOUT_PLAYS_AT).sort((a, b) => b[1] - a[1]).slice(0, 3)
+  const th = (label: string, key: YouthSortKey, opts: { right?: boolean; title?: string } = {}) => {
+    const active = sort.key === key
+    return (
+      <th
+        title={opts.title}
+        aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
+        onClick={() => setSort((cur) => toggleSort(cur, key, youthDefaultDesc))}
+        className={cn(
+          'cursor-pointer bg-[#161A1D] px-2.5 py-2 select-none hover:text-[#DEE4EA]',
+          opts.right ? 'text-right' : 'text-left',
+          active && 'text-[#85B8FF]',
+        )}
+      >
+        <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
+          {label}
+          {active && (sort.desc
+            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+        </span>
+      </th>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -150,30 +202,30 @@ export function YouthPage() {
         <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
           <div className="min-w-0 flex-1 overflow-auto">
             <table className="w-full text-[13px]">
-              <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
-                <tr className="border-b border-border">
-                  <th className="px-2.5 py-2">{t.fmImport.nameCol}</th>
-                  <th className="px-2.5 py-2">{t.youth.team}</th>
-                  <th className="px-2.5 py-2 text-right">{t.squad.col.age}</th>
-                  <th className="px-2.5 py-2">{t.squad.col.positions}</th>
-                  <th className="px-2.5 py-2">{t.player.contractEnd}</th>
-                  <th className="px-2.5 py-2 text-right" title={t.player.ca}>{t.squad.col.ca}</th>
-                  <th className="px-2.5 py-2 text-right" title={t.player.pa}>{t.squad.col.pa}</th>
-                  <th className="px-2.5 py-2 text-right">{t.rating.avgShort}</th>
-                  <th className="px-2.5 py-2 text-right">{t.scouting.bestRating}</th>
+              <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_#38414A]">
+                <tr className="border-b border-[#38414A]">
+                  {th(t.fmImport.nameCol, 'name')}
+                  {th(t.youth.team, 'team')}
+                  {th(t.squad.col.age, 'age', { right: true })}
+                  {th(t.squad.col.positions, 'positions')}
+                  {th(t.player.contractEnd, 'contractEnd')}
+                  {th(t.squad.col.ca, 'ca', { right: true, title: t.player.ca })}
+                  {th(t.squad.col.pa, 'pa', { right: true, title: t.player.pa })}
+                  {th(t.rating.avgShort, 'avgRating', { right: true })}
+                  {th(t.scouting.bestRating, 'rating', { right: true })}
                 </tr>
               </thead>
               <tbody>
                 {shown.map(({ player: p, team: label, best }) => (
                   <tr key={p.id} onClick={() => setSelected(p)}
-                    className={cn('cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/45', selected?.id === p.id && 'border-l-2 border-l-emerald-400 bg-emerald-500/10')}>
+                    className={cn('cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65', selected?.id === p.id && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]')}>
                     <td className="px-2.5 py-1.5 font-medium">
                       <span className="inline-flex items-center gap-1.5">{p.nationality && <Flag code={p.nationality} />}{p.name}</span>
                     </td>
                     <td className="px-2.5 py-1.5 text-slate-300">{label}</td>
                     <td className="px-2.5 py-1.5 text-right tabular-nums">{p.age}</td>
                     <td className="px-2.5 py-1.5">
-                      <span className="inline-flex gap-1">{played(p).map(([pos, v]) => <PositionChip key={pos} position={pos} familiarity={v} />)}</span>
+                      <span className="inline-flex gap-1">{playedPositions(p).map(([pos, v]) => <PositionChip key={pos} position={pos} familiarity={v} />)}</span>
                     </td>
                     <td className="px-2.5 py-1.5 tabular-nums text-slate-300">{p.contractEnd ?? '–'}</td>
                     <td className="px-2.5 py-1.5 text-right"><Ability value={p.ca} kind="ca" className="text-xs" /></td>

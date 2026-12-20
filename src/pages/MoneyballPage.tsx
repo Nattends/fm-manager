@@ -26,6 +26,7 @@ import { ratingParamsVersion } from '@/domain/rating'
 import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballModel, setCachedMoneyballRows } from '@/lib/moneyballCache'
 import { PositionChip } from '@/components/chips'
 import { isoDate } from '@/domain/fmSave'
+import { POSITIONS } from '@/domain/positions'
 import { computeModel, computeRows, rankEvaluated, type Evaluated } from '@/lib/moneyballWorker'
 import {
   DEFAULT_WEIGHTS, knownValue, leagueOfClub, modelParamsKey, moneyballDescending, OUTPUT_GROUP_OF, OUTPUT_LOWER_BETTER, OUTPUT_PCT_STATS, primaryPosition,
@@ -58,6 +59,11 @@ type MoneyballColumn = (typeof MONEYBALL_COLUMNS)[number]
 const HIDDEN_COLUMNS: MoneyballColumn[] = [
   'position', 'clubLevel', 'leagueLevel', 'rating', 'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'contractEnd',
 ]
+/** Colonnes triées localement sur les lignes affichées (absentes de `MoneyballSort` côté Rust). */
+type LocalMoneyballSort = 'position' | 'club' | 'slot'
+const isLocalSort = (id: MoneyballColumn): id is LocalMoneyballSort => id === 'position' || id === 'club' || id === 'slot'
+type CriteriaSortKey = 'label' | 'raw' | 'weight' | 'weighted'
+type OutputStatSortKey = 'label' | 'per90' | 'zscore' | 'mean'
 
 const pct = (v: number) => `${Math.round(v * 100)} %`
 
@@ -114,13 +120,60 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
+  const [critSort, setCritSort] = useState<{ key: CriteriaSortKey; desc: boolean } | null>(null)
+  const [statSort, setStatSort] = useState<{ key: OutputStatSortKey; desc: boolean } | null>(null)
   const weights = params.weights
   const p = row.player
   const pos = primaryPosition(p)
   const group = pos ? OUTPUT_GROUP_OF[pos] : null
   const norms = group ? model.output.norms.get(group) : undefined
   // stats du rendement de son poste, avec la moyenne des joueurs du même poste
-  const stats = group && p.stats ? (Object.keys(model.output.weights[group]) as OutputStat[]) : []
+  const baseStats = useMemo(
+    () => (group && p.stats ? (Object.keys(model.output.weights[group]) as OutputStat[]) : []),
+    [group, p.stats, model.output.weights],
+  )
+  const toggleCrit = (key: CriteriaSortKey) =>
+    setCritSort((prev) => (prev?.key === key ? { key, desc: !prev.desc } : { key, desc: key !== 'label' }))
+  const toggleStat = (key: OutputStatSortKey) =>
+    setStatSort((prev) => (prev?.key === key ? { key, desc: !prev.desc } : { key, desc: key !== 'label' }))
+  const sortedCriteria = useMemo(() => {
+    if (!critSort) return [...CRITERIA]
+    const dir = critSort.desc ? -1 : 1
+    return [...CRITERIA].sort((a, b) => {
+      if (critSort.key === 'label') return t.moneyball.col[a].localeCompare(t.moneyball.col[b], lang) * dir
+      const val = (c: (typeof CRITERIA)[number]): number | null => {
+        if (critSort.key === 'weight') return weights[c]
+        if (critSort.key === 'raw') return row[c]
+        return row[c] === null ? null : row[c]! * weights[c]
+      }
+      const av = val(a)
+      const bv = val(b)
+      if (av === null || bv === null) return av === bv ? 0 : av === null ? 1 : -1
+      return (av - bv) * dir
+    })
+  }, [critSort, row, weights, t, lang])
+  const sortedStats = useMemo(() => {
+    if (!statSort) return baseStats
+    const dir = statSort.desc ? -1 : 1
+    return [...baseStats].sort((a, b) => {
+      if (statSort.key === 'label') return t.moneyball.stat[a].localeCompare(t.moneyball.stat[b], lang) * dir
+      const val = (stat: OutputStat): number | null => {
+        const v = statValue(p, stat)
+        const norm = norms?.get(stat)
+        if (statSort.key === 'per90') return v
+        if (statSort.key === 'mean') return norm?.mean ?? null
+        if (v === null || !norm || !norm.sd) return null
+        return ((OUTPUT_LOWER_BETTER.includes(stat) ? -1 : 1) * (v - norm.mean)) / norm.sd
+      }
+      const av = val(a)
+      const bv = val(b)
+      if (av === null || bv === null) return av === bv ? 0 : av === null ? 1 : -1
+      return (av - bv) * dir
+    })
+  }, [statSort, baseStats, p, norms, t, lang])
+  const sortIcon = (active: boolean, desc: boolean) => active && (
+    desc ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />
+  )
   const fmt = (stat: OutputStat, v: number | null | undefined) => v === null || v === undefined ? '–'
     : OUTPUT_PCT_STATS.includes(stat) ? `${Math.round(v)} %`
     : v.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -150,9 +203,29 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
       <div className="grid grid-cols-1 items-start gap-4 @[42rem]:grid-cols-2">
         <div className="space-y-2 rounded-lg border border-border bg-[#161A1D] px-3 py-2">
           <table className="w-full text-xs">
+            <thead>
+              <tr className="text-[#738496]">
+                <th onClick={() => toggleCrit('label')}
+                  className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'label' && 'text-[#85B8FF]')}>
+                  <span className="inline-flex items-center gap-1">{t.fmImport.nameCol}{sortIcon(critSort?.key === 'label', critSort?.desc ?? false)}</span>
+                </th>
+                <th onClick={() => toggleCrit('raw')} title={t.moneyball.weightsHint}
+                  className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'raw' && 'text-[#85B8FF]')}>
+                  <span className="inline-flex flex-row-reverse items-center gap-1">±{sortIcon(critSort?.key === 'raw', critSort?.desc ?? false)}</span>
+                </th>
+                <th onClick={() => toggleCrit('weight')}
+                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weight' && 'text-[#85B8FF]')}>
+                  <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.weights}{sortIcon(critSort?.key === 'weight', critSort?.desc ?? false)}</span>
+                </th>
+                <th onClick={() => toggleCrit('weighted')} title={t.moneyball.help.score}
+                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weighted' && 'text-[#85B8FF]')}>
+                  <span className="inline-flex flex-row-reverse items-center gap-1">Σ{sortIcon(critSort?.key === 'weighted', critSort?.desc ?? false)}</span>
+                </th>
+              </tr>
+            </thead>
             <tbody>
-              {CRITERIA.map((c, idx) => (
-                <tr key={c} title={criterionHelp(t, c, params)} className={cn('hover:bg-[#2C333A]/50', idx > 0 && 'border-t border-border/70')}>
+              {sortedCriteria.map((c) => (
+                <tr key={c} title={criterionHelp(t, c, params)} className="border-t border-border/70 hover:bg-[#2C333A]/50">
                   <td className="py-1.5 text-foreground/85">{t.moneyball.col[c]}</td>
                   <td className="py-1.5 text-right"><Signed value={row[c]} /></td>
                   <td className="py-1.5 pl-2 text-right text-[#738496] tabular-nums">×{weights[c]}</td>
@@ -175,16 +248,29 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
             <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
               <thead>
                 <tr className="text-[#738496]">
-                  <th className="py-1 text-left font-medium">
-                    {t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}
+                  <th onClick={() => toggleStat('label')}
+                    className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'label' && 'text-[#85B8FF]')}>
+                    <span className="inline-flex items-center gap-1">
+                      <span>{t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}</span>
+                      {sortIcon(statSort?.key === 'label', statSort?.desc ?? false)}
+                    </span>
                   </th>
-                  <th className="py-1 text-right font-medium">{t.moneyball.per90}</th>
-                  <th className="w-16 py-1 pl-2 font-medium" />
-                  <th className="py-1 pl-2 text-right font-medium">{t.moneyball.groupMean}</th>
+                  <th onClick={() => toggleStat('per90')}
+                    className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'per90' && 'text-[#85B8FF]')}>
+                    <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.per90}{sortIcon(statSort?.key === 'per90', statSort?.desc ?? false)}</span>
+                  </th>
+                  <th onClick={() => toggleStat('zscore')} title={t.leagues.col.gap}
+                    className={cn('w-16 cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'zscore' && 'text-[#85B8FF]')}>
+                    <span className="inline-flex flex-row-reverse items-center gap-1">{t.leagues.col.gap}{sortIcon(statSort?.key === 'zscore', statSort?.desc ?? false)}</span>
+                  </th>
+                  <th onClick={() => toggleStat('mean')}
+                    className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'mean' && 'text-[#85B8FF]')}>
+                    <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.groupMean}{sortIcon(statSort?.key === 'mean', statSort?.desc ?? false)}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {stats.map((stat) => {
+                {sortedStats.map((stat) => {
                   const v = statValue(p, stat)
                   const mean = norms?.get(stat)?.mean
                   return (
@@ -243,6 +329,8 @@ export function MoneyballPage() {
   const evalParams = useStableBy(params, JSON.stringify({ ...params, weights: null }))
   const [sort, setSort] = useState<MoneyballSort>('score')
   const [desc, setDesc] = useState<boolean | null>(null)
+  /** Tri local des colonnes absentes de `MoneyballSort` (`position`, `club`, `slot`) sur les lignes affichées. */
+  const [localSort, setLocalSort] = useState<{ key: LocalMoneyballSort; desc: boolean } | null>(null)
   const [selected, setSelected] = useState<MoneyballRow | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
   const shortlist = useShortlist()
@@ -346,13 +434,57 @@ export function MoneyballPage() {
   const current = selected && result ? result.rows.find((r) => r.player.index === selected.player.index) ?? selected : selected
   const selectedPlayer = useMemo(() => (db && today && current ? scoutAsPlayer(current.player, db, today) : null), [db, today, current])
 
+  const displayRows = useMemo(() => {
+    if (!result) return []
+    if (!localSort || !db) return result.rows
+    const dir = localSort.desc ? -1 : 1
+    const collator = new Intl.Collator(lang, { sensitivity: 'base' })
+    return [...result.rows].sort((a, b) => {
+      if (localSort.key === 'position') {
+        const ap = primaryPosition(a.player)
+        const bp = primaryPosition(b.player)
+        if (!ap || !bp) return ap === bp ? 0 : !ap ? 1 : -1
+        const diff = POSITIONS.indexOf(ap) - POSITIONS.indexOf(bp)
+        if (diff !== 0) return diff * dir
+      } else if (localSort.key === 'club') {
+        const ac = clubName(db, a.player.club) || null
+        const bc = clubName(db, b.player.club) || null
+        if (ac === null || bc === null) return ac === bc ? 0 : ac === null ? 1 : -1
+        const diff = collator.compare(ac, bc)
+        if (diff !== 0) return diff * dir
+      } else {
+        const as = a.slot
+        const bs = b.slot
+        if (!as || !bs) return as === bs ? 0 : !as ? 1 : -1
+        const posDiff = POSITIONS.indexOf(as.ip.position) - POSITIONS.indexOf(bs.ip.position)
+        if (posDiff !== 0) return posDiff * dir
+        const textDiff = collator.compare(
+          `${t.positions[as.ip.position]} · ${roleName(as.ip.role)}`,
+          `${t.positions[bs.ip.position]} · ${roleName(bs.ip.role)}`,
+        )
+        if (textDiff !== 0) return textDiff * dir
+      }
+      return b.score - a.score || a.player.index - b.player.index
+    })
+  }, [result, localSort, db, lang, t, roleName])
+
   const sortBy = (key: MoneyballSort) => {
+    if (localSort !== null) {
+      setLocalSort(null)
+      if (key !== sort) {
+        setSort(key)
+        setDesc(null)
+      }
+      return
+    }
     if (key === sort) setDesc(!(desc ?? moneyballDescending(key)))
     else {
       setSort(key)
       setDesc(null)
     }
   }
+  const sortByLocal = (key: LocalMoneyballSort) =>
+    setLocalSort((prev) => (prev?.key === key ? { key, desc: !prev.desc } : { key, desc: false }))
 
   if (db === undefined) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
@@ -592,15 +724,17 @@ export function MoneyballPage() {
                   <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
                     <tr>
                       {columns.map((c) => {
-                        const active = c.sort === sort
-                        const down = desc ?? moneyballDescending(sort)
+                        const localKey = isLocalSort(c.id) ? c.id : null
+                        const active = localKey ? localSort?.key === localKey : localSort === null && c.sort === sort
+                        const down = localKey ? (localSort?.key === localKey ? localSort.desc : false) : (desc ?? moneyballDescending(sort))
+                        const onClick = localKey ? () => sortByLocal(localKey) : c.sort ? () => sortBy(c.sort!) : undefined
                         return (
-                          <ReorderableTh key={c.id} columnId={c.id} colWidths={colWidths} onClick={c.sort ? () => sortBy(c.sort!) : undefined}
+                          <ReorderableTh key={c.id} columnId={c.id} colWidths={colWidths} onClick={onClick}
                             title={[c.title, t.columns.hint].filter(Boolean).join(' — ')}
                             className={cn(
                               'h-9 border-b border-border px-2.5 py-2 align-bottom leading-tight whitespace-nowrap',
                               c.right ? 'text-right' : 'text-left',
-                              c.sort && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
+                              (c.sort || localKey) && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
                               active && 'text-[#85B8FF]',
                               c.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
                             )}>
@@ -614,7 +748,7 @@ export function MoneyballPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {result.rows.map((row) => {
+                    {displayRows.map((row) => {
                       const isSel = current?.player.index === row.player.index
                       return (
                         <tr key={row.player.index} onClick={() => setSelected(row)}

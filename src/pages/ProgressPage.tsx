@@ -13,7 +13,7 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { PlayerSheet } from './PlayerSheet'
 
-type SortKey = 'name' | 'age' | 'ca' | 'caDelta' | 'pa' | 'paDelta' | 'rating' | 'ratingDelta' | 'attributes' | 'valueDelta'
+type SortKey = 'name' | 'age' | 'ca' | 'caDelta' | 'pa' | 'paDelta' | 'rating' | 'ratingDelta' | 'attributes' | 'top' | 'valueDelta'
 
 const SORT: Record<SortKey, (r: SquadProgressRow) => number | string | null> = {
   name: (r) => r.player.name,
@@ -22,9 +22,11 @@ const SORT: Record<SortKey, (r: SquadProgressRow) => number | string | null> = {
   caDelta: (r) => r.ca,
   pa: (r) => r.last?.data.pa ?? null,
   paDelta: (r) => r.pa,
-  rating: (r) => (r.last ? r.rating : null),
+  rating: (r) => (r.last && r.rating ? r.rating : null),
   ratingDelta: (r) => r.ratingDelta,
   attributes: (r) => r.attributes,
+  // plus forte variation signée d'attribut (vide = toujours en dernier)
+  top: (r) => (r.changes.length ? Math.max(...r.changes.map((c) => c.to - c.from)) : null),
   valueDelta: (r) => r.value,
 }
 
@@ -60,9 +62,9 @@ export function ProgressPage() {
     }
   }
   const th = (k: SortKey, label: string, right = true) => (
-    <th onClick={() => sortBy(k)} className={cn('cursor-pointer px-2.5 py-2 hover:text-slate-200', right && 'text-right', sort === k && 'text-slate-200')}>
+    <th onClick={() => sortBy(k)} className={cn('cursor-pointer px-2.5 py-2 select-none transition-colors hover:text-[#DEE4EA]', right && 'text-right', sort === k && 'text-[#85B8FF]')}>
       <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
-        {label}{sort === k && (desc ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+        {label}{sort === k && (desc ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
       </span>
     </th>
   )
@@ -93,7 +95,7 @@ export function ProgressPage() {
         <div className="min-h-0 flex-1 overflow-auto">
           {dates.length === 1 && <p className="px-5 py-3 text-xs text-muted-foreground">{t.history.oneSnapshot(date(dates[0]))}</p>}
           <table className="w-full text-[13px]">
-            <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
+            <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
               <tr className="border-b border-border">
                 {th('name', t.fmImport.nameCol, false)}
                 {th('age', t.squad.col.age)}
@@ -104,13 +106,13 @@ export function ProgressPage() {
                 {th('rating', t.history.col.rating)}
                 {th('ratingDelta', t.history.col.ratingDelta)}
                 {th('attributes', t.history.col.attributes)}
-                <th className="px-2.5 py-2">{t.history.col.top}</th>
+                {th('top', t.history.col.top, false)}
                 {th('valueDelta', t.history.col.valueDelta)}
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)} className="cursor-pointer border-b border-border/50 hover:bg-secondary/40"
+                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)} className="cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65"
                   title={r.base ? t.history.since(date(r.base.gameDate)) : undefined}>
                   <td className="px-2.5 py-1.5 font-medium">
                     <span className="inline-flex items-center gap-1.5">
