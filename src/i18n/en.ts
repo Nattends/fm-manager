@@ -116,6 +116,11 @@ export const en = {
   },
   columns: {
     hint: 'Click: sort · Drag: move the column',
+    resizeHint: 'Click: fit to content · Drag: resize · Right-click: options',
+    autoFit: 'Fit column to content',
+    autoFitAll: 'Fit all columns to content',
+    resetWidth: 'Reset column width',
+    resetWidths: 'Reset all column widths',
     reset: 'Reset columns',
   },
   clubs: {
