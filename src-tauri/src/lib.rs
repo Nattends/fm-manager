@@ -471,6 +471,36 @@ async fn fm_scout_rate(app: tauri::AppHandle, request: scout_rating::Request, pa
   .map_err(|e| e.to_string())?
 }
 
+/// Informations sur le cache disque des frames décompressées (taille en octets, nombre de frames).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameCacheInfo {
+  pub total_bytes: u64,
+  pub frame_count: usize,
+  pub max_bytes: u64,
+}
+
+/// Retourne la taille et le nombre de frames du cache de décompression.
+#[tauri::command]
+fn fm_frame_cache_info(app: tauri::AppHandle) -> Result<FrameCacheInfo, String> {
+  use tauri::Manager;
+  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("frame-cache");
+  let (total_bytes, frame_count) = fm_save::cache_info(&dir);
+  Ok(FrameCacheInfo {
+    total_bytes,
+    frame_count,
+    max_bytes: 2 * 1024 * 1024 * 1024,
+  })
+}
+
+/// Vide entièrement le cache disque des frames décompressées.
+#[tauri::command]
+fn fm_frame_cache_clear(app: tauri::AppHandle) -> Result<(), String> {
+  use tauri::Manager;
+  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("frame-cache");
+  fm_save::clear_cache(&dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri::Emitter;
@@ -497,7 +527,9 @@ pub fn run() {
       fm_scout_archive_info,
       fm_scout_archive_clear,
       fm_scout_migrate,
-      fm_save_delete_data
+      fm_save_delete_data,
+      fm_frame_cache_info,
+      fm_frame_cache_clear
     ])
     .plugin(
       tauri_plugin_global_shortcut::Builder::new()

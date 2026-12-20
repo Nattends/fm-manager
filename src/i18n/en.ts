@@ -747,6 +747,12 @@ export const en = {
     autoRefresh: 'Refresh automatically when the game saves',
     autoRefreshText: 'Checks the linked save every few seconds and re-reads it once the game has finished writing it.',
     autoRefreshed: 'The save was updated by the game.',
+    frameCacheTitle: 'Decompression cache',
+    frameCacheHint: 'Each save read caches the decompressed zstd frames on disk, indexed by content hash. Between two game saves, only a minority of frames change, so subsequent reads skip re-decompressing identical frames. The cache is cleaned automatically beyond 2 GB (oldest frames first).',
+    frameCacheInfo: (count: number, gb: string, maxGb: string) => `${count} frames cached, ${gb} GB / ${maxGb} GB max`,
+    frameCacheEmpty: 'Cache empty: read a save to fill it.',
+    frameCacheClear: 'Clear the cache',
+    frameCacheClearConfirm: 'Clear the decompression cache? Next save read will be slower (frames will be re-decompressing), but the cache will rebuild automatically.',
   },
   youth: {
     title: 'Youth & reserves',

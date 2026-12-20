@@ -212,10 +212,37 @@ fn date_at(d: &[u8], p: usize) -> GameDate {
 /// suivante ne retraite que les frames modifiées.
 static DECOMPRESS_CACHE_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 
+/// Seuil de taille du cache (2 Go) : au-delà, les frames les plus anciennes (mtime) sont évincées.
+const CACHE_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// File d'écriture asynchrone : les threads de décompression envoient les frames à cacher
+/// sans bloquer sur le disque. Un thread dédié écrit en arrière-plan.
+static WRITE_QUEUE: Mutex<Option<std::sync::mpsc::Sender<(std::path::PathBuf, Vec<u8>)>>> = Mutex::new(None);
+
 /// Définit le répertoire du cache disque de décompression (à appeler une fois au démarrage).
+/// Démarre le thread d'écriture asynchrone et nettoie le cache si il dépasse le seuil.
 pub fn set_decompress_cache_dir(dir: std::path::PathBuf) {
+  // Nettoyage initial si le cache dépasse le seuil
+  cleanup_cache_if_needed(&dir);
+  // Démarre le thread d'écriture asynchrone
+  let (tx, rx) = std::sync::mpsc::channel::<(std::path::PathBuf, Vec<u8>)>();
+  std::thread::spawn(move || {
+    while let Ok((path, data)) = rx.recv() {
+      if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+      }
+      let _ = std::fs::write(&path, &data);
+      // Nettoyage périodique : après chaque écriture, vérifie le seuil
+      if let Some(dir) = path.parent().and_then(|p| p.parent()) {
+        cleanup_cache_if_needed(dir);
+      }
+    }
+  });
   if let Ok(mut d) = DECOMPRESS_CACHE_DIR.lock() {
     *d = Some(dir);
+  }
+  if let Ok(mut q) = WRITE_QUEUE.lock() {
+    *q = Some(tx);
   }
 }
 
@@ -239,17 +266,79 @@ fn frame_cache_path(dir: &std::path::Path, hash: u64) -> std::path::PathBuf {
 }
 
 /// Lit une frame décompressée depuis le cache disque, si présente.
+/// Met à jour le mtime pour le LRU (la frame devient « récemment utilisée »).
 fn read_cached_frame(dir: &std::path::Path, hash: u64) -> Option<Vec<u8>> {
-  std::fs::read(frame_cache_path(dir, hash)).ok()
+  let path = frame_cache_path(dir, hash);
+  let data = std::fs::read(&path).ok()?;
+  // Touche le mtime pour le LRU : cette frame vient d'être utilisée
+  let _ = filetime::set_file_mtime(&path, filetime::FileTime::now());
+  Some(data)
 }
 
-/// Écrit une frame décompressée dans le cache disque (ignoré si échec).
+/// Envoie une frame décompressée vers le thread d'écriture asynchrone (non bloquant).
 fn write_cached_frame(dir: &std::path::Path, hash: u64, data: &[u8]) {
   let path = frame_cache_path(dir, hash);
-  if let Some(parent) = path.parent() {
-    let _ = std::fs::create_dir_all(parent);
+  if let Ok(q) = WRITE_QUEUE.lock() {
+    if let Some(tx) = q.as_ref() {
+      let _ = tx.send((path, data.to_vec()));
+    }
   }
-  let _ = std::fs::write(path, data);
+}
+
+/// Taille totale du cache et nombre de frames.
+pub fn cache_info(dir: &std::path::Path) -> (u64, usize) {
+  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
+  let mut total: u64 = 0;
+  let mut count: usize = 0;
+  if let Ok(entries) = std::fs::read_dir(&version_dir) {
+    for entry in entries.flatten() {
+      if let Ok(meta) = entry.metadata() {
+        total += meta.len();
+        count += 1;
+      }
+    }
+  }
+  (total, count)
+}
+
+/// Évince les frames les plus anciennes (mtime) jusqu'à repasser sous le seuil.
+fn cleanup_cache_if_needed(dir: &std::path::Path) {
+  let (total, _) = cache_info(dir);
+  if total <= CACHE_MAX_BYTES {
+    return;
+  }
+  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
+  // Collecte les frames avec leur mtime, triées de la plus ancienne à la plus récente
+  let mut frames: Vec<(std::time::SystemTime, std::path::PathBuf, u64)> = Vec::new();
+  if let Ok(entries) = std::fs::read_dir(&version_dir) {
+    for entry in entries.flatten() {
+      if let Ok(meta) = entry.metadata() {
+        let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        frames.push((mtime, entry.path(), meta.len()));
+      }
+    }
+  }
+  frames.sort_by_key(|(mtime, _, _)| *mtime);
+  // Évince les plus anciennes jusqu'à repasser sous 80% du seuil (marge pour éviter des nettoyages trop fréquents)
+  let target = CACHE_MAX_BYTES * 80 / 100;
+  let mut current = total;
+  for (_, path, size) in frames {
+    if current <= target {
+      break;
+    }
+    if std::fs::remove_file(&path).is_ok() {
+      current = current.saturating_sub(size);
+    }
+  }
+}
+
+/// Vide entièrement le cache disque.
+pub fn clear_cache(dir: &std::path::Path) -> Result<(), String> {
+  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
+  if version_dir.exists() {
+    std::fs::remove_dir_all(&version_dir).map_err(|e| e.to_string())?;
+  }
+  Ok(())
 }
 
 /// Décompresse toutes les frames zstd du fichier et les concatène.

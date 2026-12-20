@@ -16,6 +16,7 @@ import { saveFileName } from '@/domain/saves'
 import { lastSavePath, setAutoRefresh } from '@/lib/saveLink'
 import { useAutoRefresh } from '@/lib/useSaveWatch'
 import { archiveInfo, clearArchives, type ArchiveInfo } from '@/lib/scoutArchive'
+import { clearFrameCache, frameCacheInfo, type FrameCacheInfo } from '@/lib/frameCache'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { appVersion, checkForUpdate, setAutoUpdate, useAutoUpdate } from '@/lib/updates'
 import { cn } from '@/lib/utils'
@@ -66,6 +67,45 @@ function ArchivePanel({ saveId, clubId, busy }: { saveId: number | null; clubId:
         {info && info.count > 0 && (
           <Button variant="outline" size="sm" onClick={() => void clear()} disabled={busy}>
             <Trash2Icon />{t.history.archiveClear}
+          </Button>
+        )}
+      </div>
+    </Panel>
+  )
+}
+
+/** Cache disque des frames zstd décompressées : taille, nombre de frames, vidage. */
+function FrameCachePanel({ busy }: { busy: boolean }) {
+  const { t } = useI18n()
+  const [info, setInfo] = useState<FrameCacheInfo | null>(null)
+  const [reloads, setReloads] = useState(0)
+  useEffect(() => {
+    if (busy) return
+    let live = true
+    frameCacheInfo().then((i) => { if (live) setInfo(i) }, () => { if (live) setInfo(null) })
+    return () => { live = false }
+  }, [busy, reloads])
+  const clear = async () => {
+    if (!(await askConfirm(t.settings.frameCacheClearConfirm))) return
+    try {
+      await clearFrameCache()
+    } catch (e) {
+      toast.error(String(e))
+    }
+    setReloads((n) => n + 1)
+  }
+  return (
+    <Panel title={t.settings.frameCacheTitle} className="md:col-span-2">
+      <p className="mb-3 text-[13px] leading-relaxed text-muted-foreground">{t.settings.frameCacheHint}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[13px] tabular-nums">
+          {info && info.frameCount > 0
+            ? t.settings.frameCacheInfo(info.frameCount, (info.totalBytes / 1e9).toFixed(2), (info.maxBytes / 1e9).toFixed(0))
+            : t.settings.frameCacheEmpty}
+        </span>
+        {info && info.frameCount > 0 && (
+          <Button variant="outline" size="sm" onClick={() => void clear()} disabled={busy}>
+            <Trash2Icon />{t.settings.frameCacheClear}
           </Button>
         )}
       </div>
@@ -374,6 +414,8 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
           </Panel>
 
           <ArchivePanel saveId={activeClub.saveId ?? null} clubId={activeClub.id} busy={refreshing} />
+
+          <FrameCachePanel busy={refreshing} />
 
           <Panel title={t.settings.backup} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.backupText(players.length, tactics.length)}</p>
