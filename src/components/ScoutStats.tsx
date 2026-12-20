@@ -8,13 +8,14 @@ import { binOf, histogram, quantile } from '@/domain/chart'
 import type { OutputGroup } from '@/domain/moneyball'
 import type { ScoutDb, ScoutPlayer } from '@/domain/scouting'
 import { formatStat, seasonStat, STAT_DEFS, type SeasonStat } from '@/domain/seasonStats'
-import { PERCENTILE_MIN_MINUTES, sampleSize, statGroupOf, statPercentile, statSample } from '@/domain/statPercentiles'
+import { PERCENTILE_MIN_MINUTES, sampleSize, statComparisonGroup, statGroupOf, statPercentile, statSample } from '@/domain/statPercentiles'
 import { useElementWidth } from '@/lib/useElementWidth'
 import { useI18n } from '@/i18n'
 
 const TOTALS: SeasonStat[] = ['apps', 'minutes', 'goals', 'assists', 'pom']
+const GK_TOTALS: SeasonStat[] = ['apps', 'minutes', 'saves', 'conceded', 'shotsFaced']
 const GROUPS: { id: 'goalkeeping' | 'attack' | 'creation' | 'defence' | 'discipline'; stats: SeasonStat[] }[] = [
-  { id: 'goalkeeping', stats: ['saves90', 'savePct', 'conceded90'] },
+  { id: 'goalkeeping', stats: ['saves90', 'shotsFaced90', 'savePct', 'conceded90'] },
   { id: 'attack', stats: ['goals90', 'xg90', 'xgDiff', 'shots90', 'shotsOnTarget90', 'shotAccuracy', 'conversion', 'xgPerShot'] },
   { id: 'creation', stats: ['assists90', 'xa90', 'passes90', 'passPct', 'dribbles90', 'crosses90', 'crossPct'] },
   { id: 'defence', stats: ['tacklesWon90', 'tackleWinPct', 'aerialsWon90', 'aerialWinPct'] },
@@ -83,7 +84,10 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
   const sample = useMemo(() => (group ? sampleSize(db, group) : 0), [db, group])
   const [open, setOpen] = useState<SeasonStat | null>(null)
   const s = p.stats
-  const detailed = !!s && (s.passes > 0 || s.shots > 0)
+  const isGoalkeeper = group === 'gk'
+  const detailed = !!s && (s.passes > 0 || s.shots > 0 || (isGoalkeeper && s.extended && (s.saves > 0 || s.conceded > 0)))
+  const totals = isGoalkeeper ? GK_TOTALS : TOTALS
+  const visibleGroups = GROUPS.filter((g) => g.id !== 'goalkeeping' || isGoalkeeper)
 
   return (
     <div>
@@ -93,7 +97,7 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
       ) : (
         <div className="space-y-3">
           <div className="grid grid-cols-5 gap-1.5">
-            {TOTALS.map((stat) => (
+            {totals.map((stat) => (
               <div key={stat} className="rounded-md bg-secondary/40 px-2 py-1.5 text-center" title={t.scouting.stat[stat].long}>
                 <div className="text-[11px] text-muted-foreground">{t.scouting.stat[stat].short}</div>
                 <div className="text-sm font-semibold tabular-nums text-slate-100">{formatStat(stat, seasonStat(p, stat), lang)}</div>
@@ -104,7 +108,7 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
           {!detailed && <p className="text-[13px] text-muted-foreground">{t.scouting.statsBasic}</p>}
           {detailed && !s.extended && <p className="text-[13px] text-muted-foreground">{t.scouting.statsOld}</p>}
           <div className="grid grid-cols-1 gap-x-6 gap-y-3 @[42rem]:grid-cols-2 @[66rem]:grid-cols-3">
-            {GROUPS.map((g) => {
+            {visibleGroups.map((g) => {
               const rows = g.stats.map((stat) => ({ stat, v: seasonStat(p, stat) })).filter((r) => r.v !== null)
               if (!rows.length) return null
               return (
@@ -112,9 +116,10 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
                   <div className="mb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{t.scouting.statsGroup[g.id]}</div>
                   <div className="space-y-0.5">
                     {rows.map(({ stat, v }) => {
-                      const pct = statPercentile(db, p, stat, group)
-                      const sorted = pct !== null ? statSample(db, stat, group) : null
-                      const isOpen = open === stat && sorted !== null && group !== null
+                      const comparisonGroup = statComparisonGroup(p, stat, group)
+                      const pct = statPercentile(db, p, stat, comparisonGroup)
+                      const sorted = pct !== null ? statSample(db, stat, comparisonGroup) : null
+                      const isOpen = open === stat && sorted !== null && comparisonGroup !== null
                       return (
                         <div key={stat} className="rounded odd:bg-secondary/30">
                           <button type="button" disabled={!sorted} onClick={() => setOpen(isOpen ? null : stat)}
@@ -136,7 +141,7 @@ export function ScoutStats({ db, player: p }: { db: ScoutDb; player: ScoutPlayer
                             )}
                             {sorted ? <ChevronDownIcon className={cn('size-3 text-muted-foreground transition-transform', isOpen && 'rotate-180')} /> : <span />}
                           </button>
-                          {isOpen && <StatDistribution sorted={sorted} value={v!} stat={stat} pct={pct!} group={group} />}
+                          {isOpen && comparisonGroup && <StatDistribution sorted={sorted} value={v!} stat={stat} pct={pct!} group={comparisonGroup} />}
                         </div>
                       )
                     })}

@@ -4,6 +4,7 @@ import { searchScouts, type ScoutDb, type ScoutFilters, type ScoutPlayer, type S
 import { seasonStat } from './seasonStats'
 import { PERCENTILE_MIN_SAMPLE, statPercentile } from './statPercentiles'
 
+const GK = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'GK' ? 20 : 1))
 const ST = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'ST' ? 20 : 1))
 const DC = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'DC' ? 20 : 1))
 
@@ -58,18 +59,29 @@ describe('stats de la saison', () => {
     expect(seasonStat(p, 'fouls90')).toBeCloseTo(1)
     // joueur de champ : pas de stats de gardien
     expect(seasonStat(p, 'conceded90')).toBeNull()
-    const gk = scout(stats({ passes: 300, saves: 30, conceded: 10 }))
+    // Un gardien peut n'avoir aucune passe ni aucun tir enregistré : ses stats à lui restent disponibles.
+    const gk = scout(stats({ saves: 30, conceded: 10 }), GK)
+    expect(seasonStat(gk, 'saves')).toBe(30)
+    expect(seasonStat(gk, 'conceded')).toBe(10)
+    expect(seasonStat(gk, 'shotsFaced')).toBe(40)
+    expect(seasonStat(gk, 'saves90')).toBeCloseTo(3)
+    expect(seasonStat(gk, 'shotsFaced90')).toBeCloseTo(4)
     expect(seasonStat(gk, 'savePct')).toBe(75)
     expect(seasonStat(gk, 'conceded90')).toBeCloseTo(1)
+    expect(seasonStat(gk, 'passes90')).toBeNull()
     // base lue avant la v0.25 : inconnues
     expect(seasonStat(scout(stats({ passes: 300, aerials: 40, aerialsWon: 30, extended: false })), 'aerialWinPct')).toBeNull()
   })
 
-  it('percentile inversé quand moins = mieux', () => {
-    const keepers = Array.from({ length: PERCENTILE_MIN_SAMPLE + 10 }, (_, i) => scout(stats({ passes: 100, saves: 20, conceded: i + 1 })))
-    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, leagues: [], clubs: [], players: keepers }
+  it('percentile inversé quand moins = mieux, uniquement parmi les gardiens', () => {
+    const keepers = Array.from({ length: PERCENTILE_MIN_SAMPLE + 10 }, (_, i) => scout(stats({ saves: 20, conceded: i + 1 }), GK))
+    // Des valeurs anormales sur un joueur de champ ne doivent jamais entrer dans l'échantillon GK.
+    const outfield = scout(stats({ passes: 100, shots: 50, saves: 999, conceded: 0 }))
+    const db: ScoutDb = { refreshedAt: new Date(0), savePath: '', gameDate: null, leagues: [], clubs: [], players: [...keepers, outfield] }
     expect(statPercentile(db, keepers[0], 'conceded90')).toBe(99)
     expect(statPercentile(db, keepers[0], 'savePct')).toBe(99)
+    expect(statPercentile(db, keepers[0], 'shotsFaced90')).toBeNull()
+    expect(statPercentile(db, outfield, 'savePct')).toBeNull()
   })
 
   it('percentile parmi les joueurs du même groupe de postes', () => {

@@ -15,13 +15,15 @@ pub fn season_stat(p: &Player, stat: &str) -> Option<f64> {
   // (stat détaillée, stat de gardien)
   let (detailed, keeper) = match stat {
     "apps" | "minutes" | "goals" | "assists" | "pom" | "goals90" | "assists90" => (false, false),
-    "saves90" | "savePct" | "conceded90" => (true, true),
+    "saves" | "conceded" | "shotsFaced" | "saves90" | "shotsFaced90" | "savePct" | "conceded90" => (true, true),
     _ => (true, false),
   };
-  if detailed && s.passes == 0.0 && s.shots == 0.0 {
+  let has_keeper_data = s.saves != 0.0 || s.conceded != 0.0;
+  if keeper && !has_keeper_data {
     return None;
   }
-  if keeper && s.saves == 0.0 && s.conceded == 0.0 {
+  let detailed_data = if keeper { has_keeper_data } else { s.passes != 0.0 || s.shots != 0.0 };
+  if detailed && !detailed_data {
     return None;
   }
   match stat {
@@ -55,7 +57,11 @@ pub fn season_stat(p: &Player, stat: &str) -> Option<f64> {
     "fouls90" => Some(per90(s.fouls)),
     "fouled90" => Some(per90(s.fouled)),
     "offsides90" => Some(per90(s.offsides)),
+    "saves" => Some(s.saves),
+    "conceded" => Some(s.conceded),
+    "shotsFaced" => Some(s.saves + s.conceded),
     "saves90" => Some(per90(s.saves)),
+    "shotsFaced90" => Some(per90(s.saves + s.conceded)),
     "savePct" => pct(s.saves, s.saves + s.conceded, MIN_COUNT),
     "conceded90" => Some(per90(s.conceded)),
     _ => None,
@@ -68,8 +74,8 @@ pub fn is_season_stat(stat: &str) -> bool {
     stat,
     "apps" | "minutes" | "goals" | "assists" | "pom" | "goals90" | "xg90" | "npXg90" | "xgDiff" | "shots90" | "shotsOnTarget90" | "shotAccuracy"
       | "conversion" | "xgPerShot" | "assists90" | "xa90" | "keyPasses90" | "passes90" | "passPct" | "dribbles90" | "tacklesWon90" | "tackleWinPct"
-      | "pressuresCompleted90" | "crosses90" | "crossPct" | "aerialsWon90" | "aerialWinPct" | "fouls90" | "fouled90" | "offsides90" | "saves90" | "savePct"
-      | "conceded90"
+      | "pressuresCompleted90" | "crosses90" | "crossPct" | "aerialsWon90" | "aerialWinPct" | "fouls90" | "fouled90" | "offsides90"
+      | "saves" | "conceded" | "shotsFaced" | "saves90" | "shotsFaced90" | "savePct" | "conceded90"
   )
 }
 
@@ -99,5 +105,24 @@ mod tests {
     assert_eq!(season_stat(&old, "keyPasses90"), None);
     assert_eq!(season_stat(&old, "pressuresCompleted90"), None);
     assert_eq!(season_stat(&old, "npXg90"), None);
+  }
+
+  #[test]
+  fn computes_goalkeeper_stats_without_passes_or_shots() {
+    let p = player(Stats { minutes: 900.0, saves: 30.0, conceded: 10.0, ..Default::default() });
+    assert_eq!(season_stat(&p, "saves"), Some(30.0));
+    assert_eq!(season_stat(&p, "conceded"), Some(10.0));
+    assert_eq!(season_stat(&p, "shotsFaced"), Some(40.0));
+    assert_eq!(season_stat(&p, "saves90"), Some(3.0));
+    assert_eq!(season_stat(&p, "shotsFaced90"), Some(4.0));
+    assert_eq!(season_stat(&p, "savePct"), Some(75.0));
+    assert_eq!(season_stat(&p, "conceded90"), Some(1.0));
+    assert_eq!(season_stat(&p, "passes90"), None);
+    for stat in ["saves", "conceded", "shotsFaced", "saves90", "shotsFaced90", "savePct", "conceded90"] {
+      assert!(is_season_stat(stat));
+    }
+
+    let outfield = player(Stats { minutes: 900.0, passes: 100.0, ..Default::default() });
+    assert_eq!(season_stat(&outfield, "saves90"), None);
   }
 }

@@ -17,6 +17,14 @@ export function statGroupOf(p: ScoutPlayer): OutputGroup | null {
   return pos ? OUTPUT_GROUP_OF[pos] : null
 }
 
+/** Groupe de comparaison : le poste principal force GK pour un gardien et exclut ses stats des joueurs de champ. */
+export function statComparisonGroup(p: ScoutPlayer, stat: SeasonStat, group = statGroupOf(p)): OutputGroup | null {
+  const ownGroup = statGroupOf(p)
+  if (ownGroup === 'gk') return 'gk'
+  // Une stat réservée aux gardiens n'a pas de sens dans un échantillon de joueurs de champ.
+  return STAT_DEFS[stat].keeper ? null : group
+}
+
 /** Valeurs triées de chaque stat, par groupe de postes (calculées une fois par base). */
 function tableOf(db: ScoutDb): Table {
   let table = cache.get(db)
@@ -29,6 +37,8 @@ function tableOf(db: ScoutDb): Table {
     if (!lists.has(group)) lists.set(group, new Map(RATE_STATS.map((s) => [s, []])))
     const byStat = lists.get(group)!
     for (const stat of RATE_STATS) {
+      // Ne jamais mélanger les stats de gardien avec celles des autres lignes.
+      if (STAT_DEFS[stat].keeper && group !== 'gk') continue
       const v = seasonStat(p, stat)
       if (v !== null) byStat.get(stat)!.push(v)
     }
@@ -46,6 +56,7 @@ export function sampleSize(db: ScoutDb, group: OutputGroup): number {
 
 /** Valeurs triées d'une stat dans l'échantillon du groupe (null si trop peu de joueurs pour un percentile). */
 export function statSample(db: ScoutDb, stat: SeasonStat, group: OutputGroup | null): Float64Array | null {
+  if (STAT_DEFS[stat].percentile === false || (STAT_DEFS[stat].keeper && group !== 'gk')) return null
   const sorted = group ? tableOf(db).get(group)?.get(stat) : undefined
   return sorted && sorted.length >= PERCENTILE_MIN_SAMPLE ? sorted : null
 }
@@ -75,7 +86,7 @@ export function comparisonLeagues(
 export function statSampleForLeagues(
   db: ScoutDb, stat: SeasonStat, group: OutputGroup | null, leagues: ReadonlySet<number> | null,
 ): Float64Array {
-  if (!group || leagues?.size === 0) return new Float64Array()
+  if (!group || leagues?.size === 0 || STAT_DEFS[stat].percentile === false || (STAT_DEFS[stat].keeper && group !== 'gk')) return new Float64Array()
   const values: number[] = []
   for (const p of db.players) {
     if ((p.stats?.minutes ?? 0) < PERCENTILE_MIN_MINUTES || statGroupOf(p) !== group) continue
@@ -123,7 +134,9 @@ export function compareValues(sorted: ArrayLike<number>, value: number | null, l
 
 /** Part (0-100) des joueurs du groupe que le joueur devance ; les égalités comptent pour moitié. null si inconnu. */
 export function statPercentile(db: ScoutDb, p: ScoutPlayer, stat: SeasonStat, group = statGroupOf(p)): number | null {
+  const comparisonGroup = statComparisonGroup(p, stat, group)
+  if (!comparisonGroup || STAT_DEFS[stat].percentile === false) return null
   const v = seasonStat(p, stat)
-  const sorted = group ? tableOf(db).get(group)?.get(stat) : undefined
+  const sorted = tableOf(db).get(comparisonGroup)?.get(stat)
   return sorted ? compareValues(sorted, v, STAT_DEFS[stat].lowerBetter)?.percentile ?? null : null
 }

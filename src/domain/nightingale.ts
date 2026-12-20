@@ -9,7 +9,10 @@ export const NIGHTINGALE_STATS = [
   'aerialWinPct', 'pressuresCompleted90', 'goals', 'npXg90', 'shots90',
   'shotAccuracy', 'xa90', 'keyPasses90', 'dribbles90', 'aerialsWon90',
 ] as const satisfies readonly SeasonStat[]
-export type NightingaleStat = (typeof NIGHTINGALE_STATS)[number]
+export const GOALKEEPER_NIGHTINGALE_STATS = [
+  'savePct', 'saves90', 'conceded90', 'passes90', 'passPct',
+] as const satisfies readonly SeasonStat[]
+export type NightingaleStat = (typeof NIGHTINGALE_STATS)[number] | (typeof GOALKEEPER_NIGHTINGALE_STATS)[number]
 
 export interface NightingaleAxis {
   stat: NightingaleStat
@@ -22,24 +25,27 @@ export interface NightingaleAxis {
 }
 
 /**
- * Valeurs et percentiles des dix axes, calculés en une passe sur la base.
+ * Valeurs et percentiles des axes, calculés en une passe sur la base.
+ * Le poste principal du joueur prime sur le groupe transmis ; un gardien n'est jamais comparé à des joueurs de champ.
  * `leagues` fonctionne comme `statSampleForLeagues` : null = toute la base, ensemble vide = aucun joueur.
  */
 export function nightingaleAxes(
   db: ScoutDb, p: ScoutPlayer, group: OutputGroup | null, leagues: ReadonlySet<number> | null,
 ): NightingaleAxis[] {
-  const samples: number[][] = NIGHTINGALE_STATS.map(() => [])
-  if (group && leagues?.size !== 0) {
+  const comparisonGroup = statGroupOf(p) ?? group
+  const stats: readonly NightingaleStat[] = comparisonGroup === 'gk' ? GOALKEEPER_NIGHTINGALE_STATS : NIGHTINGALE_STATS
+  const samples: number[][] = stats.map(() => [])
+  if (comparisonGroup && leagues?.size !== 0) {
     for (const other of db.players) {
-      if ((other.stats?.minutes ?? 0) < PERCENTILE_MIN_MINUTES || statGroupOf(other) !== group) continue
+      if ((other.stats?.minutes ?? 0) < PERCENTILE_MIN_MINUTES || statGroupOf(other) !== comparisonGroup) continue
       if (leagues && !leagues.has(clubLeague(db, other.club))) continue
-      for (let i = 0; i < NIGHTINGALE_STATS.length; i++) {
-        const value = seasonStat(other, NIGHTINGALE_STATS[i])
+      for (let i = 0; i < stats.length; i++) {
+        const value = seasonStat(other, stats[i])
         if (value !== null && Number.isFinite(value)) samples[i].push(value)
       }
     }
   }
-  return NIGHTINGALE_STATS.map((stat, i) => {
+  return stats.map((stat, i) => {
     const sorted = Float64Array.from(samples[i]).sort()
     const value = seasonStat(p, stat)
     const comparison = compareValues(sorted, value, STAT_DEFS[stat].lowerBetter === true)

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { SAVE_POSITIONS, SAVE_VALUES } from './fmSave'
-import { NIGHTINGALE_STATS, nightingaleAxes, nightingaleWedge, polarPoint, type NightingaleStat } from './nightingale'
+import { GOALKEEPER_NIGHTINGALE_STATS, NIGHTINGALE_STATS, nightingaleAxes, nightingaleWedge, polarPoint, type NightingaleStat } from './nightingale'
 import type { ScoutDb, ScoutPlayer, SeasonStats } from './scouting'
 
+const GK = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'GK' ? 20 : 1))
 const ST = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'ST' ? 20 : 1))
 const DC = Uint8Array.from(SAVE_POSITIONS, (p) => (p === 'DC' ? 20 : 1))
 
@@ -90,6 +91,36 @@ describe('graphique de Nightingale', () => {
       expect(axes.find((a) => a.stat === stat)).toMatchObject({ value: null, percentile: null, sample: 0 })
     }
     expect(axes.find((a) => a.stat === 'goals')).toMatchObject({ value: 29, percentile: 98, sample: 30 })
+  })
+
+  it('utilise un profil et un échantillon réservés aux gardiens', () => {
+    const keepers = Array.from({ length: 30 }, (_, i) => {
+      const p = scout(i, 0, GK)
+      return { ...p, stats: { ...p.stats!, saves: 20, conceded: i + 1, shots: 0, shotsOnTarget: 0 } }
+    })
+    // Les attaquants ont des valeurs extrèmes : ils ne doivent pas changer les percentiles GK.
+    const outfield = players.slice(0, 30).map((p) => ({ ...p, stats: { ...p.stats!, saves: 999, conceded: 0 } }))
+    const gkDb = database([...keepers, ...outfield])
+    const axes = nightingaleAxes(gkDb, keepers[0], 'gk', null)
+    expect(axes.map((a) => a.stat)).toEqual(GOALKEEPER_NIGHTINGALE_STATS)
+    expect(axes.find((a) => a.stat === 'savePct')).toMatchObject({ value: 20 / 21 * 100, percentile: 98, sample: 30 })
+    expect(axes.find((a) => a.stat === 'saves90')).toMatchObject({ value: 2, percentile: 50, sample: 30 })
+    expect(axes.find((a) => a.stat === 'conceded90')).toMatchObject({ value: 0.1, percentile: 98, sample: 30 })
+    expect(axes.find((a) => a.stat === 'passes90')).toMatchObject({ value: 10, percentile: 50, sample: 30 })
+    expect(axes.find((a) => a.stat === 'passPct')).toMatchObject({ value: 80, percentile: 50, sample: 30 })
+  })
+
+  it('garde les stats de gardien sans passes ni tirs et laisse les axes de passe inconnus', () => {
+    const keepers = Array.from({ length: 30 }, (_, i) => {
+      const p = scout(i, 0, GK)
+      return { ...p, stats: { ...p.stats!, saves: 30, conceded: 10 + i, passes: 0, passesDone: 0, shots: 0, shotsOnTarget: 0 } }
+    })
+    const axes = nightingaleAxes(database(keepers), keepers[0], 'gk', null)
+    expect(axes.find((a) => a.stat === 'savePct')).toMatchObject({ value: 75, sample: 30 })
+    expect(axes.find((a) => a.stat === 'saves90')).toMatchObject({ value: 3, sample: 30 })
+    expect(axes.find((a) => a.stat === 'conceded90')).toMatchObject({ value: 1, sample: 30 })
+    expect(axes.find((a) => a.stat === 'passes90')).toMatchObject({ value: null, percentile: null, sample: 0 })
+    expect(axes.find((a) => a.stat === 'passPct')).toMatchObject({ value: null, percentile: null, sample: 0 })
   })
 
   it('dessine les points et secteurs polaires dans le sens horaire', () => {

@@ -21,10 +21,9 @@ import { useElementWidth } from '@/lib/useElementWidth'
 import { useStore } from '@/store'
 
 const HEIGHT = 300
-const SECTOR = 360 / 10
 const GAP = 1.5
 
-/** Profil de complétion : dix secteurs égaux dont le rayon est le percentile dans le périmètre choisi. */
+/** Profil de complétion : secteurs égaux dont le rayon est le percentile dans le périmètre choisi. */
 export function ScoutNightingale({ db, player: p, group }: { db: ScoutDb; player: ScoutPlayer; group: OutputGroup | null }) {
   const { t, lang } = useI18n()
   const { roles } = useStore()
@@ -50,20 +49,21 @@ export function ScoutNightingale({ db, player: p, group }: { db: ScoutDb; player
     : scope === 'league'
       ? leagueLabel(db.leagues[ownLeague]) || t.scouting.scopeLeague
       : t.scouting.scopeNearbyCount(leagues?.size ?? 0)
-  const needsRefresh = !!p.stats && p.stats.npXg === undefined
+  const needsRefresh = group !== 'gk' && !!p.stats && p.stats.npXg === undefined
 
   const chart = (): ReactNode => {
     const cx = width / 2
     const cy = HEIGHT / 2
     const radius = Math.max(58, Math.min(108, width / 2 - 72))
+    const sector = 360 / axes.length
     return (
       <div className="overflow-x-auto">
         <div ref={ref} className="mx-auto w-full min-w-[19rem] max-w-[30rem]" style={{ height: HEIGHT }}>
           {width > 0 && (
             <svg width={width} height={HEIGHT} className="block" role="img" aria-label={t.scouting.nightingaleTitle}>
               {axes.map((axis, i) => {
-                const from = i * SECTOR + GAP
-                const to = (i + 1) * SECTOR - GAP
+                const from = i * sector + GAP
+                const to = (i + 1) * sector - GAP
                 const middle = (from + to) / 2
                 const outer = polarPoint(cx, cy, radius, middle)
                 const label = polarPoint(cx, cy, radius + 18, middle)

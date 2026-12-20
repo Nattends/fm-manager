@@ -159,8 +159,8 @@ fn stat_value(p: &Player, stat: Stat) -> Option<f64> {
     Stat::AerialsWon => detailed.then(|| per90(s.aerials_won)),
     Stat::AerialPct => if detailed { pct(s.aerials_won, s.aerials) } else { None },
     Stat::CrossPct => if detailed { pct(s.crosses_done, s.crosses) } else { None },
-    Stat::SavePct => if detailed && keeper { pct(s.saves, s.saves + s.conceded) } else { None },
-    Stat::Conceded => (detailed && keeper).then(|| per90(s.conceded)),
+    Stat::SavePct => if keeper { pct(s.saves, s.saves + s.conceded) } else { None },
+    Stat::Conceded => keeper.then(|| per90(s.conceded)),
     _ => {
       if !detailed {
         return None;

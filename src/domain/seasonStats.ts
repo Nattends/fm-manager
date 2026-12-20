@@ -6,7 +6,7 @@ export const SEASON_STATS = [
   'goals90', 'xg90', 'npXg90', 'xgDiff', 'shots90', 'shotsOnTarget90', 'shotAccuracy', 'conversion', 'xgPerShot',
   'assists90', 'xa90', 'keyPasses90', 'passes90', 'passPct', 'dribbles90', 'crosses90', 'crossPct',
   'tacklesWon90', 'tackleWinPct', 'pressuresCompleted90', 'aerialsWon90', 'aerialWinPct', 'fouls90', 'fouled90', 'offsides90',
-  'saves90', 'savePct', 'conceded90',
+  'saves', 'conceded', 'shotsFaced', 'saves90', 'shotsFaced90', 'savePct', 'conceded90',
 ] as const
 export type SeasonStat = (typeof SEASON_STATS)[number]
 
@@ -24,14 +24,16 @@ export const MIN_SHOTS_FACED = 10
 
 interface StatDef {
   kind: StatKind
-  /** Stat détaillée : absente des ligues sans suivi (ni passes ni tirs enregistrés). */
+  /** Stat détaillée : absente des ligues sans suivi (ni passes ni tirs enregistrés, ou aucune donnée de gardien). */
   detailed?: boolean
   /** Stat étendue : absente des bases lues avant la v0.25 (format FMS5). */
   extended?: boolean
-  /** Stat de gardien : null quand le joueur n'a ni arrêt ni but encaissé. */
+  /** Stat de gardien : null quand aucune donnée d'arrêt ou de but encaissé n'est enregistrée. */
   keeper?: boolean
   /** Moins = mieux (fautes, hors-jeu, buts encaissés) : le percentile est inversé. */
   lowerBetter?: boolean
+  /** Faux pour une mesure de charge de travail sans sens de qualité (tirs affrontés). */
+  percentile?: boolean
   value: (s: SeasonStats) => number | null
 }
 
@@ -69,7 +71,11 @@ export const STAT_DEFS: Record<SeasonStat, StatDef> = {
   fouls90: { kind: 'per90', detailed: true, extended: true, lowerBetter: true, value: (s) => per90(s, s.fouls) },
   fouled90: { kind: 'per90', detailed: true, extended: true, value: (s) => per90(s, s.fouled) },
   offsides90: { kind: 'per90', detailed: true, extended: true, lowerBetter: true, value: (s) => per90(s, s.offsides) },
+  saves: { kind: 'total', detailed: true, extended: true, keeper: true, value: (s) => s.saves },
+  conceded: { kind: 'total', detailed: true, extended: true, keeper: true, lowerBetter: true, value: (s) => s.conceded },
+  shotsFaced: { kind: 'total', detailed: true, extended: true, keeper: true, value: (s) => s.saves + s.conceded },
   saves90: { kind: 'per90', detailed: true, extended: true, keeper: true, value: (s) => per90(s, s.saves) },
+  shotsFaced90: { kind: 'per90', detailed: true, extended: true, keeper: true, percentile: false, value: (s) => per90(s, s.saves + s.conceded) },
   savePct: { kind: 'pct', detailed: true, extended: true, keeper: true, value: (s) => pct(s.saves, s.saves + s.conceded, MIN_SHOTS_FACED) },
   conceded90: { kind: 'per90', detailed: true, extended: true, keeper: true, lowerBetter: true, value: (s) => per90(s, s.conceded) },
 }
@@ -78,14 +84,20 @@ export function isSeasonStat(v: string): v is SeasonStat {
   return v in STAT_DEFS
 }
 
-/** Valeur d'une stat, null si elle est inconnue (aucune minute, ligue sans stats détaillées, trop peu de tirs…). */
+/**
+ * Valeur brute d'une stat, null si elle est inconnue (aucune minute, ligue sans stats détaillées, trop peu de tirs…).
+ * Le filtre par poste est appliqué dans `statPercentiles` et dans la fiche Stats, pas déduit de ces seules valeurs.
+ */
 export function seasonStat(p: Pick<ScoutPlayer, 'stats'>, stat: SeasonStat): number | null {
   const s = p.stats
   if (!s?.minutes) return null
   const def = STAT_DEFS[stat]
-  if (def.detailed && !s.passes && !s.shots) return null
   if (def.extended && !s.extended) return null
-  if (def.keeper && !s.saves && !s.conceded) return null
+  const hasKeeperData = s.saves !== 0 || s.conceded !== 0
+  if (def.keeper && !hasKeeperData) return null
+  // Les stats de gardien ont leurs propres données : ne pas les masquer parce que le joueur n'a ni passe ni tir.
+  const detailed = def.keeper ? hasKeeperData : (s.passes > 0 || s.shots > 0)
+  if (def.detailed && !detailed) return null
   return def.value(s)
 }
 
@@ -102,4 +114,4 @@ export function formatStat(stat: SeasonStat, v: number | null, locale?: string):
 }
 
 /** Stats comparées entre joueurs (percentiles) : celles qui ne dépendent pas du temps de jeu. */
-export const RATE_STATS = SEASON_STATS.filter((s) => STAT_DEFS[s].kind !== 'total' && STAT_DEFS[s].kind !== 'diff')
+export const RATE_STATS = SEASON_STATS.filter((s) => STAT_DEFS[s].kind !== 'total' && STAT_DEFS[s].kind !== 'diff' && STAT_DEFS[s].percentile !== false)
