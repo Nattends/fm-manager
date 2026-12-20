@@ -3,11 +3,13 @@ import type { DataSource } from '@/data/dataSource'
 import { findTransfermarktPhoto } from '@/data/transfermarkt'
 import { photoCacheKey } from '@/domain/photoMatch'
 import type { Player } from '@/domain/types'
+import { findNextPhotoCandidate, photoAttemptKey } from './photoQueueLogic'
 
 /**
  * File de recherche automatique des photos Transfermarkt, un joueur à la fois.
  * Le cache (nom + nationalité) est consulté d'abord ; sinon Transfermarkt est interrogé,
  * avec une pause entre deux requêtes. Un joueur est cherché quand son nom diffère de la dernière recherche.
+ * La logique de sélection du joueur suivant est dans `photoQueueLogic` (fonction pure testable).
  */
 export function usePhotoQueue(
   players: Player[],
@@ -22,10 +24,10 @@ export function usePhotoQueue(
 
   useEffect(() => {
     if (loading || searching.current) return
-    const next = players.find((p) => p.photoLookup !== p.name && !attempted.current.has(`${p.id}:${p.name}`))
+    const next = findNextPhotoCandidate(players, attempted.current)
     if (!next) return
     searching.current = true
-    attempted.current.add(`${next.id}:${next.name}`)
+    attempted.current.add(photoAttemptKey(next.id, next.name))
     void (async () => {
       let fromNetwork = false
       try {
@@ -53,7 +55,7 @@ export function usePhotoQueue(
 
   /** Réinitialise la recherche pour un joueur (nouvelle tentative). */
   const resetAttempt = (playerId: number, playerName: string) => {
-    attempted.current.delete(`${playerId}:${playerName}`)
+    attempted.current.delete(photoAttemptKey(playerId, playerName))
   }
 
   return { photoSearching, resetAttempt }
