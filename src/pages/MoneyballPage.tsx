@@ -708,7 +708,7 @@ export function MoneyballPage() {
       </FilterBar>
 
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className={cn('min-h-0 min-w-0 flex-1 overflow-auto bg-background transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
+        <div className={cn('min-h-0 w-full min-w-0 flex-1 overflow-auto bg-background transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
           {stale && (
             <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/95 px-2.5 py-1 text-xs text-[#9FADBC] shadow-md ring-1 ring-border">
               <Loader2Icon className="size-3.5 animate-spin text-[#579DFF]" />{t.moneyball.computing}
@@ -720,7 +720,7 @@ export function MoneyballPage() {
             <>
               <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
                 labelOf={(id) => defOf(id).label}>
-                <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
+                <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
                   <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
                     <tr>
                       {columns.map((c) => {

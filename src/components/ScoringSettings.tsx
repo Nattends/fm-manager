@@ -247,7 +247,7 @@ export function MoneyballParamsPanel() {
           <div className="text-sm text-slate-200">{s.outputWeights}</div>
           <p className="mt-0.5 mb-2 text-xs leading-relaxed text-muted-foreground">{s.outputWeightsHelp}</p>
           <div className="overflow-x-auto">
-            <table className="text-xs">
+            <table className="w-full text-xs">
               <thead>
                 <tr className="text-muted-foreground">
                   <th />

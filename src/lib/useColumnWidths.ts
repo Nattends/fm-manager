@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { computeFixedTableWidth } from '@/domain/columnLayout'
 import { loadColumnWidths, saveColumnWidths } from '@/lib/columnPrefs'
 
 const DEFAULT_WIDTH = 120
@@ -31,8 +32,11 @@ export function useColumnWidths(storageKey: string): ColumnWidths {
       return next
     }),
     reset: () => { setWidths({}); saveColumnWidths(storageKey, {}) },
-    tableProps: (visible) => active
-      ? { className: 'table-fixed', style: { width: visible.reduce((s, id) => s + (widths[id] ?? DEFAULT_WIDTH), 0) } }
-      : {},
+    tableProps: (visible) => {
+      const total = computeFixedTableWidth(visible, widths, DEFAULT_WIDTH)
+      return total !== null
+        ? { className: 'table-fixed min-w-full', style: { width: total, minWidth: '100%' } }
+        : {}
+    },
   }
 }

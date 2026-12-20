@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveColumn, normalizeHidden, normalizeOrder } from './columnLayout'
+import { computeFixedTableWidth, moveColumn, normalizeHidden, normalizeOrder } from './columnLayout'
 
 describe('organisation des colonnes', () => {
   const cols = ['a', 'b', 'c', 'd']
@@ -36,5 +36,12 @@ describe('organisation des colonnes', () => {
   it('limite les colonnes masquées à celles qui existent', () => {
     expect(normalizeHidden(['d', 'zz', 'b'], cols)).toEqual(['b', 'd'])
     expect(normalizeHidden(undefined, cols)).toEqual([])
+  })
+
+  it('calcule la largeur fixe du tableau selon les colonnes visibles', () => {
+    expect(computeFixedTableWidth(cols, {}, 120)).toBeNull()
+    expect(computeFixedTableWidth(['a', 'b', 'c'], { a: 200, c: 90, d: 300 }, 120)).toBe(200 + 120 + 90)
+    expect(computeFixedTableWidth(['a', 'c'], { a: 200, b: 150, c: 90 }, 120)).toBe(200 + 90)
+    expect(computeFixedTableWidth([], { a: 200 }, 120)).toBeNull()
   })
 })

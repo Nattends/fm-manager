@@ -31,7 +31,7 @@ export function ColumnDnd({ onMove, labelOf, children }: {
       {children}
       <DragOverlay dropAnimation={null}>
         {active !== null && (
-          <div className="pointer-events-none w-max rounded-md border border-sky-400/80 bg-popover px-2.5 py-1 text-xs font-semibold shadow-2xl">
+          <div className="pointer-events-none w-max rounded-md border border-[#579DFF]/80 bg-popover px-2.5 py-1 text-xs font-semibold shadow-2xl">
             {labelOf(active)}
           </div>
         )}
@@ -78,13 +78,13 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
         'relative touch-none select-none',
         width && 'overflow-hidden text-ellipsis',
         drag.isDragging && 'opacity-40',
-        drop.isOver && !drag.isDragging && 'bg-sky-500/15 shadow-[inset_2px_0_0_var(--color-sky-400)]',
+        drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
         className,
       )}>
       {children}
       {colWidths && (
         <span onPointerDown={startResize} onClick={(e) => e.stopPropagation()}
-          className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize hover:bg-sky-400/50" />
+          className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize hover:bg-[#579DFF]/50" />
       )}
     </th>
   )

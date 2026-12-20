@@ -427,10 +427,10 @@ export function ScoutingPage() {
       </FilterBar>
 
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto bg-background">
+        <div className="min-h-0 w-full min-w-0 flex-1 overflow-auto bg-background">
           <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
             labelOf={(id) => columnDefs[id as ScoutColumn].label}>
-            <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
+            <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
               <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
                 <tr>
                   {visible.map((id) => {

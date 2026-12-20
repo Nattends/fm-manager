@@ -384,7 +384,7 @@ export function SquadPage({ view }: { view: SquadView }) {
         )}
       </FilterBar>
 
-      <div className="min-h-0 flex-1 overflow-auto bg-background">
+      <div className="min-h-0 w-full min-w-0 flex-1 overflow-auto bg-background">
         {players.length === 0 ? (
           <EmptyState message={t.squad.empty}
             action={<Button onClick={() => setCreating(true)}><PlusIcon />{t.squad.addFirst}</Button>} />
@@ -396,7 +396,7 @@ export function SquadPage({ view }: { view: SquadView }) {
         ) : (
           <ColumnDnd onMove={(from, to) => setColumnOrder((o) => moveColumn(o, from, to))}
             labelOf={(id) => String(table.getColumn(id)?.columnDef.header ?? id)}>
-          <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
+          <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
             <thead className="sticky top-0 z-10 bg-[#161A1D]">
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
@@ -438,7 +438,7 @@ export function SquadPage({ view }: { view: SquadView }) {
                           colWidths.widthOf(cell.column.id) && 'overflow-hidden text-ellipsis',
                           NUMERIC.has(cell.column.id) && 'text-right tabular-nums',
                           cell.column.id === 'name' && cn(
-                            'sticky left-0 z-[1] max-w-64 border-r border-border/70 transition-colors',
+                            'sticky left-0 z-[1] border-r border-border/70 transition-colors',
                             isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
                           ),
                         )}>

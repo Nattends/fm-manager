@@ -34,3 +34,17 @@ export function normalizeHidden(stored: unknown, defaults: readonly string[]): s
   if (!Array.isArray(stored)) return []
   return defaults.filter((id) => stored.includes(id))
 }
+
+/**
+ * Largeur totale fixe (en pixels) d'un tableau à partir des colonnes visibles et des largeurs connues.
+ * Retourne `null` tant qu'aucune largeur n'est enregistrée (disposition automatique) ou si le total n'est pas positif.
+ */
+export function computeFixedTableWidth(
+  visible: readonly string[],
+  widths: Readonly<Record<string, number>>,
+  defaultWidth: number,
+): number | null {
+  if (Object.keys(widths).length === 0) return null
+  const total = visible.reduce((sum, id) => sum + (widths[id] ?? defaultWidth), 0)
+  return total > 0 ? total : null
+}
