@@ -42,3 +42,35 @@ export function parsePage(stored: string | null): PageRef {
 }
 
 export const pageKey = (p: PageRef) => `${p.section}/${p.sub}`
+
+/** Emplacement complet restauré par l'historique : page et effectif de club demandé. */
+export interface NavigationLocation {
+  page: PageRef
+  pendingClubSquad: string | null
+}
+
+/** Clé sérialisable pour `history.state`, sans perdre les caractères spéciaux des noms de clubs. */
+export const navigationLocationKey = (location: NavigationLocation): string =>
+  JSON.stringify([pageKey(location.page), location.pendingClubSquad])
+
+/** Relit une entrée d'historique écrite par l'application ; rejette les états étrangers ou invalides. */
+export function parseNavigationLocationKey(key: unknown): NavigationLocation | null {
+  if (typeof key !== 'string') return null
+  try {
+    const value: unknown = JSON.parse(key)
+    if (!Array.isArray(value) || value.length !== 2) return null
+    const page: unknown = value[0]
+    const pendingClubSquad: unknown = value[1]
+    if (typeof page !== 'string' || (pendingClubSquad !== null && typeof pendingClubSquad !== 'string')) return null
+    const parsed = parsePage(page)
+    if (pageKey(parsed) !== page) return null
+    return { page: parsed, pendingClubSquad }
+  } catch {
+    return null
+  }
+}
+
+/** Boutons X1/X2 de la souris : retour et avance, comme dans un navigateur. */
+export function mouseNavigationDirection(button: number): -1 | 1 | null {
+  return button === 3 ? -1 : button === 4 ? 1 : null
+}

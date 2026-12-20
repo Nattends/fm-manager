@@ -1,9 +1,10 @@
 import { Loader2Icon, MenuIcon, RefreshCwIcon } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppNavigationContext, type AppNavigation } from '@/lib/appNavigation'
 import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
+import { useNavigationHistory } from '@/lib/useNavigationHistory'
 import { cn } from '@/lib/utils'
 import { autoUpdateEnabled, checkForUpdate } from '@/lib/updates'
 import { restoreWindow, trackWindow, useSidebarMode } from '@/lib/windowMode'
@@ -65,11 +66,18 @@ export default function App() {
   const logos = useLogoStatus()
   const logoBulk = logos.bulk?.running ? logos.bulk : null
   const { t } = useI18n()
-  const [page, setPageState] = useState<PageRef>(loadPage)
-  const [pendingClubSquad, setPendingClubSquad] = useState<string | null>(null)
+  const { page, pendingClubSquad, navigate: setPage, requestClubSquad, clearClubSquadRequest } = useNavigationHistory(loadPage)
   const sidebarMode = useSidebarMode()
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadSidebarCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
+
+  // Conserve la page courante pour la prochaine ouverture, y compris après un retour/avance natif.
+  useEffect(() => {
+    try {
+      localStorage.setItem(PAGE_KEY, pageKey(page))
+      localStorage.setItem(subKey(page.section), page.sub)
+    } catch { /* ignoré */ }
+  }, [page])
 
   // Au démarrage, la fenêtre reprend sa place et sa taille de la dernière session, puis les retient.
   useEffect(() => {
@@ -114,25 +122,12 @@ export default function App() {
     })
   }
 
-  const setPage = useCallback((next: PageRef) => {
-    if (next.section !== 'recruit' || next.sub !== 'leagues') setPendingClubSquad(null)
-    setPageState(next)
-    try {
-      localStorage.setItem(PAGE_KEY, pageKey(next))
-      localStorage.setItem(subKey(next.section), next.sub)
-    } catch { /* ignoré */ }
-  }, [])
   /** Ouvre un onglet sur son dernier sous-onglet. */
   const openSection = (section: Section) => {
     let stored: string | null = null
     try { stored = localStorage.getItem(subKey(section)) } catch { /* ignoré */ }
     setPage(parsePage(stored ? `${section}/${stored}` : section))
   }
-  const requestClubSquad = useCallback((name: string) => {
-    setPendingClubSquad(name)
-    setPage({ section: 'recruit', sub: 'leagues' })
-  }, [setPage])
-  const clearClubSquadRequest = useCallback(() => setPendingClubSquad(null), [])
   const navigation = useMemo<AppNavigation>(() => ({
     navigate: setPage,
     pendingClubSquad,
