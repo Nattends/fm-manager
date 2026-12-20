@@ -146,7 +146,7 @@ export function SquadPage({ view }: { view: SquadView }) {
           <span className="flex min-w-0 items-center gap-2.5">
             <PlayerAvatar player={p} size={30} />
             <span className="min-w-0">
-              <span className="block truncate font-medium text-slate-100">{p.name}</span>
+              <span className="block truncate font-medium text-foreground">{p.name}</span>
               <Nationality value={p.nationality} className="flex text-[11px] text-muted-foreground" />
             </span>
           </span>
@@ -161,7 +161,7 @@ export function SquadPage({ view }: { view: SquadView }) {
     }),
     col.accessor((r) => (r.player.onLoan ? r.player.club : ''), {
       id: 'club', header: t.squad.col.club,
-      cell: (c) => <PlayerClub player={c.row.original.player} className="max-w-56 text-slate-300" />,
+      cell: (c) => <PlayerClub player={c.row.original.player} className="max-w-56 text-muted-foreground" />,
     }),
     col.display({
       id: 'positions', header: t.squad.col.positions,
@@ -199,7 +199,7 @@ export function SquadPage({ view }: { view: SquadView }) {
         return best ? (
           <span className="flex min-w-0 items-center gap-2">
             <RatingBadge rating={best.rating} />
-            {best.rating.rated && <span className="truncate text-slate-300">{roleName(best.role)}</span>}
+            {best.rating.rated && <span className="truncate text-muted-foreground">{roleName(best.role)}</span>}
           </span>
         ) : <span className="text-muted-foreground">{t.common.none}</span>
       },
@@ -336,13 +336,13 @@ export function SquadPage({ view }: { view: SquadView }) {
         <AbilityMinSelect label={t.squad.col.ca} title={t.player.caTitle} value={minCa} onChange={setMinCa} />
         <AbilityMinSelect label={t.squad.col.pa} title={t.player.paTitle} value={minPa} onChange={setMinPa} />
         {view === 'squad' && loanedCount > 0 && (
-          <label className="flex items-center gap-2 text-xs text-slate-300">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <Switch checked={includeLoaned} onCheckedChange={changeIncludeLoaned} />{t.squad.includeLoaned(loanedCount)}
           </label>
         )}
       </FilterBar>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto bg-background">
         {players.length === 0 ? (
           <EmptyState message={t.squad.empty}
             action={<Button onClick={() => setCreating(true)}><PlusIcon />{t.squad.addFirst}</Button>} />
@@ -355,7 +355,7 @@ export function SquadPage({ view }: { view: SquadView }) {
           <ColumnDnd onMove={(from, to) => setColumnOrder((o) => moveColumn(o, from, to))}
             labelOf={(id) => String(table.getColumn(id)?.columnDef.header ?? id)}>
           <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
-            <thead className="sticky top-0 z-10 bg-card">
+            <thead className="sticky top-0 z-10 bg-[#161A1D]">
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => {
@@ -363,16 +363,16 @@ export function SquadPage({ view }: { view: SquadView }) {
                     return (
                       <ReorderableTh key={h.id} columnId={h.column.id} colWidths={colWidths} onClick={h.column.getToggleSortingHandler()} title={t.columns.hint}
                         className={cn(
-                          'h-9 border-b border-border px-3 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase',
+                          'h-9 border-b border-border px-3 text-[10.5px] font-semibold tracking-wider whitespace-nowrap text-[#738496] uppercase',
                           NUMERIC.has(h.column.id) ? 'text-right' : 'text-left',
-                          h.column.getCanSort() && 'cursor-pointer hover:text-slate-200',
-                          sorted && 'text-slate-200',
-                          h.column.id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
+                          h.column.getCanSort() && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
+                          sorted && 'text-[#85B8FF]',
+                          h.column.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', NUMERIC.has(h.column.id) && 'flex-row-reverse')}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
-                          {sorted === 'asc' && <ArrowUpIcon className="size-3" />}
-                          {sorted === 'desc' && <ArrowDownIcon className="size-3" />}
+                          {sorted === 'asc' && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
+                          {sorted === 'desc' && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
                         </span>
                       </ReorderableTh>
                     )
@@ -381,22 +381,31 @@ export function SquadPage({ view }: { view: SquadView }) {
               ))}
             </thead>
             <tbody>
-              {table.getRowModel().rows.map((row) => (
-                <tr key={row.id} onClick={() => setOpenId(row.original.player.id)}
-                  className="group cursor-pointer transition-colors hover:bg-secondary/50">
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id}
-                      className={cn(
-                        'h-12 border-b border-border/60 px-3 whitespace-nowrap text-slate-300',
-                        colWidths.widthOf(cell.column.id) && 'overflow-hidden text-ellipsis',
-                        NUMERIC.has(cell.column.id) && 'text-right tabular-nums',
-                        cell.column.id === 'name' && 'sticky left-0 z-[1] max-w-64 border-r border-border/40 bg-background group-hover:bg-secondary/50',
-                      )}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {table.getRowModel().rows.map((row) => {
+                const isSel = openId === row.original.player.id
+                return (
+                  <tr key={row.id} onClick={() => setOpenId(row.original.player.id)}
+                    className={cn(
+                      'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
+                      isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                    )}>
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id}
+                        className={cn(
+                          'h-12 border-b border-border/70 px-3 py-2 whitespace-nowrap text-foreground/85',
+                          colWidths.widthOf(cell.column.id) && 'overflow-hidden text-ellipsis',
+                          NUMERIC.has(cell.column.id) && 'text-right tabular-nums',
+                          cell.column.id === 'name' && cn(
+                            'sticky left-0 z-[1] max-w-64 border-r border-border/70 transition-colors',
+                            isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                          ),
+                        )}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
           </ColumnDnd>

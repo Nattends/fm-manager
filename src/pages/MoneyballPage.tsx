@@ -74,10 +74,10 @@ function criterionHelp(t: Messages, c: (typeof CRITERIA)[number], p: MoneyballPa
 /** Nombre signé à une décimale (« +3,2 », « −1,0 »), coloré selon le signe. */
 function Signed({ value, className }: { value: number | null; className?: string }) {
   const { lang } = useI18n()
-  if (value === null) return <span className="text-slate-600">–</span>
+  if (value === null) return <span className="text-[#738496]">–</span>
   const text = Math.abs(value).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   return (
-    <span className={cn('tabular-nums', value > 0.05 ? 'text-emerald-300' : value < -0.05 ? 'text-rose-300' : 'text-slate-500', className)}>
+    <span className={cn('tabular-nums', value > 0.05 ? 'text-emerald-300' : value < -0.05 ? 'text-rose-300' : 'text-[#738496]', className)}>
       {value > 0.05 ? '+' : value < -0.05 ? '−' : ''}{text}
     </span>
   )
@@ -92,8 +92,8 @@ function VersusMean({ value, mean, lowerBetter }: { value: number | null | undef
   const gap = Math.max(-1, Math.min(1, (lowerBetter ? -1 : 1) * (ratio - 1)))
   const pct = Math.round((ratio - 1) * 100)
   return (
-    <span className="relative block h-1.5 rounded-full bg-secondary" title={t.moneyball.versusMean(`${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)} %`)}>
-      <span className="absolute inset-y-[-2px] left-1/2 w-px bg-slate-400" />
+    <span className="relative block h-1.5 rounded-full bg-[#2C333A]" title={t.moneyball.versusMean(`${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)} %`)}>
+      <span className="absolute inset-y-[-2px] left-1/2 w-px bg-[#738496]" />
       <span className={cn('absolute inset-y-0 rounded-full', gap >= 0 ? 'left-1/2 bg-emerald-400' : 'right-1/2 bg-rose-400')}
         style={{ width: `${Math.abs(gap) * 50}%` }} />
     </span>
@@ -125,20 +125,20 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
     : OUTPUT_PCT_STATS.includes(stat) ? `${Math.round(v)} %`
     : v.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (
-    <div className="space-y-2 border-b border-border p-4">
+    <div className="space-y-3 border-b border-border bg-card p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t.moneyball.breakdown}</h2>
-        <span className="ml-auto text-lg font-semibold tabular-nums text-slate-100"><Signed value={row.score} /></span>
+        <h2 className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{t.moneyball.breakdown}</h2>
+        <span className="ml-auto text-lg font-semibold text-foreground tabular-nums"><Signed value={row.score} /></span>
         <Button variant="ghost" size="icon-xs" onClick={onClose} title={t.common.close} aria-label={t.common.close}
-          className="ml-2 self-center text-muted-foreground hover:text-slate-200">
+          className="ml-2 self-center text-muted-foreground hover:text-foreground">
           <XIcon />
         </Button>
       </div>
       {row.slot && (
-        <p className="text-xs text-slate-300">
+        <p className="text-xs text-foreground/85">
           {t.moneyball.breakdownAt(slotText(row.slot))} · {t.moneyball.col.slotRating} {row.slotRating}
           <br />
-          <span className="text-muted-foreground">
+          <span className="text-[#9FADBC]">
             {row.slot.starterName ? t.moneyball.starterNow(row.slot.starterName, row.slot.starter) : t.moneyball.noStarter}
             <br />
             {clubLine}
@@ -147,22 +147,22 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
         </p>
       )}
       {/* volet large (fenêtre verticale) : critères et stats côte à côte plutôt qu'étirés sur toute la largeur */}
-      <div className="grid grid-cols-1 items-start gap-x-8 gap-y-2 @[42rem]:grid-cols-2">
-        <div className="space-y-2">
+      <div className="grid grid-cols-1 items-start gap-4 @[42rem]:grid-cols-2">
+        <div className="space-y-2 rounded-lg border border-border bg-[#161A1D] px-3 py-2">
           <table className="w-full text-xs">
             <tbody>
-              {CRITERIA.map((c) => (
-                <tr key={c} title={criterionHelp(t, c, params)} className="border-t border-border/50 hover:bg-secondary/40">
-                  <td className="py-1 text-slate-300">{t.moneyball.col[c]}</td>
-                  <td className="py-1 text-right"><Signed value={row[c]} /></td>
-                  <td className="py-1 pl-2 text-right text-muted-foreground tabular-nums">×{weights[c]}</td>
-                  <td className="py-1 pl-2 text-right font-medium"><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
+              {CRITERIA.map((c, idx) => (
+                <tr key={c} title={criterionHelp(t, c, params)} className={cn('hover:bg-[#2C333A]/50', idx > 0 && 'border-t border-border/70')}>
+                  <td className="py-1.5 text-foreground/85">{t.moneyball.col[c]}</td>
+                  <td className="py-1.5 text-right"><Signed value={row[c]} /></td>
+                  <td className="py-1.5 pl-2 text-right text-[#738496] tabular-nums">×{weights[c]}</td>
+                  <td className="py-1.5 pl-2 text-right font-medium"><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
           {row.perfRaw !== null && row.perfFactor !== 1 && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-[#738496]">
               {t.moneyball.leagueWeighting(
                 `${row.perfRaw > 0 ? '+' : row.perfRaw < 0 ? '−' : ''}${Math.abs(row.perfRaw).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`,
                 row.perfFactor.toLocaleString(lang, { maximumFractionDigits: 2 }),
@@ -171,32 +171,34 @@ function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose
           )}
         </div>
         {p.stats && (
-          <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
-            <thead>
-              <tr className="text-muted-foreground">
-                <th className="py-1 text-left font-normal">
-                  {t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}
-                </th>
-                <th className="py-1 text-right font-normal">{t.moneyball.per90}</th>
-                <th className="w-16 py-1 pl-2 font-normal" />
-                <th className="py-1 pl-2 text-right font-normal">{t.moneyball.groupMean}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.map((stat) => {
-                const v = statValue(p, stat)
-                const mean = norms?.get(stat)?.mean
-                return (
-                  <tr key={stat} className="border-t border-border/50 hover:bg-secondary/40">
-                    <td className="py-1 text-slate-300">{t.moneyball.stat[stat]}</td>
-                    <td className="py-1 text-right tabular-nums text-slate-100">{fmt(stat, v)}</td>
-                    <td className="py-1 pl-2"><VersusMean value={v} mean={mean} lowerBetter={OUTPUT_LOWER_BETTER.includes(stat)} /></td>
-                    <td className="py-1 pl-2 text-right tabular-nums text-muted-foreground">{fmt(stat, mean)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div className="rounded-lg border border-border bg-[#161A1D] px-3 py-2">
+            <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
+              <thead>
+                <tr className="text-[#738496]">
+                  <th className="py-1 text-left font-medium">
+                    {t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}
+                  </th>
+                  <th className="py-1 text-right font-medium">{t.moneyball.per90}</th>
+                  <th className="w-16 py-1 pl-2 font-medium" />
+                  <th className="py-1 pl-2 text-right font-medium">{t.moneyball.groupMean}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.map((stat) => {
+                  const v = statValue(p, stat)
+                  const mean = norms?.get(stat)?.mean
+                  return (
+                    <tr key={stat} className="border-t border-border/70 hover:bg-[#2C333A]/50">
+                      <td className="py-1.5 text-foreground/85">{t.moneyball.stat[stat]}</td>
+                      <td className="py-1.5 text-right text-foreground tabular-nums">{fmt(stat, v)}</td>
+                      <td className="py-1.5 pl-2"><VersusMean value={v} mean={mean} lowerBetter={OUTPUT_LOWER_BETTER.includes(stat)} /></td>
+                      <td className="py-1.5 pl-2 text-right text-[#738496] tabular-nums">{fmt(stat, mean)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
@@ -380,7 +382,7 @@ export function MoneyballPage() {
           <span className="inline-flex items-center gap-1.5 font-medium">
             <button type="button" title={on ? t.scouting.shortlistRemove : t.scouting.shortlistAdd} aria-pressed={on}
               onClick={(e) => { e.stopPropagation(); shortlist.toggle(scoutKey(p)) }}
-              className={cn('shrink-0 rounded p-0.5 text-slate-500 hover:text-amber-300', on && 'text-amber-300')}>
+              className={cn('shrink-0 rounded p-0.5 text-[#738496] hover:text-amber-300', on && 'text-amber-300')}>
               <StarIcon className={cn('size-4', on && 'fill-current')} />
             </button>
             {p.nationality && <Flag code={p.nationality} />}{p.name}
@@ -393,13 +395,13 @@ export function MoneyballPage() {
       id: 'position', label: t.moneyball.col.position,
       cell: ({ player: p }) => {
         const pos = primaryPosition(p)
-        return pos ? <PositionChip position={pos} /> : <span className="text-slate-600">–</span>
+        return pos ? <PositionChip position={pos} /> : <span className="text-[#738496]">–</span>
       },
     },
     {
       id: 'club', label: t.squad.col.club,
       cell: ({ player: p }) => (
-        <span className="flex max-w-48 min-w-0 items-center gap-1.5 text-slate-300" title={t.moneyball.clubLevel(level(levelOf(p.club)), level(levelOf(ownClub)))}>
+        <span className="flex max-w-48 min-w-0 items-center gap-1.5 text-muted-foreground" title={t.moneyball.clubLevel(level(levelOf(p.club)), level(levelOf(ownClub)))}>
           {clubName(db, p.club) && <ClubLogo name={clubName(db, p.club)} size={16} />}
           <span className="truncate">{clubName(db, p.club) || '–'}</span>
         </span>
@@ -407,23 +409,23 @@ export function MoneyballPage() {
     },
     {
       id: 'clubLevel', label: t.moneyball.col.clubLevel, title: t.moneyball.help.clubLevel, sort: 'clubLevel', right: true,
-      cell: (r) => <span className="tabular-nums text-slate-300">{level(r.clubLevel)}</span>,
+      cell: (r) => <span className="text-foreground/85 tabular-nums">{level(r.clubLevel)}</span>,
     },
     {
       id: 'league', label: t.moneyball.col.league, title: t.moneyball.help.league, sort: 'league',
       cell: (r) => (
-        <span className="block max-w-40 truncate text-slate-300" title={leagueLine(r)}>
+        <span className="block max-w-40 truncate text-muted-foreground" title={leagueLine(r)}>
           {r.league >= 0 && db.leagues[r.league]?.nation && <Flag code={db.leagues[r.league].nation} />} {r.leagueLabel || '–'}
         </span>
       ),
     },
     {
       id: 'leagueLevel', label: t.moneyball.col.leagueLevel, title: t.moneyball.help.leagueLevel, sort: 'leagueLevel', right: true,
-      cell: (r) => <span className="tabular-nums text-slate-300">{level(r.leagueLevel)}</span>,
+      cell: (r) => <span className="text-foreground/85 tabular-nums">{level(r.leagueLevel)}</span>,
     },
     {
       id: 'slot', label: t.moneyball.col.slot,
-      cell: (r) => r.slot && <span className="block max-w-44 truncate text-xs text-slate-300">{slotText(r.slot)}</span>,
+      cell: (r) => r.slot && <span className="block max-w-44 truncate text-xs text-muted-foreground">{slotText(r.slot)}</span>,
     },
     {
       id: 'slotRating', label: t.moneyball.col.slotRating, title: t.moneyball.help.slotRating, sort: 'slotRating', right: true,
@@ -435,7 +437,7 @@ export function MoneyballPage() {
     },
     {
       id: 'rating', label: t.moneyball.col.rating, title: t.moneyball.help.rating, sort: 'rating', right: true,
-      cell: (r) => <span className="tabular-nums text-slate-300">{r.rating.toFixed(0)}</span>,
+      cell: (r) => <span className="text-foreground/85 tabular-nums">{r.rating.toFixed(0)}</span>,
     },
     { id: 'ca', label: t.squad.col.ca, title: t.player.ca, sort: 'ca', right: true, cell: ({ player: p }) => <Ability value={p.ca} kind="ca" className="text-[11px]" /> },
     { id: 'pa', label: t.squad.col.pa, title: t.player.pa, sort: 'pa', right: true, cell: ({ player: p }) => <Ability value={p.pa} kind="pa" className="text-[11px]" /> },
@@ -456,20 +458,20 @@ export function MoneyballPage() {
       id: 'avgRating', label: t.squad.col.avgRating, sort: 'avgRating', right: true,
       cell: ({ player: p }) => <AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-[11px]" />,
     },
-    { id: 'minutes', label: t.moneyball.col.minutes, sort: 'minutes', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{p.stats ? p.stats.minutes.toLocaleString(lang) : '–'}</span> },
-    { id: 'goals', label: t.moneyball.stat.goals, sort: 'goals', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{p.stats?.goals ?? '–'}</span> },
-    { id: 'assists', label: t.moneyball.stat.assists, sort: 'assists', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{p.stats?.assists ?? '–'}</span> },
-    { id: 'xg90', label: t.moneyball.col.xg90, sort: 'xg', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{per90(statValue(p, 'xg'))}</span> },
-    { id: 'xa90', label: t.moneyball.col.xa90, sort: 'xa', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{per90(statValue(p, 'xa'))}</span> },
-    { id: 'value', label: t.squad.col.value, sort: 'value', right: true, cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{valueText(knownValue(p))}</span> },
-    { id: 'fee', label: t.moneyball.col.fee, title: t.moneyball.help.fee, sort: 'fee', right: true, cell: (r) => <span className="tabular-nums text-slate-300">{valueText(r.fee)}</span> },
+    { id: 'minutes', label: t.moneyball.col.minutes, sort: 'minutes', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{p.stats ? p.stats.minutes.toLocaleString(lang) : '–'}</span> },
+    { id: 'goals', label: t.moneyball.stat.goals, sort: 'goals', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{p.stats?.goals ?? '–'}</span> },
+    { id: 'assists', label: t.moneyball.stat.assists, sort: 'assists', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{p.stats?.assists ?? '–'}</span> },
+    { id: 'xg90', label: t.moneyball.col.xg90, sort: 'xg', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{per90(statValue(p, 'xg'))}</span> },
+    { id: 'xa90', label: t.moneyball.col.xa90, sort: 'xa', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{per90(statValue(p, 'xa'))}</span> },
+    { id: 'value', label: t.squad.col.value, sort: 'value', right: true, cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{valueText(knownValue(p))}</span> },
+    { id: 'fee', label: t.moneyball.col.fee, title: t.moneyball.help.fee, sort: 'fee', right: true, cell: (r) => <span className="text-foreground/85 tabular-nums">{valueText(r.fee)}</span> },
     {
       id: 'contractEnd', label: t.player.contractEnd, sort: 'contractEnd', right: true,
-      cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{p.contractEnd ? isoDate(p.contractEnd) : '–'}</span>,
+      cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{p.contractEnd ? isoDate(p.contractEnd) : '–'}</span>,
     },
     {
       id: 'wage', label: t.player.wage, sort: 'wage', right: true,
-      cell: ({ player: p }) => <span className="tabular-nums text-slate-300">{p.wage !== null ? t.scouting.perWeek(p.wage.toLocaleString(lang)) : '–'}</span>,
+      cell: ({ player: p }) => <span className="text-foreground/85 tabular-nums">{p.wage !== null ? t.scouting.perWeek(p.wage.toLocaleString(lang)) : '–'}</span>,
     },
     { id: 'score', label: t.moneyball.col.score, title: t.moneyball.help.score, sort: 'score', right: true, cell: (r) => <Signed value={r.score} className="font-semibold" /> },
   ]
@@ -493,8 +495,8 @@ export function MoneyballPage() {
                 <p className="text-xs text-muted-foreground">{t.moneyball.weightsHint}</p>
                 {CRITERIA.map((c) => (
                   <label key={c} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" title={criterionHelp(t, c, params)}>
-                    <span className="text-slate-300">{t.moneyball.col[c]}</span>
-                    <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-emerald-500"
+                    <span className="text-foreground/85">{t.moneyball.col[c]}</span>
+                    <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-[#579DFF]"
                       onChange={(e) => setWeights({ ...weights, [c]: Number(e.target.value) })} />
                     <span className="text-right tabular-nums">×{weights[c]}</span>
                   </label>
@@ -555,27 +557,29 @@ export function MoneyballPage() {
         <AbilityMinSelect label={t.squad.col.pa} title={t.player.paTitle} value={minPa} onChange={setMinPa} />
         <Input className="h-8 w-32" inputMode="decimal" placeholder={t.moneyball.maxFee} title={t.moneyball.maxFeeTitle} value={maxFee} onChange={(e) => setMaxFee(e.target.value)} />
         <Input className="h-8 w-36" inputMode="decimal" placeholder={t.moneyball.maxWage} title={t.moneyball.maxWageTitle} value={maxWage} onChange={(e) => setMaxWage(e.target.value)} />
-        <label className="flex items-center gap-2 text-xs text-slate-300"
+        <label className="flex items-center gap-2 text-xs text-muted-foreground"
           title={reach ? t.moneyball.realisticTitle(level(reach.clubLevel), level(reach.level), valueText(reach.fee), wageText(reach.wage),
             params.clubTop, params.reachFeeTop, String(params.reachWageFactor)) : undefined}>
           <Switch checked={realistic} onCheckedChange={setRealistic} />{t.moneyball.realistic}
         </label>
-        <label className="flex items-center gap-2 text-xs text-slate-300" title={t.moneyball.onlyGainTitle(String(params.minGain))}>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground" title={t.moneyball.onlyGainTitle(String(params.minGain))}>
           <Switch checked={onlyGain} onCheckedChange={setOnlyGain} />{t.moneyball.onlyGain}
         </label>
-        <label className="flex items-center gap-2 text-xs text-slate-300">
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Switch checked={hideLoaned} onCheckedChange={setHideLoaned} />{t.scouting.hideLoaned}
         </label>
-        <Button variant={onlyShortlist ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
+        <Button variant="outline" size="sm"
+          className={cn('h-8', onlyShortlist && 'border-[#579DFF]/50 bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80 hover:text-[#85B8FF]')}
+          aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
           <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
         </Button>
       </FilterBar>
 
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className={cn('min-h-0 min-w-0 flex-1 overflow-auto transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
+        <div className={cn('min-h-0 min-w-0 flex-1 overflow-auto bg-background transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
           {stale && (
-            <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/90 px-2 py-1 text-xs text-muted-foreground ring-1 ring-border">
-              <Loader2Icon className="size-3.5 animate-spin" />{t.moneyball.computing}
+            <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/95 px-2.5 py-1 text-xs text-[#9FADBC] shadow-md ring-1 ring-border">
+              <Loader2Icon className="size-3.5 animate-spin text-[#579DFF]" />{t.moneyball.computing}
             </div>
           )}
           {!result ? (
@@ -584,9 +588,9 @@ export function MoneyballPage() {
             <>
               <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
                 labelOf={(id) => defOf(id).label}>
-                <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-                  <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
-                    <tr className="border-b border-border">
+                <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
+                  <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+                    <tr>
                       {columns.map((c) => {
                         const active = c.sort === sort
                         const down = desc ?? moneyballDescending(sort)
@@ -594,15 +598,15 @@ export function MoneyballPage() {
                           <ReorderableTh key={c.id} columnId={c.id} colWidths={colWidths} onClick={c.sort ? () => sortBy(c.sort!) : undefined}
                             title={[c.title, t.columns.hint].filter(Boolean).join(' — ')}
                             className={cn(
-                              'px-2.5 py-2 align-bottom leading-tight',
+                              'h-9 border-b border-border px-2.5 py-2 align-bottom leading-tight whitespace-nowrap',
                               c.right ? 'text-right' : 'text-left',
-                              c.sort && 'cursor-pointer hover:text-slate-200',
-                              active && 'text-slate-200',
-                              c.id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
+                              c.sort && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
+                              active && 'text-[#85B8FF]',
+                              c.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
                             )}>
                             <span className={cn('inline-flex items-center gap-1', c.right && 'flex-row-reverse')}>
                               {c.label}
-                              {active && (down ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" />)}
+                              {active && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
                             </span>
                           </ReorderableTh>
                         )
@@ -614,13 +618,19 @@ export function MoneyballPage() {
                       const isSel = current?.player.index === row.player.index
                       return (
                         <tr key={row.player.index} onClick={() => setSelected(row)}
-                          className={cn('group cursor-pointer border-b border-border/50 hover:bg-secondary/40', isSel && 'bg-emerald-500/10')}>
+                          className={cn(
+                            'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
+                            isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                          )}>
                           {columns.map((c) => (
                             <td key={c.id} className={cn(
-                              'px-2.5 py-1.5',
+                              'h-11 border-b border-border/70 px-2.5 py-2 text-foreground/85',
                               colWidths.widthOf(c.id) && 'overflow-hidden text-ellipsis',
                               c.right && 'text-right',
-                              c.id === 'name' && cn('sticky left-0 z-[1] border-r border-border/40 group-hover:bg-secondary/40', isSel ? 'border-l-2 border-l-emerald-400 bg-emerald-950/70' : 'bg-background'),
+                              c.id === 'name' && cn(
+                                'sticky left-0 z-[1] border-r border-border/70 font-medium text-foreground transition-colors',
+                                isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                              ),
                             )}>{c.cell(row)}</td>
                           ))}
                         </tr>

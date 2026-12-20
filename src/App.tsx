@@ -1,16 +1,17 @@
-import { LayoutGridIcon, Loader2Icon, RadarIcon, RefreshCwIcon, SettingsIcon, UsersIcon } from 'lucide-react'
+import { Loader2Icon, MenuIcon, RefreshCwIcon } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
 import { cn } from '@/lib/utils'
 import { autoUpdateEnabled, checkForUpdate } from '@/lib/updates'
-import { restoreWindow, trackWindow } from '@/lib/windowMode'
+import { restoreWindow, trackWindow, useSidebarMode } from '@/lib/windowMode'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { AppSidebar } from '@/components/AppSidebar'
 import { ClubSwitcher } from '@/components/ClubSwitcher'
 import { autoInstallUpdate, offerUpdate } from '@/components/updateToast'
-import { NAV, pageKey, parsePage, SECTIONS, type PageRef, type Section, type SubPage } from './domain/navigation'
+import { NAV, pageKey, parsePage, type PageRef, type Section, type SubPage } from './domain/navigation'
 import { useI18n } from './i18n'
 import { ChangelogPage } from './pages/ChangelogPage'
 import { ClubComparePage } from './pages/ClubComparePage'
@@ -45,19 +46,17 @@ const PAGES: Record<SubPage, () => ReactNode> = {
   versions: () => <ChangelogPage />,
 }
 
-const SECTION_ICONS: Record<Section, typeof UsersIcon> = {
-  squad: UsersIcon,
-  tactic: LayoutGridIcon,
-  recruit: RadarIcon,
-  settings: SettingsIcon,
-}
-
 const PAGE_KEY = 'app.page'
+const SIDEBAR_COLLAPSED_KEY = 'ui.sidebarCollapsed'
 /** Dernier sous-onglet ouvert de chaque onglet. */
 const subKey = (s: Section) => `app.sub.${s}`
 
 function loadPage(): PageRef {
   try { return parsePage(localStorage.getItem(PAGE_KEY)) } catch { return parsePage(null) }
+}
+
+function loadSidebarCollapsed(): boolean {
+  try { return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true' } catch { return false }
 }
 
 export default function App() {
@@ -66,6 +65,9 @@ export default function App() {
   const logoBulk = logos.bulk?.running ? logos.bulk : null
   const { t } = useI18n()
   const [page, setPageState] = useState<PageRef>(loadPage)
+  const sidebarMode = useSidebarMode()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadSidebarCollapsed)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   // Au démarrage, la fenêtre reprend sa place et sa taille de la dernière session, puis les retient.
   useEffect(() => {
@@ -101,6 +103,15 @@ export default function App() {
   }
   // relecture automatique quand le jeu réécrit la sauvegarde liée au club
   useSaveWatch(loading || error ? null : activeSave, () => quickRefresh(true))
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next)) } catch { /* ignoré */ }
+      return next
+    })
+  }
+
   const setPage = (next: PageRef) => {
     setPageState(next)
     try {
@@ -114,97 +125,127 @@ export default function App() {
     try { stored = localStorage.getItem(subKey(section)) } catch { /* ignoré */ }
     setPage(parsePage(stored ? `${section}/${stored}` : section))
   }
-  const sectionButton = (active: boolean) => cn(
-    'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all lg:text-[13px]',
-    active
-      ? 'bg-secondary text-slate-50 shadow-xs shadow-black/30 ring-1 ring-slate-700/90'
-      : 'text-muted-foreground hover:bg-secondary/50 hover:text-slate-200',
-  )
-  const subButton = (active: boolean) => cn(
-    'shrink-0 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-all',
-    active
-      ? 'bg-emerald-500/15 text-emerald-300 shadow-xs shadow-black/20 ring-1 ring-emerald-500/40'
-      : 'text-muted-foreground hover:text-slate-200',
-  )
+
+  const ready = !loading && !error
+  const isDockedExpanded = sidebarMode === 'full' && !sidebarCollapsed
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
-        {/* Barre unifiée compacte (48 px) : marque, club, sections avec icônes, sous-onglets en pilule et actions. */}
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card/95 px-3 shadow-[0_1px_0_0_rgba(255,255,255,0.03)] backdrop-blur-md lg:gap-3 lg:px-4">
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="inline-flex items-center rounded-md bg-emerald-500/15 px-2 py-1 text-xs font-bold tracking-tight whitespace-nowrap text-emerald-300 ring-1 ring-emerald-500/40">
-              FM27<span className="max-2xl:hidden"> Manager</span>
-            </span>
-          </div>
+      <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+        <AppSidebar
+          mode={sidebarMode}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapse}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={() => setDrawerOpen(true)}
+          onCloseDrawer={() => setDrawerOpen(false)}
+          page={page}
+          onSelectPage={setPage}
+          onOpenSection={openSection}
+          ready={ready}
+          refreshing={refreshing}
+          onQuickRefresh={() => void quickRefresh()}
+          logoBulk={logoBulk}
+          logoSearching={logos.searching}
+          photoSearching={photoSearching}
+        />
 
-          {!loading && !error && <ClubSwitcher />}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {!isDockedExpanded && (
+            <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-card px-3">
+              {sidebarMode === 'drawer' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    title={t.nav.openMenu}
+                    aria-label={t.nav.openMenu}
+                    className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[#9FADBC] transition-colors hover:bg-secondary hover:text-[#DEE4EA]"
+                  >
+                    <MenuIcon className="size-4" />
+                  </button>
+                  {ready && <ClubSwitcher variant="compact" />}
+                  <div className="h-5 w-px shrink-0 bg-border" />
+                </>
+              )}
 
-          <div className="h-5 w-px shrink-0 bg-border/80" />
+              <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {NAV[page.section].map((sub) => {
+                  const active = page.sub === sub
+                  return (
+                    <button
+                      key={sub}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => setPage({ section: page.section, sub })}
+                      className={cn(
+                        'shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors',
+                        active
+                          ? 'bg-[#1C2B41] font-semibold text-[#85B8FF]'
+                          : 'font-medium text-[#9FADBC] hover:bg-[#2C333A]/60 hover:text-[#DEE4EA]',
+                      )}
+                    >
+                      {t.nav.sub[sub]}
+                    </button>
+                  )
+                })}
+              </nav>
 
-          <nav className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {SECTIONS.map((s) => {
-              const Icon = SECTION_ICONS[s]
-              const active = page.section === s
-              return (
-                <button key={s} onClick={() => openSection(s)} className={sectionButton(active)}>
-                  <Icon className={cn('size-3.5 shrink-0', active ? 'text-emerald-400' : 'opacity-70')} />
-                  {t.nav.section[s]}
-                </button>
-              )
-            })}
-
-            <div className="mx-1.5 h-4 w-px shrink-0 bg-border/80" />
-
-            <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border/90 bg-background/80 p-0.5 shadow-inner shadow-black/20">
-              {NAV[page.section].map((sub) => (
-                <button key={sub} onClick={() => setPage({ section: page.section, sub })} className={subButton(page.sub === sub)}>
-                  {t.nav.sub[sub]}
-                </button>
-              ))}
-            </div>
-          </nav>
-
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {logoBulk ? (
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums" title={t.clubs.logoProgress(logoBulk.done, logoBulk.total)}>
-                <Loader2Icon className="size-3.5 animate-spin" />
-                <span className="max-xl:hidden">{t.clubs.logoProgress(logoBulk.done, logoBulk.total)}</span>
-              </span>
-            ) : logos.searching && !photoSearching && (
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t.clubs.searchingLogo}>
-                <Loader2Icon className="size-3.5 animate-spin" />
-                <span className="max-xl:hidden">{t.clubs.searchingLogo}</span>
-              </span>
-            )}
-            {photoSearching && (
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={t.photo.searching}>
-                <Loader2Icon className="size-3.5 animate-spin" />
-                <span className="max-xl:hidden">{t.photo.searching}</span>
-              </span>
-            )}
-            {!loading && !error && (
-              <button onClick={() => void quickRefresh()} disabled={refreshing} title={t.nav.quickRefreshTitle}
-                className="flex items-center gap-1.5 rounded-md border border-border bg-secondary/50 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-slate-100 disabled:opacity-60">
-                <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
-                <span className="max-xl:hidden">{refreshing ? t.settings.refreshing : t.nav.quickRefresh}</span>
-              </button>
-            )}
-          </div>
-        </header>
-
-        <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          {error ? (
-            <div className="p-6 text-rose-400">{t.common.loadError(error)}</div>
-          ) : loading ? (
-            <div className="flex items-center gap-2 p-6 text-muted-foreground">
-              <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
-            </div>
-          ) : (
-            // Changer de club ou de sauvegarde liée remonte la page (tactiques, scouting et jeunes suivent).
-            <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+              {sidebarMode === 'drawer' && (
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {logoBulk ? (
+                    <span
+                      className="flex size-7 items-center justify-center text-[#579DFF]"
+                      title={t.clubs.logoProgress(logoBulk.done, logoBulk.total)}
+                    >
+                      <Loader2Icon className="size-3.5 animate-spin" />
+                    </span>
+                  ) : logos.searching && !photoSearching ? (
+                    <span className="flex size-7 items-center justify-center text-[#579DFF]" title={t.clubs.searchingLogo}>
+                      <Loader2Icon className="size-3.5 animate-spin" />
+                    </span>
+                  ) : photoSearching && (
+                    <span className="flex size-7 items-center justify-center text-[#579DFF]" title={t.photo.searching}>
+                      <Loader2Icon className="size-3.5 animate-spin" />
+                    </span>
+                  )}
+                  {ready && (
+                    <button
+                      type="button"
+                      onClick={() => void quickRefresh()}
+                      disabled={refreshing}
+                      title={t.nav.quickRefreshTitle}
+                      aria-label={t.nav.quickRefreshTitle}
+                      className="relative flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[#9FADBC] transition-colors hover:bg-secondary hover:text-[#DEE4EA] disabled:opacity-60"
+                    >
+                      <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin text-[#579DFF]')} />
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'absolute top-1 right-1 size-1.5 rounded-full',
+                          refreshing ? 'animate-pulse bg-[#579DFF]' : 'bg-[#4BCE97]',
+                        )}
+                      />
+                    </button>
+                  )}
+                </div>
+              )}
+            </header>
           )}
-        </main>
+
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
+            {error ? (
+              <div className="p-6 text-rose-400">{t.common.loadError(error)}</div>
+            ) : loading ? (
+              <div className="flex items-center gap-2 p-6 text-muted-foreground">
+                <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
+              </div>
+            ) : (
+              // Changer de club ou de sauvegarde liée remonte la page (tactiques, scouting et jeunes suivent).
+              <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+            )}
+          </main>
+        </div>
         <Toaster position="bottom-right" richColors />
       </div>
     </TooltipProvider>

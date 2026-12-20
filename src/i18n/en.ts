@@ -29,6 +29,10 @@ export const en = {
     subtitle: 'Squad management',
     quickRefresh: 'Refresh',
     quickRefreshTitle: 'Re-read the save linked to this club: squad, then scouting database',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Expand sidebar',
+    openMenu: 'Open navigation menu',
+    closeMenu: 'Close navigation menu',
     section: {
       squad: 'Squad',
       tactic: 'Tactics',

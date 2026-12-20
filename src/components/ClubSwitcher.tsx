@@ -15,6 +15,7 @@ import { useI18n } from '@/i18n'
 import { refreshClubLogo } from '@/lib/clubLogos'
 import { askConfirm } from '@/lib/confirm'
 import { lastSavePath } from '@/lib/saveLink'
+import { cn } from '@/lib/utils'
 import { useStore } from '@/store'
 import { ClubLogo } from './ClubLogo'
 import { SavesList } from './SavesList'
@@ -23,8 +24,13 @@ import { SavesList } from './SavesList'
 const SAVE_NONE = 'none'
 const SAVE_NEW = 'new'
 
-/** Sélecteur de club (regroupés par fichier de sauvegarde FM27) dans la barre du haut. */
-export function ClubSwitcher() {
+export interface ClubSwitcherProps {
+  /** Présentation adaptée à l'emplacement : carte complète en barre latérale, icône en rail, pilule compacte (< 900 px). */
+  variant?: 'sidebar' | 'rail' | 'compact'
+}
+
+/** Sélecteur de club (regroupés par fichier de sauvegarde FM27). */
+export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
   const {
     saves, activeSave, clubs, activeClub, setActiveClub, createClub, updateClub, deleteClub, ensureSaveForPath,
   } = useStore()
@@ -105,25 +111,44 @@ export function ClubSwitcher() {
     toast.success(t.clubs.deleted(clubName))
   }
 
+  const triggerTitle = activeSave ? `${activeClub.name} · ${activeSave.name} (${activeSave.path})` : activeClub.name
+
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            title={activeSave ? `${activeClub.name} · ${activeSave.name} (${activeSave.path})` : activeClub.name}
-            className="flex h-8 max-w-44 min-w-0 items-center gap-2 rounded-md border border-border/80 bg-secondary/40 px-2 text-xs font-semibold text-slate-100 transition-colors hover:border-slate-600/80 hover:bg-secondary/80 lg:max-w-60 lg:text-[13px]"
-          >
-            <ClubLogo name={activeClub.name} size={22} />
-            <span className="min-w-0 truncate">{activeClub.name}</span>
-            {activeSave && (
-              <span className="max-2xl:hidden max-w-24 shrink-0 truncate rounded bg-background/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {activeSave.name}
-              </span>
-            )}
-            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          </button>
+          {variant === 'rail' ? (
+            <button
+              title={triggerTitle}
+              aria-label={triggerTitle}
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card transition-colors hover:bg-secondary"
+            >
+              <ClubLogo name={activeClub.name} size={22} />
+            </button>
+          ) : variant === 'compact' ? (
+            <button
+              title={triggerTitle}
+              className="flex h-8 max-w-44 min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2 text-xs font-semibold text-[#DEE4EA] transition-colors hover:bg-secondary"
+            >
+              <ClubLogo name={activeClub.name} size={20} />
+              <span className="min-w-0 truncate">{activeClub.name}</span>
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-[#738496]" />
+            </button>
+          ) : (
+            <button
+              title={triggerTitle}
+              className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2 text-left transition-colors hover:bg-secondary"
+            >
+              <ClubLogo name={activeClub.name} size={26} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold leading-tight text-[#DEE4EA]">{activeClub.name}</div>
+                <div className="truncate text-[10.5px] leading-tight text-[#738496]">{activeSave ? activeSave.name : 'FM27'}</div>
+              </div>
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-[#738496]" />
+            </button>
+          )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuContent side={variant === 'rail' ? 'right' : 'bottom'} align="start" className="w-72">
           {saves.length === 0 ? (
             <>
               <DropdownMenuLabel>{t.clubs.title}</DropdownMenuLabel>
@@ -131,7 +156,7 @@ export function ClubSwitcher() {
                 <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
                   <ClubLogo name={c.name} size={20} />
                   <span className="flex-1 truncate">{c.name}</span>
-                  {c.id === activeClub.id && <CheckIcon className="text-emerald-400" />}
+                  {c.id === activeClub.id && <CheckIcon className="text-[#579DFF]" />}
                 </DropdownMenuItem>
               ))}
             </>
@@ -142,14 +167,14 @@ export function ClubSwitcher() {
                 <DropdownMenuLabel className="flex items-center gap-1.5 py-1 text-[11px]" title={g.save?.path}>
                   {g.save ? (
                     <>
-                      <HardDriveIcon className="size-3 shrink-0 text-emerald-400/80" />
-                      <span className="truncate font-semibold text-slate-300">{g.save.name}</span>
+                      <HardDriveIcon className={cn('size-3 shrink-0', g.save.id === activeSave?.id ? 'text-[#4BCE97]' : 'text-[#579DFF]/80')} />
+                      <span className="truncate font-semibold text-[#DEE4EA]">{g.save.name}</span>
                       {defaultSaveName(g.save.path) !== g.save.name && (
-                        <span className="ml-auto max-w-24 truncate font-normal text-muted-foreground">{saveFileName(g.save.path)}</span>
+                        <span className="ml-auto max-w-24 truncate font-normal text-[#738496]">{saveFileName(g.save.path)}</span>
                       )}
                     </>
                   ) : (
-                    <span className="font-medium text-muted-foreground">{t.saves.unlinked}</span>
+                    <span className="font-medium text-[#738496]">{t.saves.unlinked}</span>
                   )}
                 </DropdownMenuLabel>
                 {g.clubs.length > 0 ? (
@@ -157,7 +182,7 @@ export function ClubSwitcher() {
                     <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
                       <ClubLogo name={c.name} size={20} />
                       <span className="flex-1 truncate">{c.name}</span>
-                      {c.id === activeClub.id && <CheckIcon className="text-emerald-400" />}
+                      {c.id === activeClub.id && <CheckIcon className="text-[#579DFF]" />}
                     </DropdownMenuItem>
                   ))
                 ) : g.save && (

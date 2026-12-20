@@ -6,32 +6,38 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Thème unique, sombre : palette slate (surfaces) + émeraude (accent), celle de l'appli d'origine.
+ * Thème unique, sombre : palette Atlassian Dark Design System (surfaces d'élévation + accent bleu #579DFF).
  * Les composants shadcn lisent ces variables ; le code métier utilise les classes Tailwind associées
  * (bg-background, bg-card, text-muted-foreground, border-border…).
  */
 :root {
   color-scheme: dark;
-  --background: #020617;          /* slate-950 */
-  --foreground: #e2e8f0;          /* slate-200 */
-  --card: #0b1222;                /* entre slate-950 et 900 */
-  --card-foreground: #e2e8f0;
-  --popover: #0f172a;             /* slate-900 */
-  --popover-foreground: #e2e8f0;
-  --primary: #10b981;             /* emerald-500 */
-  --primary-foreground: #022c22;
-  --secondary: #1e293b;           /* slate-800 */
-  --secondary-foreground: #e2e8f0;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;    /* slate-400 */
-  --accent: #1e293b;
-  --accent-foreground: #f1f5f9;
-  --destructive: #f43f5e;         /* rose-500 */
-  --border: #1e293b;
-  --input: #334155;               /* slate-700 */
-  --ring: #10b981;
+  --background: #1D2125;          /* canevas par défaut */
+  --foreground: #DEE4EA;
+  --card: #22272B;                /* cartes, panneaux, tuiles tactiques */
+  --card-foreground: #DEE4EA;
+  --popover: #282E33;             /* popovers, menus, modales */
+  --popover-foreground: #DEE4EA;
+  --primary: #579DFF;             /* Atlassian Blue */
+  --primary-foreground: #1D2125;
+  --secondary: #2C333A;           /* survol interactif / fond secondaire */
+  --secondary-foreground: #DEE4EA;
+  --muted: #2C333A;
+  --muted-foreground: #9FADBC;
+  --accent: #2C333A;
+  --accent-foreground: #DEE4EA;
+  --destructive: #F87168;
+  --border: #2C333A;
+  --input: #38414A;
+  --ring: #579DFF;
   --radius: 0.5rem;
   --header-height: 3rem;
+  /* Jetons d'élévation et de sémantique Atlassian Dark */
+  --surface-sunken: #161A1D;
+  --surface-overlay: #282E33;
+  --surface-hovered: #2C333A;
+  --border-strong: #38414A;
+  --text-subtlest: #738496;
 }
 
 @theme inline {
@@ -55,6 +61,11 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-surface-hovered: var(--surface-hovered);
+  --color-border-strong: var(--border-strong);
+  --color-text-subtlest: var(--text-subtlest);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -79,8 +90,8 @@
     font-variant-numeric: tabular-nums;
   }
   ::selection {
-    background-color: rgb(16 185 129 / 0.3);
-    color: #ecfdf5;
+    background-color: rgb(87 157 255 / 0.28);
+    color: #DEE4EA;
   }
   input, textarea {
     user-select: text;
@@ -91,7 +102,7 @@
   /* Barres de défilement fines et discrètes (WebView2 Chromium + Firefox). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #334155 transparent;
+    scrollbar-color: #38414A transparent;
   }
   ::-webkit-scrollbar {
     width: 6px;
@@ -101,11 +112,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background-color: rgb(51 65 85 / 0.75);
+    background-color: #38414A;
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(100 116 139 / 0.9);
+    background-color: #596773;
   }
   ::-webkit-scrollbar-corner {
     background: transparent;

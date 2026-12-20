@@ -73,6 +73,18 @@ export function useIsCompactWidth(): boolean {
   return useMediaQuery('(max-width: 1279px)')
 }
 
+/** Mode adaptatif de la barre latérale : complète (≥ 1440 px), rail d'icônes (900–1439 px), tiroir (< 900 px). */
+export type SidebarMode = 'full' | 'rail' | 'drawer'
+
+/** Détermine le mode de la barre latérale selon la largeur de la fenêtre. */
+export function useSidebarMode(): SidebarMode {
+  const isFull = useMediaQuery('(min-width: 1440px)')
+  const isRail = useMediaQuery('(min-width: 900px)')
+  if (isFull) return 'full'
+  if (isRail) return 'rail'
+  return 'drawer'
+}
+
 /** Vrai quand la requête média est satisfaite (largeur de la fenêtre, par exemple). */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

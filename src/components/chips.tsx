@@ -13,7 +13,7 @@ export function PositionChip({ position, familiarity, className }: {
   const { t, familiarity: label } = useI18n()
   return (
     <span title={familiarity !== undefined ? label(familiarity) : undefined}
-      className={cn('inline-flex h-5 items-center rounded px-1.5 text-[11px] font-semibold', LINE_COLORS[lineColorOf(position)].soft, className)}>
+      className={cn('inline-flex h-5 items-center rounded-[4px] px-1.5 text-[11px] font-semibold', LINE_COLORS[lineColorOf(position)].soft, className)}>
       {t.positions[position]}
       {familiarity !== undefined && familiarity < 20 && (
         <span className={cn('ml-1 size-1.5 rounded-full bg-current', familiarityColor(familiarity))} />
@@ -36,7 +36,7 @@ export function FamiliarityTag({ value, className }: { value: number | undefined
 export function LoanBadge({ club, className }: { club: string; className?: string }) {
   const { t } = useI18n()
   return (
-    <span className={cn('inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium ring-1', LOAN_STYLE, className)}>
+    <span className={cn('inline-flex h-5 items-center rounded-[4px] px-1.5 text-[11px] font-medium ring-1', LOAN_STYLE, className)}>
       {t.player.loanedTo(club)}
     </span>
   )
@@ -45,7 +45,7 @@ export function LoanBadge({ club, className }: { club: string; className?: strin
 export function StatusBadge({ status, className }: { status: PlayerStatus; className?: string }) {
   const { t } = useI18n()
   return (
-    <span className={cn('inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-medium ring-1', STATUS_STYLES[status], className)}>
+    <span className={cn('inline-flex h-5 items-center rounded-[4px] px-1.5 text-[11px] font-medium ring-1', STATUS_STYLES[status], className)}>
       {t.status[status]}
     </span>
   )

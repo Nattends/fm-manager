@@ -225,14 +225,14 @@ export function ScoutingPage() {
 
   type ColumnDef = { label: string; title?: string; right?: boolean; cellClass?: string; cell: (r: ScoutRow) => ReactNode }
   const statColumns = Object.fromEntries(SEASON_STATS.map((stat): [SeasonStat, ColumnDef] => [stat, {
-    label: t.scouting.stat[stat].short, title: t.scouting.stat[stat].long, right: true, cellClass: 'tabular-nums text-slate-300',
+    label: t.scouting.stat[stat].short, title: t.scouting.stat[stat].long, right: true, cellClass: 'tabular-nums text-foreground/85',
     cell: ({ player: p }) => formatStat(stat, seasonStat(p, stat), lang),
   }])) as Record<SeasonStat, ColumnDef>
   /** Contenu de chaque colonne du tableau. */
   const columnDefs: Record<ScoutColumn, ColumnDef> = {
     ...statColumns,
     name: {
-      label: t.fmImport.nameCol, cellClass: 'font-medium',
+      label: t.fmImport.nameCol, cellClass: 'font-medium text-foreground',
       cell: ({ player: p }) => (
         <span className="inline-flex items-center gap-1.5">
           <ShortlistStar on={shortlist.keys.has(scoutKey(p))} onToggle={() => shortlist.toggle(scoutKey(p))} />
@@ -247,11 +247,11 @@ export function ScoutingPage() {
         const owner = clubName(db, p.owner)
         const club = clubName(db, p.club)
         return (
-          <span className="flex min-w-0 items-center gap-1.5 text-slate-300" title={owner ? t.scouting.loanFrom(owner) : undefined}>
+          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground" title={owner ? t.scouting.loanFrom(owner) : undefined}>
             {club && <ClubLogo name={club} size={16} />}
             <span className="truncate">
-              {club || <span className="text-muted-foreground">{t.scouting.free}</span>}
-              {owner && <span className="text-muted-foreground"> · {t.scouting.loanFrom(owner)}</span>}
+              {club || <span className="text-[#738496]">{t.scouting.free}</span>}
+              {owner && <span className="text-[#738496]"> · {t.scouting.loanFrom(owner)}</span>}
             </span>
           </span>
         )
@@ -261,8 +261,8 @@ export function ScoutingPage() {
       label: t.moneyball.col.league, title: t.moneyball.help.league, cellClass: 'max-w-44',
       cell: ({ player: p }) => {
         const l = clubLeague(db, p.club)
-        return l < 0 ? <span className="text-slate-600">–</span> : (
-          <span className="inline-flex max-w-full items-center gap-1.5 text-slate-300">
+        return l < 0 ? <span className="text-[#738496]">–</span> : (
+          <span className="inline-flex max-w-full items-center gap-1.5 text-muted-foreground">
             {db.leagues[l].nation && <Flag code={db.leagues[l].nation} />}
             <span className="truncate">{leagueLabel(db.leagues[l])}</span>
           </span>
@@ -274,12 +274,12 @@ export function ScoutingPage() {
       cell: ({ player: p }) => <span className="inline-flex gap-1">{playedPositions(p).map((x) => <PositionChip key={x.pos} position={x.pos} familiarity={x.v} />)}</span>,
     },
     foot: { label: t.player.foot, cell: ({ player: p }) => t.foot[scoutFoot(p)] },
-    contract: { label: t.player.contractEnd, cellClass: 'tabular-nums text-slate-300', cell: ({ player: p }) => (p.contractEnd ? isoDate(p.contractEnd) : '–') },
+    contract: { label: t.player.contractEnd, cellClass: 'tabular-nums text-foreground/85', cell: ({ player: p }) => (p.contractEnd ? isoDate(p.contractEnd) : '–') },
     wage: {
-      label: t.player.wage, right: true, cellClass: 'tabular-nums text-slate-300',
+      label: t.player.wage, right: true, cellClass: 'tabular-nums text-foreground/85',
       cell: ({ player: p }) => (p.wage !== null ? t.scouting.perWeek(p.wage.toLocaleString(lang)) : '–'),
     },
-    value: { label: t.scouting.value, title: t.scouting.valueTitle, right: true, cellClass: 'tabular-nums text-slate-300', cell: ({ player: p }) => valueText(p.value) },
+    value: { label: t.scouting.value, title: t.scouting.valueTitle, right: true, cellClass: 'tabular-nums text-foreground/85', cell: ({ player: p }) => valueText(p.value) },
     ca: { label: t.squad.col.ca, title: t.player.ca, right: true, cell: ({ player: p }) => <Ability value={p.ca} kind="ca" className="text-xs" /> },
     pa: { label: t.squad.col.pa, title: t.player.pa, right: true, cell: ({ player: p }) => <Ability value={p.pa} kind="pa" className="text-xs" /> },
     avgRating: {
@@ -308,7 +308,9 @@ export function ScoutingPage() {
       <PageHeader title={t.scouting.title} count={t.scouting.count(result.rows.length, result.total)}
         actions={(
           <div className="flex items-center gap-2">
-            <Button variant={onlyShortlist ? 'default' : 'outline'} size="sm" className="h-8" aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
+            <Button variant="outline" size="sm"
+              className={cn('h-8', onlyShortlist && 'border-[#579DFF]/50 bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80 hover:text-[#85B8FF]')}
+              aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
               <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
             </Button>
             <DropdownMenu>
@@ -389,18 +391,18 @@ export function ScoutingPage() {
         <NationalityPicker value={clubNation} onChange={setClubNation} placeholder={t.scouting.clubNation} className="h-8 w-44" />
         <Input className="h-8 w-24" type="number" min={0} step={90} placeholder={t.scouting.minMinutes} title={t.scouting.minMinutesTitle}
           value={minMinutes} onChange={(e) => setMinMinutes(e.target.value)} />
-        <label className="flex items-center gap-2 text-xs text-slate-300">
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Switch checked={hideLoaned} onCheckedChange={setHideLoaned} />{t.scouting.hideLoaned}
         </label>
       </FilterBar>
 
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto bg-background">
           <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
             labelOf={(id) => columnDefs[id as ScoutColumn].label}>
-            <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-              <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase shadow-[0_1px_0_0_var(--border)] backdrop-blur-sm">
-                <tr className="border-b border-border">
+            <table {...fixedTable} className={cn('w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
+              <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+                <tr>
                   {visible.map((id) => {
                     const def = columnDefs[id]
                     const key = sortOf(id)
@@ -409,16 +411,16 @@ export function ScoutingPage() {
                       <ReorderableTh key={id} columnId={id} colWidths={colWidths} onClick={key ? () => sortBy(key) : undefined}
                         title={[def.title, t.columns.hint].filter(Boolean).join(' — ')}
                         className={cn(
-                          'px-2.5 py-2',
+                          'h-9 border-b border-border px-2.5 py-2 whitespace-nowrap',
                           def.right ? 'text-right' : 'text-left',
-                          key && 'cursor-pointer hover:text-slate-200',
-                          active && 'text-slate-200',
-                          id === 'name' && 'sticky left-0 z-20 border-r border-border/50 bg-card',
+                          key && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
+                          active && 'text-[#85B8FF]',
+                          id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', def.right && 'flex-row-reverse')}>
                           {def.label}
-                          {active && (desc ?? defaultDescending(key)) && <ArrowDownIcon className="size-3" />}
-                          {active && !(desc ?? defaultDescending(key)) && <ArrowUpIcon className="size-3" />}
+                          {active && (desc ?? defaultDescending(key)) && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
+                          {active && !(desc ?? defaultDescending(key)) && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
                         </span>
                       </ReorderableTh>
                     )
@@ -430,14 +432,20 @@ export function ScoutingPage() {
                   const isSel = selected?.index === row.player.index
                   return (
                     <tr key={row.player.index} onClick={() => setSelected(row.player)}
-                      className={cn('group cursor-pointer border-b border-border/50 hover:bg-secondary/40', isSel && 'bg-emerald-500/10')}>
+                      className={cn(
+                        'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
+                        isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                      )}>
                       {visible.map((id) => (
                         <td key={id} className={cn(
-                          'px-2.5 py-1.5',
+                          'h-11 border-b border-border/70 px-2.5 py-2 text-foreground/85',
                           colWidths.widthOf(id) && 'overflow-hidden text-ellipsis',
                           columnDefs[id].right && 'text-right',
                           columnDefs[id].cellClass,
-                          id === 'name' && cn('sticky left-0 z-[1] border-r border-border/40 group-hover:bg-secondary/40', isSel ? 'border-l-2 border-l-emerald-400 bg-emerald-950/70' : 'bg-background'),
+                          id === 'name' && cn(
+                            'sticky left-0 z-[1] border-r border-border/70 transition-colors',
+                            isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                          ),
                         )}>{columnDefs[id].cell(row)}</td>
                       ))}
                     </tr>
