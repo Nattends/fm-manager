@@ -1,8 +1,8 @@
 import {
   DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
 } from '@dnd-kit/core'
-import { useCallback, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useI18n } from '@/i18n/context'
 import type { ColumnWidths } from '@/lib/useColumnWidths'
 import { cn } from '@/lib/utils'
@@ -100,6 +100,34 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
   const { setNodeRef: setDrag } = drag
   const { setNodeRef: setDrop } = drop
   const thRef = useRef<HTMLTableCellElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (!menuPosition) return
+    const close = () => setMenuPosition(null)
+    const isOutside = (target: EventTarget | null) => !(target instanceof Node && menuRef.current?.contains(target))
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0 && isOutside(event.target)) close()
+    }
+    const onContextMenu = (event: MouseEvent) => {
+      if (isOutside(event.target)) close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('contextmenu', onContextMenu, true)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', close)
+    document.addEventListener('scroll', close, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('contextmenu', onContextMenu, true)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', close)
+      document.removeEventListener('scroll', close, true)
+    }
+  }, [menuPosition])
   const ref = useCallback((el: HTMLTableCellElement | null) => {
     thRef.current = el
     setDrag(el)
@@ -121,10 +149,26 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
     // Une seule mesure et une seule écriture pour toutes les colonnes visibles.
     colWidths.setMany(measureAutoWidths(th), widthsSnapshot(th))
   }
+  const openMenu = (e: ReactMouseEvent<HTMLTableCellElement>) => {
+    if (!colWidths) return
+    e.preventDefault()
+    e.stopPropagation()
+    const margin = 8
+    const maxX = Math.max(margin, window.innerWidth - 224 - margin)
+    const maxY = Math.max(margin, window.innerHeight - 176 - margin)
+    setMenuPosition({
+      x: Math.max(margin, Math.min(e.clientX, maxX)),
+      y: Math.max(margin, Math.min(e.clientY, maxY)),
+    })
+  }
+  const runMenuAction = (action: () => void) => {
+    action()
+    setMenuPosition(null)
+  }
   const startResize = (e: ReactPointerEvent<HTMLSpanElement>) => {
     if (!colWidths) return
     e.stopPropagation()
-    // Le clic droit est réservé au menu contextuel Radix.
+    // Le clic droit est réservé au menu contextuel de l'en-tête.
     if (e.button !== 0) return
     e.preventDefault()
     const th = e.currentTarget.parentElement as HTMLTableCellElement
@@ -168,47 +212,51 @@ export function ReorderableTh({ columnId, className, children, colWidths, ...pro
   }
   const width = colWidths?.widthOf(columnId)
   return (
-    <th ref={ref} data-col={columnId} {...drag.listeners} {...props} style={width ? { ...props.style, width } : props.style}
-      className={cn(
-        'relative touch-none select-none',
-        width && 'overflow-hidden text-ellipsis',
-        drag.isDragging && 'opacity-40',
-        drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
-        className,
-      )}>
-      {children}
-      {colWidths && (
-        <ContextMenuPrimitive.Root>
-          <ContextMenuPrimitive.Trigger asChild>
-            <span onPointerDown={startResize} onClick={(e) => e.stopPropagation()}
-              title={t.columns.resizeHint} role="separator" aria-orientation="vertical" aria-label={t.columns.resizeHint}
-              className="group absolute inset-y-0 right-0 z-10 block w-3 cursor-col-resize">
-              <span className="absolute inset-y-0 right-0 w-0.5 rounded-full bg-[#DEE4EA]/60 transition-colors group-hover:bg-[#DEE4EA]" />
-            </span>
-          </ContextMenuPrimitive.Trigger>
-          <ContextMenuPrimitive.Portal>
-            <ContextMenuPrimitive.Content className="z-50 min-w-52 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
-              <ContextMenuPrimitive.Item onSelect={fitCurrentColumn}
-                className="relative flex cursor-default items-center rounded-md px-2 py-1.5 outline-none select-none focus:bg-accent focus:text-accent-foreground">
-                {t.columns.autoFit}
-              </ContextMenuPrimitive.Item>
-              <ContextMenuPrimitive.Item onSelect={fitAllColumns}
-                className="relative flex cursor-default items-center rounded-md px-2 py-1.5 outline-none select-none focus:bg-accent focus:text-accent-foreground">
-                {t.columns.autoFitAll}
-              </ContextMenuPrimitive.Item>
-              <ContextMenuPrimitive.Item onSelect={() => colWidths?.reset(columnId)}
-                className="relative flex cursor-default items-center rounded-md px-2 py-1.5 outline-none select-none focus:bg-accent focus:text-accent-foreground">
-                {t.columns.resetWidth}
-              </ContextMenuPrimitive.Item>
-              <ContextMenuPrimitive.Separator className="my-1 h-px bg-border" />
-              <ContextMenuPrimitive.Item onSelect={() => colWidths?.reset()}
-                className="relative flex cursor-default items-center rounded-md px-2 py-1.5 outline-none select-none focus:bg-accent focus:text-accent-foreground">
-                {t.columns.resetWidths}
-              </ContextMenuPrimitive.Item>
-            </ContextMenuPrimitive.Content>
-          </ContextMenuPrimitive.Portal>
-        </ContextMenuPrimitive.Root>
+    <>
+      <th ref={ref} data-col={columnId} {...drag.listeners} {...props} onContextMenu={openMenu}
+        style={width ? { ...props.style, width } : props.style}
+        className={cn(
+          'relative touch-none select-none',
+          width && 'overflow-hidden text-ellipsis',
+          drag.isDragging && 'opacity-40',
+          drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
+          className,
+        )}>
+        {children}
+        {colWidths && (
+          <span onPointerDown={startResize} onClick={(e) => e.stopPropagation()}
+            title={t.columns.resizeHint} role="separator" aria-orientation="vertical" aria-label={t.columns.resizeHint}
+            className="group absolute inset-y-0 right-0 z-10 block w-3 cursor-col-resize">
+            <span className="absolute inset-y-0 right-0 w-0.5 rounded-full bg-[#DEE4EA]/60 transition-colors group-hover:bg-[#DEE4EA]" />
+          </span>
+        )}
+      </th>
+      {colWidths && menuPosition && createPortal(
+        <div ref={menuRef} role="menu" aria-label={t.columns.menuLabel}
+          className="fixed z-50 min-w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          style={{ left: menuPosition.x, top: menuPosition.y }}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
+          <button type="button" role="menuitem" onClick={() => runMenuAction(fitCurrentColumn)}
+            className="flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground">
+            {t.columns.autoFit}
+          </button>
+          <button type="button" role="menuitem" onClick={() => runMenuAction(fitAllColumns)}
+            className="flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground">
+            {t.columns.autoFitAll}
+          </button>
+          <button type="button" role="menuitem" onClick={() => runMenuAction(() => colWidths?.reset(columnId))}
+            className="flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground">
+            {t.columns.resetWidth}
+          </button>
+          <div role="separator" className="my-1 h-px bg-border" />
+          <button type="button" role="menuitem" onClick={() => runMenuAction(() => colWidths?.reset())}
+            className="flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus:bg-accent focus:text-accent-foreground">
+            {t.columns.resetWidths}
+          </button>
+        </div>,
+        document.body,
       )}
-    </th>
+    </>
   )
 }

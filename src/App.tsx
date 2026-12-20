@@ -1,5 +1,6 @@
 import { Loader2Icon, MenuIcon, RefreshCwIcon } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AppNavigationContext, type AppNavigation } from '@/lib/appNavigation'
 import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
@@ -65,6 +66,7 @@ export default function App() {
   const logoBulk = logos.bulk?.running ? logos.bulk : null
   const { t } = useI18n()
   const [page, setPageState] = useState<PageRef>(loadPage)
+  const [pendingClubSquad, setPendingClubSquad] = useState<string | null>(null)
   const sidebarMode = useSidebarMode()
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadSidebarCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -112,19 +114,31 @@ export default function App() {
     })
   }
 
-  const setPage = (next: PageRef) => {
+  const setPage = useCallback((next: PageRef) => {
+    if (next.section !== 'recruit' || next.sub !== 'leagues') setPendingClubSquad(null)
     setPageState(next)
     try {
       localStorage.setItem(PAGE_KEY, pageKey(next))
       localStorage.setItem(subKey(next.section), next.sub)
     } catch { /* ignoré */ }
-  }
+  }, [])
   /** Ouvre un onglet sur son dernier sous-onglet. */
   const openSection = (section: Section) => {
     let stored: string | null = null
     try { stored = localStorage.getItem(subKey(section)) } catch { /* ignoré */ }
     setPage(parsePage(stored ? `${section}/${stored}` : section))
   }
+  const requestClubSquad = useCallback((name: string) => {
+    setPendingClubSquad(name)
+    setPage({ section: 'recruit', sub: 'leagues' })
+  }, [setPage])
+  const clearClubSquadRequest = useCallback(() => setPendingClubSquad(null), [])
+  const navigation = useMemo<AppNavigation>(() => ({
+    navigate: setPage,
+    pendingClubSquad,
+    requestClubSquad,
+    clearClubSquadRequest,
+  }), [setPage, pendingClubSquad, requestClubSquad, clearClubSquadRequest])
 
   const ready = !loading && !error
   const isDockedExpanded = sidebarMode === 'full' && !sidebarCollapsed
@@ -242,7 +256,9 @@ export default function App() {
               </div>
             ) : (
               // Changer de club ou de sauvegarde liée remonte la page (tactiques, scouting et jeunes suivent).
-              <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+              <AppNavigationContext.Provider value={navigation}>
+                <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+              </AppNavigationContext.Provider>
             )}
           </main>
         </div>

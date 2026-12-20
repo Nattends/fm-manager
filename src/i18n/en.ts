@@ -117,6 +117,7 @@ export const en = {
   columns: {
     hint: 'Click: sort · Drag: move the column',
     resizeHint: 'Click: fit to content · Drag: resize · Right-click: options',
+    menuLabel: 'Column actions',
     autoFit: 'Fit column to content',
     autoFitAll: 'Fit all columns to content',
     resetWidth: 'Reset column width',
@@ -974,6 +975,7 @@ export const en = {
     clubUnknownLevel: 'Unknown level: too few players.',
     bestPlayer: 'Best player of the club (best rating)',
     showSquad: 'Click to see all its players',
+    clubNotFound: (name: string) => `Club not found in the scouting database: ${name}`,
     squad: {
       count: (n: number, out: number) => `${n} player${n > 1 ? 's' : ''}${out ? ` · ${out} loaned out` : ''}`,
       level: (level: string) => `Level ${level}`,

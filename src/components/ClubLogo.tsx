@@ -47,24 +47,60 @@ export function ClubLogo({ name, size = 18, className, variant }: {
  * Club d'un joueur : logo et nom de son club ; pour un joueur prêté, logo de son club
  * puis logo et nom du club qui l'accueille.
  */
-export function PlayerClub({ player, size = 18, className }: { player: Player; size?: number; className?: string }) {
+export function PlayerClub({ player, size = 18, className, onOwnerClick, onDestinationClick }: {
+  player: Player
+  size?: number
+  className?: string
+  /** Ouvre l'effectif du club propriétaire suivi. */
+  onOwnerClick?: () => void
+  /** Ouvre l'effectif FM du club qui accueille le joueur prêté. */
+  onDestinationClick?: () => void
+}) {
   const { clubs } = useStore()
   const { t } = useI18n()
   const owner = clubs.find((c) => c.id === player.clubId)?.name ?? ''
+  const destination = player.club || t.player.onLoan
+  const ownerLabel = `${owner} — ${t.leagues.showSquad}`
+  const destinationLabel = `${destination} — ${t.leagues.showSquad}`
+  const linkClass = 'rounded text-left transition-colors hover:text-[#85B8FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#579DFF]'
   if (player.onLoan) {
     return (
       <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)} title={`${owner} → ${t.player.loanedTo(player.club)}`}>
-        <ClubLogo name={owner} size={size} />
+        {onOwnerClick ? (
+          <button type="button" onClick={onOwnerClick} title={ownerLabel} aria-label={ownerLabel}
+            className={cn('inline-flex shrink-0 items-center', linkClass)}>
+            <ClubLogo name={owner} size={size} />
+          </button>
+        ) : <ClubLogo name={owner} size={size} />}
         <ArrowRightIcon className="size-3 shrink-0 text-cyan-400" />
-        <ClubLogo name={player.club} size={size} />
-        <span className="truncate text-cyan-200">{player.club || t.player.onLoan}</span>
+        {onDestinationClick && player.club.trim() ? (
+          <button type="button" onClick={onDestinationClick} title={destinationLabel} aria-label={destinationLabel}
+            className={cn('group inline-flex min-w-0 items-center gap-1.5', linkClass)}>
+            <ClubLogo name={player.club} size={size} />
+            <span className="truncate text-cyan-200 transition-colors group-hover:text-[#85B8FF]">{destination}</span>
+          </button>
+        ) : (
+          <>
+            <ClubLogo name={player.club} size={size} />
+            <span className="truncate text-cyan-200">{destination}</span>
+          </>
+        )}
       </span>
     )
   }
-  return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)}>
+  const content = (
+    <>
       <ClubLogo name={owner} size={size} />
       <span className="truncate">{owner}</span>
-    </span>
+    </>
   )
+  if (onOwnerClick) {
+    return (
+      <button type="button" onClick={onOwnerClick} title={ownerLabel} aria-label={ownerLabel}
+        className={cn('inline-flex min-w-0 items-center gap-1.5', linkClass, className)}>
+        {content}
+      </button>
+    )
+  }
+  return <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)}>{content}</span>
 }

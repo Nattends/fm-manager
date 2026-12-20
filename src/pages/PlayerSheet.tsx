@@ -1,5 +1,6 @@
 import { ArrowLeftRightIcon, EllipsisIcon, PencilIcon, RefreshCwIcon, SearchIcon, Trash2Icon, UserXIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useAppNavigation } from '@/lib/appNavigation'
 import { askConfirm } from '@/lib/confirm'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,8 @@ import { ReplacementsTab } from './ReplacementsTab'
 const TAB_TRIGGER = 'flex-none px-3 text-[#9FADBC] hover:text-[#DEE4EA] data-active:text-[#85B8FF] data-active:after:bg-[#579DFF] data-[state=active]:text-[#85B8FF] data-[state=active]:after:bg-[#579DFF]'
 
 export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: () => void }) {
-  const { players, roles, deletePlayer, resetPhoto } = useStore()
+  const { players, roles, deletePlayer, resetPhoto, setActiveClub } = useStore()
+  const { navigate, requestClubSquad } = useAppNavigation()
   const { t, roleName, money, date } = useI18n()
   const [editing, setEditing] = useState(false)
   // comparaison ouverte : avec un joueur et un rôle déjà choisis (onglet Remplaçants) ou à choisir
@@ -58,6 +60,17 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
     .filter((r) => !playedOnly || r.playsPosition)
     .filter((r) => matchesSearch(roleSearch, roleName(r.role)))
 
+  const openOwnerSquad = () => {
+    setActiveClub(player.clubId)
+    navigate({ section: 'squad', sub: 'first' })
+    onClose()
+  }
+  const openDestinationSquad = () => {
+    if (!player.club.trim()) return
+    requestClubSquad(player.club)
+    onClose()
+  }
+
   const remove = async () => {
     if (!(await askConfirm(t.player.deleteConfirm(player.name)))) return
     await deletePlayer(player.id)
@@ -71,9 +84,9 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-5xl">
+      <DialogContent className="flex h-[70vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-5xl">
         {/* En-tête : identité du joueur ; en < xl les stats passent dans une bande dédiée sous l'identité. */}
-        <div className="flex flex-col gap-3 border-b border-border bg-card p-4 xl:flex-row xl:items-start xl:gap-5 xl:p-5">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-card p-4 xl:flex-row xl:items-start xl:gap-5 xl:p-5">
           <div className="flex min-w-0 flex-1 items-start gap-4 xl:gap-5">
             <div className="relative shrink-0">
               <PlayerAvatar player={player} size={76} />
@@ -110,7 +123,8 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
                   {' · '}{t.player.footValue(t.foot[player.foot])}
                 </span>
               </DialogDescription>
-              <PlayerClub player={player} size={22} className="text-sm font-medium text-[#DEE4EA]" />
+              <PlayerClub player={player} size={22} className="text-sm font-medium text-[#DEE4EA]"
+                onOwnerClick={openOwnerSquad} onDestinationClick={openDestinationSquad} />
               <div className="flex flex-wrap gap-1.5">
                 {POSITIONS.filter((p) => player.positions[p] !== undefined).map((p) => (
                   <PositionChip key={p} position={p} familiarity={player.positions[p]} />
@@ -150,7 +164,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
         </div>
 
         {/* Corps : onglets, et le mini-terrain des postes sur le côté en ≥ xl (intégré sous les attributs en < xl) */}
-        <div className="flex min-h-[24rem] min-w-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <Tabs value={tab} onValueChange={setTab} className="min-h-0 min-w-0 flex-1 gap-0">
           <TabsList variant="line" className="w-full justify-start border-b border-border bg-card px-4 xl:px-5">
             <TabsTrigger value="attributes" className={TAB_TRIGGER}>{t.player.tabAttributes}</TabsTrigger>
@@ -271,7 +285,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
         </div>
 
         {/* Pied */}
-        <div className="flex items-center justify-between border-t border-border bg-card px-5 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t border-border bg-card px-5 py-3">
           <Button variant="destructive" onClick={remove}><Trash2Icon />{t.common.delete}</Button>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>{t.common.close}</Button>

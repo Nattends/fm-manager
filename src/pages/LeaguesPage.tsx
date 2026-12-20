@@ -1,6 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, Loader2Icon, SearchIcon } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useAppNavigation } from '@/lib/appNavigation'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { ClubLogo } from '@/components/ClubLogo'
@@ -27,6 +28,7 @@ import { ClubSquadPanel } from './ClubSquadPanel'
 export function LeaguesPage() {
   const { t, lang } = useI18n()
   const { players, roles, activeClub } = useStore()
+  const { pendingClubSquad, clearClubSquadRequest } = useAppNavigation()
   const saveId = activeClub.saveId ?? null
   const params = useMoneyballSettings()
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
@@ -37,6 +39,21 @@ export function LeaguesPage() {
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
   /** Club dont l'effectif est affiché dans le volet. */
   const [squadClub, setSquadClub] = useState<number | null>(null)
+  const handledClubRequest = useRef<string | null>(null)
+  const requestedClub = useMemo(() => {
+    if (!db || !pendingClubSquad) return null
+    const index = db.clubs.findIndex((c) => c.name === pendingClubSquad)
+    return index >= 0 ? index : null
+  }, [db, pendingClubSquad])
+  const selectedSquadClub = requestedClub ?? squadClub
+  const expandedLeagues = useMemo(() => {
+    if (!db || requestedClub === null) return open
+    const league = clubLeague(db, requestedClub)
+    if (league < 0) return open
+    const next = new Set(open)
+    next.add(league)
+    return next
+  }, [db, open, requestedClub])
 
   useEffect(() => {
     if (db !== undefined) return
@@ -46,6 +63,27 @@ export function LeaguesPage() {
       .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
     return () => { cancelled = true }
   }, [db, saveId])
+
+  useEffect(() => {
+    if (!pendingClubSquad || requestedClub !== null) {
+      handledClubRequest.current = null
+      return
+    }
+    if (!db || handledClubRequest.current === pendingClubSquad) return
+    handledClubRequest.current = pendingClubSquad
+    clearClubSquadRequest()
+    toast.error(t.leagues.clubNotFound(pendingClubSquad))
+  }, [db, pendingClubSquad, requestedClub, clearClubSquadRequest, t])
+
+  const selectSquadClub = (club: number) => {
+    if (requestedClub !== null) setOpen(new Set(expandedLeagues))
+    clearClubSquadRequest()
+    setSquadClub(selectedSquadClub === club ? null : club)
+  }
+  const closeSquadClub = () => {
+    clearClubSquadRequest()
+    setSquadClub(null)
+  }
 
   // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
@@ -71,16 +109,26 @@ export function LeaguesPage() {
   const clubsOf = useMemo(() => {
     const map = new Map<number, LeagueClubRow[]>()
     if (!db || !levels || !scores) return map
-    for (const league of open) {
+    for (const league of expandedLeagues) {
       map.set(league, sortLeagueClubs(leagueClubs(db, league, levels, scores), sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang)))
     }
     return map
-  }, [db, levels, scores, open, sort, desc, lang])
-  const toggle = (league: number) => setOpen((prev) => {
-    const next = new Set(prev)
-    if (!next.delete(league)) next.add(league)
-    return next
-  })
+  }, [db, levels, scores, expandedLeagues, sort, desc, lang])
+  const toggle = (league: number) => {
+    if (requestedClub !== null) {
+      const next = new Set(expandedLeagues)
+      if (!next.delete(league)) next.add(league)
+      setSquadClub(selectedSquadClub)
+      clearClubSquadRequest()
+      setOpen(next)
+      return
+    }
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(league)) next.add(league)
+      return next
+    })
+  }
 
   if (db === undefined || !ready) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
@@ -159,7 +207,7 @@ export function LeaguesPage() {
                   {clubs?.map((c, j) => (
                     <ClubRow key={`${r.league}-${c.club}`} row={c} rank={j + 1} mine={c.club === ownClub} ownLevel={ownClubLevel}
                       nation={nation(c.nation)} best={c.bestPlayer >= 0 ? db.players[c.bestPlayer]?.name ?? '' : ''} fmt={fmt} level={level}
-                      selected={c.club === squadClub} onSelect={() => setSquadClub((prev) => (prev === c.club ? null : c.club))} />
+                      selected={c.club === selectedSquadClub} onSelect={() => selectSquadClub(c.club)} />
                   ))}
                 </Fragment>
               )
@@ -167,13 +215,13 @@ export function LeaguesPage() {
           </tbody>
         </table>
       </div>
-      <DetailPane open={squadClub !== null} onClose={() => setSquadClub(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}
+      <DetailPane open={selectedSquadClub !== null} onClose={closeSquadClub} closeLabel={t.common.close} resizeLabel={t.common.resizePane}
         widthClass="w-[34rem] 2xl:w-[46rem]">
-        {squadClub !== null && best && scores && (
-          <ClubSquadPanel key={squadClub} db={db} club={squadClub} roles={bestRoles} scores={scores} best={best}
-            level={levels?.[squadClub] ?? NaN}
-            gap={levels && !Number.isNaN(levels[squadClub]) && !Number.isNaN(ownClubLevel) && squadClub !== ownClub ? levels[squadClub] - ownClubLevel : null}
-            league={(() => { const l = clubLeague(db, squadClub); return l >= 0 ? leagueLabel(db.leagues[l]) : '' })()} />
+        {selectedSquadClub !== null && best && scores && (
+          <ClubSquadPanel key={selectedSquadClub} db={db} club={selectedSquadClub} roles={bestRoles} scores={scores} best={best}
+            level={levels?.[selectedSquadClub] ?? NaN}
+            gap={levels && !Number.isNaN(levels[selectedSquadClub]) && !Number.isNaN(ownClubLevel) && selectedSquadClub !== ownClub ? levels[selectedSquadClub] - ownClubLevel : null}
+            league={(() => { const l = clubLeague(db, selectedSquadClub); return l >= 0 ? leagueLabel(db.leagues[l]) : '' })()} />
         )}
       </DetailPane>
       </div>
