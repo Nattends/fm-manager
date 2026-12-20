@@ -18,7 +18,7 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
 const EMPTY: NewPlayer = {
-  name: '', age: 20, nationality: '', club: '', onLoan: false, foot: 'right', positions: {},
+  name: '', age: 20, nationality: '', club: '', onLoan: false, contractOwner: '', foot: 'right', positions: {},
   caStars: 2.5, paStars: 3, contractEnd: null, wage: null, value: null,
   status: 'rotation', notes: '', attributes: {},
 }

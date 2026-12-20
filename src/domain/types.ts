@@ -23,6 +23,8 @@ export interface Player {
   club: string
   /** Prêté à un autre club : hors effectif, jamais aligné dans une tactique. */
   onLoan: boolean
+  /** Propriétaire du contrat : '' = club géré, nom d'un autre club = prêt entrant, absent = information non relue. */
+  contractOwner?: string
   foot: Foot
   positions: PositionFamiliarity
   /** Capacité actuelle / potentielle, en étoiles (0.5 à 5). */

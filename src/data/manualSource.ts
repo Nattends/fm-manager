@@ -22,6 +22,7 @@ interface PlayerRow {
   nationality: string
   club: string
   on_loan: number
+  contract_owner: string | null
   foot: Player['foot']
   positions: string
   ca_stars: number
@@ -83,6 +84,7 @@ function rowToPlayer(row: PlayerRow, attributes: Attributes): Player {
     nationality: row.nationality,
     club: row.club,
     onLoan: row.on_loan === 1,
+    contractOwner: row.contract_owner ?? undefined,
     foot: row.foot,
     positions: JSON.parse(row.positions),
     caStars: row.ca_stars,
@@ -229,6 +231,8 @@ export class ManualSource implements DataSource {
       p.avgRating ?? null, p.ratedMatches ?? null,
       // Absents avant la version 0.26 (CA / PA lus dans la sauvegarde FM).
       p.ca ?? null, p.pa ?? null,
+      // Propriétaire du contrat pour les prêts entrants ; NULL = information non relue.
+      p.contractOwner ?? null,
     ]
     let id = p.id
     let clubId = p.clubId
@@ -236,8 +240,8 @@ export class ManualSource implements DataSource {
       if (clubId === undefined) throw new Error('clubId manquant pour un nouveau joueur')
       const res = await d.execute(
         `INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars,
-           contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, club_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+           contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, club_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
         [...params, clubId],
       )
       id = res.lastInsertId as number
@@ -246,8 +250,8 @@ export class ManualSource implements DataSource {
         `UPDATE players SET name = $1, age = $2, nationality = $3, foot = $4, positions = $5,
            ca_stars = $6, pa_stars = $7, contract_end = $8, wage = $9, value = $10, status = $11,
            notes = $12, club = $13, on_loan = $14, avg_rating = $15, rated_matches = $16, ca = $17, pa = $18,
-           updated_at = datetime('now')
-         WHERE id = $19`,
+           contract_owner = $19, updated_at = datetime('now')
+         WHERE id = $20`,
         [...params, id],
       )
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ageAt, displayValue, FM_NATIONS, footFrom, isoDate, pickSaveClub, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, youthCategory, youthTeamLabels, type SavePlayer, type YouthPlayer,
+  ageAt, contractOwnership, displayValue, FM_NATIONS, footFrom, isoDate, pickSaveClub, planSaveImport, SAVE_VALUES, saveFields, valueEuros, wageEuros, youthCategory, youthTeamLabels, type SavePlayer, type YouthPlayer,
 } from './fmSave'
 import { ALL_ATTRIBUTES } from './attributes'
 import type { Player } from './types'
@@ -26,6 +26,7 @@ function fort(overrides: Partial<SavePlayer> = {}): SavePlayer {
     ratedMatches: 9,
     onLoan: false,
     hostClub: '',
+    contractOwner: '',
     ...overrides,
   }
 }
@@ -91,12 +92,44 @@ describe('conversion des valeurs de la sauvegarde', () => {
     expect(f.contractEnd).toBe('2031-06-30')
     expect(f.wage).toBe(50000)
     expect(f.club).toBe('')
+    expect(f.contractOwner).toBe('')
   })
 
   it('garde le club d’accueil des joueurs prêtés', () => {
     const f = saveFields(fort({ onLoan: true, hostClub: 'Oviedo' }), today)
     expect(f.onLoan).toBe(true)
     expect(f.club).toBe('Oviedo')
+    expect(f.contractOwner).toBe('')
+  })
+
+  it('distingue un prêt entrant d’un contrat avec le club géré', () => {
+    const f = saveFields(fort({ contractOwner: 'Real Oviedo' }), today)
+    expect(f.onLoan).toBe(false)
+    expect(f.club).toBe('')
+    expect(f.contractOwner).toBe('Real Oviedo')
+  })
+})
+
+describe('propriétaire du contrat dans la fiche', () => {
+  const linked = { name: 'My club', saveId: 1 }
+
+  it('distingue contrat du club, prêt entrant et prêt sortant', () => {
+    expect(contractOwnership({ onLoan: false, contractOwner: '' }, linked)).toEqual({
+      contractOwner: '', loanOwner: null, contractOwnerName: 'My club',
+    })
+    expect(contractOwnership({ onLoan: false, contractOwner: 'Real Oviedo' }, linked)).toEqual({
+      contractOwner: 'Real Oviedo', loanOwner: 'Real Oviedo', contractOwnerName: 'Real Oviedo',
+    })
+    expect(contractOwnership({ onLoan: true, contractOwner: '' }, linked)).toEqual({
+      contractOwner: '', loanOwner: null, contractOwnerName: 'My club',
+    })
+  })
+
+  it('laisse le propriétaire inconnu pour une sauvegarde liée non relue et le déduit pour un club manuel', () => {
+    expect(contractOwnership({ onLoan: false }, linked).contractOwner).toBeUndefined()
+    expect(contractOwnership({ onLoan: false }, { name: 'Manual club', saveId: null })).toEqual({
+      contractOwner: '', loanOwner: null, contractOwnerName: 'Manual club',
+    })
   })
 })
 
@@ -132,6 +165,13 @@ describe('plan d’import depuis la sauvegarde', () => {
     expect(a.player.attributes.concentration).toBe(9)
     expect(a.player.positions.WBR).toBe(19)
     expect(plan.missing).toEqual([])
+  })
+
+  it('met à jour le propriétaire du contrat et le réinitialise au retour d’un prêt', () => {
+    const incoming = planSaveImport([fort({ contractOwner: 'Real Oviedo' })], [existing], club, today).actions[0].player
+    expect(incoming).toMatchObject({ onLoan: false, contractOwner: 'Real Oviedo' })
+    const returned = planSaveImport([fort()], [{ ...existing, contractOwner: 'Real Oviedo' }], club, today).actions[0].player
+    expect(returned.contractOwner).toBe('')
   })
 
   it('crée les autres et signale les absents', () => {

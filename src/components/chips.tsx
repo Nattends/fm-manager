@@ -32,12 +32,12 @@ export function FamiliarityTag({ value, className }: { value: number | undefined
   )
 }
 
-/** Badge « Prêté à <club> » d'un joueur hors effectif. */
-export function LoanBadge({ club, className }: { club: string; className?: string }) {
+/** Badge de prêt, vers le club d'accueil (« to ») ou depuis le club propriétaire (« from »). */
+export function LoanBadge({ club, className, direction = 'to' }: { club: string; className?: string; direction?: 'to' | 'from' }) {
   const { t } = useI18n()
   return (
     <span className={cn('inline-flex h-5 items-center rounded-[4px] px-1.5 text-[11px] font-medium ring-1', LOAN_STYLE, className)}>
-      {t.player.loanedTo(club)}
+      {direction === 'from' ? t.player.loanedFrom(club) : t.player.loanedTo(club)}
     </span>
   )
 }

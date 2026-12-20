@@ -22,6 +22,7 @@ import { AttributeGrid, BestRoleList } from '@/components/RoleFocus'
 import { useRoleFocus } from '@/lib/useRoleFocus'
 import { Ability, AvgRating, PlayerAvatar, RatingBadge, Stars } from '@/components/ui'
 import type { AttributeGroup } from '@/domain/attributes'
+import { contractOwnership } from '@/domain/fmSave'
 import { POSITIONS } from '@/domain/positions'
 import { allRoleRatings, rolesForPlayer } from '@/domain/rating'
 import { matchesSearch } from '@/domain/search'
@@ -36,7 +37,7 @@ import { ReplacementsTab } from './ReplacementsTab'
 const TAB_TRIGGER = 'flex-none px-3 text-[#9FADBC] hover:text-[#DEE4EA] data-active:text-[#85B8FF] data-active:after:bg-[#579DFF] data-[state=active]:text-[#85B8FF] data-[state=active]:after:bg-[#579DFF]'
 
 export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: () => void }) {
-  const { players, roles, deletePlayer, resetPhoto, setActiveClub } = useStore()
+  const { players, roles, activeClub, deletePlayer, resetPhoto, setActiveClub } = useStore()
   const { navigate, requestClubSquad } = useAppNavigation()
   const { t, roleName, money, date } = useI18n()
   const [editing, setEditing] = useState(false)
@@ -51,6 +52,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
   const player = players.find((p) => p.id === playerId)
   if (!player) return null
 
+  const { contractOwner, loanOwner, contractOwnerName } = contractOwnership(player, activeClub)
   const best5 = rolesForPlayer(player, roles).slice(0, 5)
   const best = best5[0]
   const isGk = player.positions.GK !== undefined
@@ -112,9 +114,16 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
             <div className="min-w-0 flex-1 space-y-1.5 pr-6 xl:space-y-2 xl:pr-0">
               <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className="truncate text-xl font-semibold tracking-tight text-[#DEE4EA]">{player.name}</DialogTitle>
+                <DialogTitle className={cn('truncate text-xl font-semibold tracking-tight', loanOwner ? 'text-[#85B8FF]' : 'text-[#DEE4EA]')}>{player.name}</DialogTitle>
                 <StatusBadge status={player.status} />
                 {player.onLoan && <LoanBadge club={player.club} />}
+                {loanOwner && <LoanBadge club={loanOwner} direction="from" />}
+                {!loanOwner && contractOwner !== undefined && (
+                  <span title={t.player.contractOwnedBy(activeClub.name)}
+                    className="inline-flex h-5 items-center rounded-[4px] bg-[#223B24] px-1.5 text-[11px] font-medium text-[#B3E88F] ring-1 ring-[#7AC74F]/35">
+                    {t.player.ownContract}
+                  </span>
+                )}
               </div>
               <DialogDescription className="text-sm text-[#9FADBC]">
                 <span className="inline-flex flex-wrap items-center gap-x-1.5">
@@ -254,6 +263,9 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
           <TabsContent value="contract" className="min-h-0 overflow-y-auto bg-background p-4 xl:p-5">
             <dl className="grid grid-cols-3 gap-x-6 gap-y-4 rounded-lg border border-border bg-card p-4">
+              <Info label={t.player.contractOwner} title={contractOwner === undefined ? t.player.contractOwnerUnknown : t.player.contractOwnedBy(contractOwnerName)}>
+                {contractOwner === undefined ? t.common.none : contractOwnerName}
+              </Info>
               <Info label={t.player.contractEnd}>{date(player.contractEnd)}</Info>
               <Info label={t.player.wage}>{money(player.wage)}</Info>
               <Info label={t.player.value}>{money(player.value)}</Info>

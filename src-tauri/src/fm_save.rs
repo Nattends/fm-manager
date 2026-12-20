@@ -76,6 +76,8 @@ pub struct SavePlayer {
   /// Prêté par ce club à un autre (club d'accueil dans `host_club`).
   pub on_loan: bool,
   pub host_club: String,
+  /// Club détenteur du contrat s'il est extérieur au club lu (prêt entrant), vide sinon.
+  pub contract_owner: String,
 }
 
 /// Fiche joueur repérée dans la sauvegarde décompressée.
@@ -115,6 +117,11 @@ impl RawPlayer {
   fn loan_owner(&self) -> Option<&Contract> {
     let owner = self.owner_contract().filter(|c| self.team != NONE && c.team != self.team)?;
     self.contracts.iter().filter(|c| c.team == self.team).all(|c| c.start.key() > owner.start.key()).then_some(owner)
+  }
+
+  /// Propriétaire extérieur à l'équipe dont on lit l'effectif : prêt entrant, pas prêt sortant.
+  fn loan_owner_outside(&self, team: u32) -> Option<&Contract> {
+    self.loan_owner().filter(|c| c.team != team)
   }
 
   /// Prêté par le club dont `first` est l'équipe A, à une équipe d'un autre club.
@@ -1368,7 +1375,10 @@ impl ParsedSave {
     let club = self.clubs.iter().find(|c| c.id == club_id).ok_or("club introuvable")?;
     let first = *club.teams.first().ok_or("ce club n'a pas d'équipe")?;
     let owner = self.team_owner();
-    let host_name = |team: u32| owner.get(&team).map(|&i| self.clubs[i].short_name.clone()).unwrap_or_default();
+    let host_name = |team: u32| owner.get(&team).map(|&i| {
+      let c = &self.clubs[i];
+      if c.short_name.is_empty() { c.name.clone() } else { c.short_name.clone() }
+    }).unwrap_or_default();
     let mut out = Vec::new();
     for p in &self.players {
       let in_squad = p.team == first;
@@ -1377,12 +1387,13 @@ impl ParsedSave {
         continue;
       }
       let host = if loaned_out { host_name(p.team) } else { String::new() };
-      out.push(self.save_player(p, first, loaned_out, host));
+      let contract_owner = p.loan_owner_outside(first).map(|c| host_name(c.team)).unwrap_or_default();
+      out.push(self.save_player(p, first, loaned_out, host, contract_owner));
     }
     Ok(out)
   }
 
-  fn save_player(&self, p: &RawPlayer, contract_team: u32, on_loan: bool, host_club: String) -> SavePlayer {
+  fn save_player(&self, p: &RawPlayer, contract_team: u32, on_loan: bool, host_club: String, contract_owner: String) -> SavePlayer {
     // joueur prêté au club : son contrat de prêt (fin du prêt, part du salaire payée)
     let contract = p.contract_with(contract_team, self.game_date).or_else(|| p.owner_contract());
     let (avg_rating, rated_matches) = self.season_rating(p);
@@ -1403,6 +1414,7 @@ impl ParsedSave {
       pa: (p.pa > 0).then_some(p.pa),
       on_loan,
       host_club,
+      contract_owner,
     }
   }
 
@@ -1441,8 +1453,9 @@ impl ParsedSave {
     let mut out = Vec::new();
     for p in &self.players {
       if let Some(&(t, kind, rank)) = teams.iter().find(|(t, _, _)| *t == p.team) {
+        let contract_owner = p.loan_owner_outside(first).map(|c| team_club(c.team)).unwrap_or_default();
         let team_club = if kind == 1 { team_club(t) } else { String::new() };
-        out.push(YouthPlayer { kind, rank, team_club, player: self.save_player(p, first, false, String::new()) });
+        out.push(YouthPlayer { kind, rank, team_club, player: self.save_player(p, first, false, String::new(), contract_owner) });
       }
     }
     Ok(out)
@@ -2296,15 +2309,18 @@ mod tests {
     let loaned = player_with(90, vec![signed(10, date(2024, 182), date(2030, 181)), signed(90, date(2026, 194), date(2027, 181))]);
     assert!(loaned.loaned_by(10, &club));
     assert_eq!(loaned.owner_contract().map(|c| c.team), Some(10));
+    assert_eq!(loaned.loan_owner_outside(10).map(|c| c.team), None);
     // prêté sans contrat lu avec l'équipe d'accueil
     assert!(player_with(90, vec![signed(10, date(2024, 182), date(2030, 181))]).loaned_by(10, &club));
     let affiliate = player_with(90, vec![signed(10, date(2024, 182), date(2030, 181)), signed(90, date(2024, 182), date(2030, 181))]);
     assert!(!affiliate.loaned_by(10, &club));
     assert_eq!(affiliate.owner_contract().map(|c| c.team), Some(10));
+    assert_eq!(affiliate.loan_owner_outside(10).map(|c| c.team), None);
     // joueur prêté au club : le contrat d'origine (ailleurs) finit plus tard
     let loaned_in = player_with(10, vec![signed(70, date(2023, 182), date(2030, 181)), signed(10, date(2026, 194), date(2027, 181))]);
     assert!(!loaned_in.loaned_by(10, &club));
     assert_eq!(loaned_in.loan_owner().map(|c| c.team), Some(70));
+    assert_eq!(loaned_in.loan_owner_outside(10).map(|c| c.team), Some(70));
   }
 
   /// Contrat en cours : le premier à finir parmi ceux qui ne sont pas échus (le suivant est déjà signé).

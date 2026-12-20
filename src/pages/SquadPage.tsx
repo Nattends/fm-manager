@@ -168,11 +168,15 @@ export function SquadPage({ view }: { view: SquadView }) {
       id: 'name', header: t.squad.col.name,
       cell: (c) => {
         const p = c.row.original.player
+        const loanOwner = !p.onLoan && p.contractOwner ? p.contractOwner : null
         return (
           <span className="flex min-w-0 items-center gap-2.5">
             <PlayerAvatar player={p} size={30} />
             <span className="min-w-0">
-              <span className="block truncate font-medium text-foreground">{p.name}</span>
+              <span title={loanOwner ? t.player.loanedFrom(loanOwner) : undefined}
+                className={cn('block truncate font-medium', loanOwner ? 'text-[#85B8FF]' : 'text-foreground')}>
+                {p.name}
+              </span>
               <Nationality value={p.nationality} className="flex text-[11px] text-muted-foreground" />
             </span>
           </span>

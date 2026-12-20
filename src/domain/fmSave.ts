@@ -55,6 +55,8 @@ export interface SavePlayer {
   pa?: number | null
   onLoan: boolean
   hostClub: string
+  /** Propriétaire extérieur au club lu pour un prêt entrant ; '' = contrat avec le club géré. */
+  contractOwner?: string
 }
 
 /** Ordre des 15 postes dans la sauvegarde (le libéro n'existe pas dans l'application). */
@@ -186,6 +188,7 @@ export interface SaveFields {
   pa: number | null
   onLoan: boolean
   club: string
+  contractOwner: string | undefined
 }
 
 /** Note moyenne arrondie au centième (comme dans le jeu), null sans match noté. */
@@ -225,7 +228,16 @@ export function saveFields(p: SavePlayer, today: GameDate): SaveFields {
     pa: p.pa ?? null,
     onLoan: p.onLoan,
     club: p.onLoan ? p.hostClub : '',
+    contractOwner: p.contractOwner,
   }
+}
+
+/** Propriétaire du contrat affiché dans la fiche d'un joueur du club géré. */
+export function contractOwnership(player: Pick<Player, 'onLoan' | 'contractOwner'>, club: Pick<Club, 'name' | 'saveId'>) {
+  // Sans sauvegarde liée, le modèle manuel ne connaît que les contrats du club et les prêts sortants.
+  const contractOwner = player.contractOwner ?? (club.saveId == null ? '' : undefined)
+  const loanOwner = !player.onLoan && contractOwner ? contractOwner : null
+  return { contractOwner, loanOwner, contractOwnerName: contractOwner || club.name }
 }
 
 export type SaveImportAction =
@@ -265,6 +277,7 @@ export function planSaveImport(players: SavePlayer[], existing: Player[], club: 
         pa: f.pa ?? found.pa ?? null,
         onLoan: f.onLoan,
         club: f.onLoan ? f.club : found.club,
+        contractOwner: f.contractOwner,
       }
       actions.push({ kind: 'update', player, source, existing: found })
     } else {
