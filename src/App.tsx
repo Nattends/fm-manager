@@ -1,5 +1,5 @@
 import { Loader2Icon, MenuIcon, RefreshCwIcon } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppNavigationContext, type AppNavigation } from '@/lib/appNavigation'
 import { useLogoStatus } from '@/lib/clubLogos'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
@@ -15,19 +15,22 @@ import { ClubSwitcher } from '@/components/ClubSwitcher'
 import { autoInstallUpdate, offerUpdate } from '@/components/updateToast'
 import { NAV, pageKey, parsePage, type PageRef, type Section, type SubPage } from './domain/navigation'
 import { useI18n } from './i18n'
-import { ChangelogPage } from './pages/ChangelogPage'
-import { ClubComparePage } from './pages/ClubComparePage'
-import { LeaguesPage } from './pages/LeaguesPage'
-import { MoneyballPage } from './pages/MoneyballPage'
-import { RolesPage } from './pages/RolesPage'
-import { PlanningPage } from './pages/PlanningPage'
-import { ProgressPage } from './pages/ProgressPage'
-import { ScoutingPage } from './pages/ScoutingPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { SquadPage } from './pages/SquadPage'
-import { TacticPage } from './pages/TacticPage'
-import { YouthPage } from './pages/YouthPage'
 import { useStore } from './store'
+
+// Pages chargées à la demande (React.lazy) : chaque page est un chunk séparé,
+// téléchargé uniquement quand l'utilisateur y navigue.
+const ChangelogPage = lazy(() => import('./pages/ChangelogPage').then((m) => ({ default: m.ChangelogPage })))
+const ClubComparePage = lazy(() => import('./pages/ClubComparePage').then((m) => ({ default: m.ClubComparePage })))
+const LeaguesPage = lazy(() => import('./pages/LeaguesPage').then((m) => ({ default: m.LeaguesPage })))
+const MoneyballPage = lazy(() => import('./pages/MoneyballPage').then((m) => ({ default: m.MoneyballPage })))
+const RolesPage = lazy(() => import('./pages/RolesPage').then((m) => ({ default: m.RolesPage })))
+const PlanningPage = lazy(() => import('./pages/PlanningPage').then((m) => ({ default: m.PlanningPage })))
+const ProgressPage = lazy(() => import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage })))
+const ScoutingPage = lazy(() => import('./pages/ScoutingPage').then((m) => ({ default: m.ScoutingPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const SquadPage = lazy(() => import('./pages/SquadPage').then((m) => ({ default: m.SquadPage })))
+const TacticPage = lazy(() => import('./pages/TacticPage').then((m) => ({ default: m.TacticPage })))
+const YouthPage = lazy(() => import('./pages/YouthPage').then((m) => ({ default: m.YouthPage })))
 
 /** Contenu de chaque sous-onglet. */
 const PAGES: Record<SubPage, () => ReactNode> = {
@@ -252,7 +255,13 @@ export default function App() {
             ) : (
               // Changer de club ou de sauvegarde liée remonte la page (tactiques, scouting et jeunes suivent).
               <AppNavigationContext.Provider value={navigation}>
-                <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+                <Suspense fallback={
+                  <div className="flex items-center gap-2 p-6 text-muted-foreground">
+                    <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
+                  </div>
+                }>
+                  <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+                </Suspense>
               </AppNavigationContext.Provider>
             )}
           </main>

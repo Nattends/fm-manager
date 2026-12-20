@@ -13,7 +13,7 @@ import { nextLogoJob, type LogoDemand } from '@/domain/logoQueue'
  */
 
 /** Pause entre deux recherches sur Transfermarkt. */
-const PAUSE_MS = 1000
+const PAUSE_MS = 500
 /** Taille maximale enregistrée (les logos s'affichent en 16-40 px). */
 const LOGO_MAX = 96
 /** Échecs réseau d'affilée qui arrêtent le téléchargement complet (site injoignable ou qui bloque). */

@@ -44,7 +44,7 @@ export function usePhotoQueue(
         console.warn('Recherche de photo impossible', next.name, e)
       } finally {
         setPhotoSearching(false)
-        if (fromNetwork) await new Promise((r) => setTimeout(r, 1500))
+        if (fromNetwork) await new Promise((r) => setTimeout(r, 800))
         searching.current = false
         setPhotoTick((n) => n + 1)
       }

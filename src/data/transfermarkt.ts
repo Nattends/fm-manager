@@ -77,7 +77,7 @@ export function parseClubResults(html: string): ClubCandidate[] {
 }
 
 /** Pause entre deux recherches d'un même club. */
-const QUERY_PAUSE_MS = 500
+const QUERY_PAUSE_MS = 300
 
 /**
  * Cherche le logo d'un club sur Transfermarkt d'après son nom. La recherche du site compare le texte

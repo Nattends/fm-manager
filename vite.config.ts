@@ -40,4 +40,26 @@ export default defineConfig({
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**'] },
   },
+  build: {
+    // Sépare les vendors du code applicatif pour un meilleur cache long terme
+    // et des chunks sous la limite d'alerte de 500 kB.
+    rollupOptions: {
+      output: {
+        manualChunks(id: string): string | undefined {
+          if (id.includes('node_modules')) {
+            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react'
+            if (id.includes('@tanstack/react-table')) return 'vendor-table'
+            if (id.includes('@dnd-kit')) return 'vendor-dnd'
+            if (id.includes('radix-ui')) return 'vendor-radix'
+            if (id.includes('@tauri-apps')) return 'vendor-tauri'
+            if (id.includes('lucide-react')) return 'vendor-icons'
+            return 'vendor-misc'
+          }
+          return undefined
+        },
+      },
+    },
+    // Ajuste la limite d'alerte (les chunks vendors peuvent dépasser 500 kB)
+    chunkSizeWarningLimit: 600,
+  },
 })
