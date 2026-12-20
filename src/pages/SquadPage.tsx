@@ -431,6 +431,8 @@ export function SquadPage({ view }: { view: SquadView }) {
                 const isSel = openId === row.original.player.id
                 return (
                   <tr key={row.id} onClick={() => setOpenId(row.original.player.id)}
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(row.original.player.id) } }}
                     className={cn(
                       'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
                       isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',

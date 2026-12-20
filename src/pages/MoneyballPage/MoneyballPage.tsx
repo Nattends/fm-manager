@@ -395,6 +395,8 @@ export function MoneyballPage() {
                       const isSel = current?.player.index === row.player.index
                       return (
                         <tr key={row.player.index} onClick={() => setSelected(row)}
+                          tabIndex={0}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(row) } }}
                           className={cn(
                             'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
                             isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',

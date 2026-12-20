@@ -218,6 +218,8 @@ export function YouthPage() {
               <tbody>
                 {shown.map(({ player: p, team: label, best }) => (
                   <tr key={p.id} onClick={() => setSelected(p)}
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(p) } }}
                     className={cn('cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65', selected?.id === p.id && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]')}>
                     <td className="px-2.5 py-1.5 font-medium">
                       <span className="inline-flex items-center gap-1.5">{p.nationality && <Flag code={p.nationality} />}{p.name}</span>

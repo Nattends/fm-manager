@@ -266,7 +266,10 @@ export function PlanningPage() {
             </thead>
             <tbody>
               {sortedContracts.map(({ row: r, best }) => (
-                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)} className="cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65">
+                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)}
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(r.player.id) } }}
+                  className="cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65">
                   <td className="px-2.5 py-1.5 font-medium">
                     <span className="inline-flex items-center gap-1.5">
                       {r.player.nationality && <Flag code={r.player.nationality} />}{r.player.name}

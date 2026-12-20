@@ -112,7 +112,10 @@ export function ProgressPage() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)} className="cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65"
+                <tr key={r.player.id} onClick={() => setOpenId(r.player.id)}
+                  tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(r.player.id) } }}
+                  className="cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65"
                   title={r.base ? t.history.since(date(r.base.gameDate)) : undefined}>
                   <td className="px-2.5 py-1.5 font-medium">
                     <span className="inline-flex items-center gap-1.5">
