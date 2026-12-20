@@ -529,6 +529,14 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
     .setup(|app| {
+      use tauri::Manager;
+      // Cache disque des frames zstd décompressées : entre deux sauvegardes FM, seule une
+      // minorité de frames change. Le cache évite de re-décompresser les frames identiques.
+      if let Ok(dir) = app.path().app_data_dir() {
+        let cache = dir.join("frame-cache");
+        let _ = std::fs::create_dir_all(&cache);
+        fm_save::set_decompress_cache_dir(cache);
+      }
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()

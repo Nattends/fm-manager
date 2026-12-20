@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
@@ -205,6 +206,52 @@ fn date_at(d: &[u8], p: usize) -> GameDate {
   GameDate { day: u16_at(d, p) & 0x1ff, year: u16_at(d, p + 2) }
 }
 
+/// Répertoire du cache disque des frames décompressées (défini au démarrage par l'app).
+/// Chaque frame zstd est cachée séparément, indexée par le hash de ses octets compressés :
+/// entre deux sauvegardes FM, seule une minorité de frames change, donc la décompression
+/// suivante ne retraite que les frames modifiées.
+static DECOMPRESS_CACHE_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
+/// Définit le répertoire du cache disque de décompression (à appeler une fois au démarrage).
+pub fn set_decompress_cache_dir(dir: std::path::PathBuf) {
+  if let Ok(mut d) = DECOMPRESS_CACHE_DIR.lock() {
+    *d = Some(dir);
+  }
+}
+
+fn cache_dir() -> Option<std::path::PathBuf> {
+  DECOMPRESS_CACHE_DIR.lock().ok()?.clone()
+}
+
+/// Hash rapide des octets compressés d'une frame (SipHash via DefaultHasher).
+fn frame_hash(bytes: &[u8]) -> u64 {
+  let mut h = std::collections::hash_map::DefaultHasher::new();
+  bytes.hash(&mut h);
+  h.finish()
+}
+
+/// Version du format de cache : à incrémenter si l'algo de décompression change.
+const CACHE_VERSION: u32 = 1;
+
+/// Chemin du cache pour une frame : `<cache_dir>/v<version>/<hash>.bin`.
+fn frame_cache_path(dir: &std::path::Path, hash: u64) -> std::path::PathBuf {
+  dir.join(format!("v{CACHE_VERSION}")).join(format!("{hash:016x}.bin"))
+}
+
+/// Lit une frame décompressée depuis le cache disque, si présente.
+fn read_cached_frame(dir: &std::path::Path, hash: u64) -> Option<Vec<u8>> {
+  std::fs::read(frame_cache_path(dir, hash)).ok()
+}
+
+/// Écrit une frame décompressée dans le cache disque (ignoré si échec).
+fn write_cached_frame(dir: &std::path::Path, hash: u64, data: &[u8]) {
+  let path = frame_cache_path(dir, hash);
+  if let Some(parent) = path.parent() {
+    let _ = std::fs::create_dir_all(parent);
+  }
+  let _ = std::fs::write(path, data);
+}
+
 /// Décompresse toutes les frames zstd du fichier et les concatène.
 ///
 /// Une sauvegarde compte ~1 300 frames (dont une de 40 % du fichier) : elles sont décodées sur tous les cœurs, les
@@ -230,16 +277,36 @@ pub fn decompress(file: &[u8]) -> Result<Vec<u8>, String> {
   let mut order: Vec<usize> = (0..frames.len()).collect();
   order.sort_by_key(|&i| std::cmp::Reverse(frames[i].1));
   let next = std::sync::atomic::AtomicUsize::new(0);
+  let cache = cache_dir();
   let decoded: Vec<(usize, Option<Vec<u8>>)> = std::thread::scope(|s| {
     let handles: Vec<_> = (0..threads().min(frames.len()))
       .map(|_| {
-        s.spawn(|| {
+        let cache = cache.clone();
+        let order = &order;
+        let next = &next;
+        let frames = &frames;
+        let file = file;
+        s.spawn(move || {
           let mut done = Vec::new();
           while let Some(&i) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
             let (at, size) = frames[i];
+            let compressed = &file[at..at + size];
+            let hash = frame_hash(compressed);
+            // Cache disque : si la frame a déjà été décompressée (mêmes octets compressés), on la recharge.
+            if let Some(dir) = &cache {
+              if let Some(buf) = read_cached_frame(dir, hash) {
+                done.push((i, Some(buf)));
+                continue;
+              }
+            }
             // une frame se décompresse en 3 à 4 fois sa taille
             let mut buf = Vec::with_capacity(size * 4);
-            let ok = zstd::stream::copy_decode(&file[at..at + size], &mut buf).is_ok();
+            let ok = zstd::stream::copy_decode(compressed, &mut buf).is_ok();
+            if ok {
+              if let Some(dir) = &cache {
+                write_cached_frame(dir, hash, &buf);
+              }
+            }
             done.push((i, ok.then_some(buf)));
           }
           done
