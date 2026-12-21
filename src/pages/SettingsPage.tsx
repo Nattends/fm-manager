@@ -169,7 +169,7 @@ const SAVE_NEW = 'new'
 export function SettingsPage({ section }: { section: SettingsSection }) {
   const {
     players, tactics, clubs, saves, activeClub, activeSave, createClub, updateClub, linkClubToSave, setActiveClub,
-    exportAll, importAll, savePlayer, deletePlayer,
+    exportAll, importAll, savePlayers, deletePlayers,
   } = useStore()
   const logoStyle = useLogoStyle()
   const attrThresholds = useAttrThresholds()
@@ -256,7 +256,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     setDemoBusy(true)
     try {
       const squad = demoSquad()
-      for (const p of squad) await savePlayer(p)
+      await savePlayers(squad)
       toast.success(t.settings.demoLoaded(squad.length))
     } catch (e) {
       toast.error(String(e))
@@ -271,7 +271,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     try {
       const team = randomTeam(Date.now() % 2_147_483_647, clubs.map((c) => c.name))
       const club = await createClub(team.clubName)
-      for (const p of team.players) await savePlayer({ ...p, clubId: club.id })
+      await savePlayers(team.players.map((p) => ({ ...p, clubId: club.id })))
       setActiveClub(club.id)
       toast.success(t.settings.randomTeamDone(team.clubName, team.players.length))
     } catch (e) {
@@ -285,7 +285,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     if (!(await askConfirm(t.settings.demoRemoveConfirm(demoCount)))) return
     setDemoBusy(true)
     try {
-      for (const p of players.filter(isDemoPlayer)) await deletePlayer(p.id)
+      await deletePlayers(players.filter(isDemoPlayer).map((p) => p.id))
       toast.success(t.settings.demoRemoved(demoCount))
     } catch (e) {
       toast.error(String(e))

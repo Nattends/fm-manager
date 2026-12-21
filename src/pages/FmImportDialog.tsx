@@ -63,7 +63,7 @@ async function analyse(label: string, pngBase64: string, words?: OcrWord[]): Pro
 
 export function FmImportDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
-  const { players, activeClub, savePlayer } = useStore()
+  const { players, activeClub, savePlayers } = useStore()
   const [shots, setShots] = useState<Shot[]>([])
   const [busy, setBusy] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -185,8 +185,8 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
     try {
       let created = 0
       let updated = 0
+      await savePlayers(plan.actions.map((a) => a.player))
       for (const a of plan.actions) {
-        await savePlayer(a.player)
         if (a.kind === 'create') created++
         else updated++
       }

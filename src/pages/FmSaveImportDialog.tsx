@@ -107,7 +107,7 @@ function compareNullable(a: string | number | null | undefined, b: string | numb
 
 export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const { t, lang } = useI18n()
-  const { players, activeClub, activeSave, linkClubToSave, savePlayer, shortlist, recordHistory, unshortlist } = useStore()
+  const { players, activeClub, activeSave, linkClubToSave, savePlayers: storePlayers, shortlist, recordHistory, unshortlist } = useStore()
   const [path, setPath] = useState<string | null>(null)
   const [summary, setSummary] = useState<SaveSummary | null>(null)
   const [clubId, setClubId] = useState<number | null>(null)
@@ -226,9 +226,9 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
     try {
       let created = 0
       let updated = 0
-      const imported: ImportedPlayer[] = []
+      const saved = await storePlayers(plan.actions.map((a) => a.player))
+      const imported: ImportedPlayer[] = plan.actions.map((a, i) => ({ source: a.source, playerId: saved[i].id }))
       for (const a of plan.actions) {
-        imported.push({ source: a.source, playerId: (await savePlayer(a.player)).id })
         if (a.kind === 'create') created++
         else updated++
       }

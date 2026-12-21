@@ -1,3 +1,4 @@
+mod db;
 mod fm_save;
 mod fm_screen;
 mod scout_archive;
@@ -602,7 +603,8 @@ pub fn run() {
       fm_frame_cache_info,
       fm_frame_cache_clear,
       fm_watch_save,
-      fm_unwatch_save
+      fm_unwatch_save,
+      db::db_transaction
     ])
     .plugin(
       tauri_plugin_global_shortcut::Builder::new()
