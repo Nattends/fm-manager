@@ -1,3 +1,5 @@
+<img src="public/favicon.svg" alt="" width="96">
+
 # FM27 Manager
 
 [![Release](https://img.shields.io/github/v/release/Nattends/fm-manager?style=flat-square&sort=semver)](https://github.com/Nattends/fm-manager/releases/latest)

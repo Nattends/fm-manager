@@ -1,24 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Matte dark graphite background -->
-  <rect width="1024" height="1024" fill="#111317"/>
-
-  <!-- Minimalist Pitch Halfway Line (very understated) -->
-  <line x1="216" y1="512" x2="808" y2="512"
-        stroke="#272B33" stroke-width="14" stroke-linecap="round"/>
-
-  <!-- Crisp Geometric Center Circle -->
-  <circle cx="512" cy="512" r="236"
-          fill="none" stroke="#E5E7EB" stroke-width="26"/>
-
-  <!-- Clean mask gap where the rising tactical/value line exits the circle -->
-  <!-- Single unified tactical pass / Moneyball value curve -->
-  <polyline points="274,640 434,536 534,580 734,328"
-            fill="none" stroke="#111317" stroke-width="64"
-            stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="274,640 434,536 534,580 734,328"
-            fill="none" stroke="#FFFFFF" stroke-width="28"
-            stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- Single understated muted-gold accent dot at the peak (optimal value / finish) -->
-  <circle cx="734" cy="328" r="34" fill="#E5A93B"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#161A1D"/>
+  <path d="M256.0 76.0L442.4 211.4L371.2 430.6L140.8 430.6L69.6 211.4Z" fill="none" stroke="#F1F4F7" stroke-width="30" stroke-linejoin="round"/>
+  <path d="M256.0 132.0L324.5 249.8L331.2 375.6L206.6 340.0L138.1 233.7Z" fill="#579DFF" stroke="#579DFF" stroke-width="20" stroke-linejoin="round"/>
 </svg>

@@ -93,9 +93,7 @@ export function AppSidebar({
     <>
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-primary/30 bg-info-soft text-[10px] font-bold tracking-tight text-info-text">
-            FM
-          </span>
+          <img src="/favicon.svg" alt="" className="size-6 shrink-0" />
           <span className="truncate text-[13px] font-semibold tracking-tight text-foreground">
             FM27 Manager
           </span>
