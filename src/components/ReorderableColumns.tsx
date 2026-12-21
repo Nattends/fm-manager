@@ -82,7 +82,7 @@ export function ColumnDnd({ onMove, labelOf, children }: {
       {children}
       <DragOverlay dropAnimation={null}>
         {active !== null && (
-          <div className="pointer-events-none w-max rounded-md border border-[#579DFF]/80 bg-popover px-2.5 py-1 text-xs font-semibold shadow-2xl">
+          <div className="pointer-events-none w-max rounded-md border border-primary/80 bg-popover px-2.5 py-1 text-xs font-semibold shadow-2xl">
             {labelOf(active)}
           </div>
         )}
@@ -280,7 +280,7 @@ export function ReorderableTh({ columnId, className, children, colWidths, resize
           'relative touch-none select-none',
           width && 'overflow-hidden text-ellipsis',
           !resizeOnly && drag.isDragging && 'opacity-40',
-          !resizeOnly && drop.isOver && !drag.isDragging && 'bg-[#1C2B41]/80 shadow-[inset_2px_0_0_#579DFF]',
+          !resizeOnly && drop.isOver && !drag.isDragging && 'bg-info-soft/80 shadow-[inset_2px_0_0_var(--color-primary)]',
           className,
         )}>
         {children}
@@ -288,7 +288,7 @@ export function ReorderableTh({ columnId, className, children, colWidths, resize
           <span onPointerDown={startResize} onClick={(e) => e.stopPropagation()}
             title={t.columns.resizeHint} role="separator" aria-orientation="vertical" aria-label={t.columns.resizeHint}
             className="group absolute inset-y-0 right-0 z-10 block w-3 cursor-col-resize">
-            <span className="absolute inset-y-0 right-0 w-0.5 rounded-full bg-[#DEE4EA]/60 transition-colors group-hover:bg-[#DEE4EA]" />
+            <span className="absolute inset-y-0 right-0 w-0.5 rounded-full bg-foreground/60 transition-colors group-hover:bg-foreground" />
           </span>
         )}
       </th>

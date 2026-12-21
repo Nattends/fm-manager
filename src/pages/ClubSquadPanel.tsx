@@ -97,13 +97,13 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
       onHide={shownCount > 1 ? () => toggle(key, false) : undefined}
       hiddenColumns={hiddenColumns}
       onShow={(id) => toggle(id, true)}
-      className={cn('cursor-pointer px-2 py-1.5 font-semibold select-none transition-colors hover:text-[#DEE4EA]',
-        opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]',
+      className={cn('cursor-pointer px-2 py-1.5 font-semibold select-none transition-colors hover:text-foreground',
+        opts.right ? 'text-right' : 'text-left', key === sort && 'text-info-text',
         // « hidden » remplace la classe responsive : sinon la variante container query réafficherait la colonne sur un volet large
         isHidden(key) ? 'hidden' : opts.className)}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
-        {key === sort && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
+        {key === sort && (down ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
       </span>
     </ReorderableTh>
   )
@@ -156,7 +156,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
         <>
           <p className="px-4 pb-1.5 text-[11px] text-muted-foreground">{t.leagues.squad.hint}</p>
           <table {...fixedTable} className={cn('min-w-full w-full text-[12.5px]', fixedTable.className)}>
-            <thead className="sticky top-0 z-10 bg-[#161A1D] text-[10.5px] tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
+            <thead className="sticky top-0 z-10 bg-surface-sunken text-[10.5px] tracking-wider text-subtlest uppercase shadow-[0_1px_0_0_var(--border)]">
               <tr className="border-y border-border">
                 {th(t.leagues.squad.col.name, 'name', { className: 'pl-4' })}
                 {th(t.squad.col.age, 'age', { right: true })}
@@ -185,7 +185,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                   <Fragment key={p.index}>
                     {header && (
                       <tr>
-                        <td colSpan={11} className="bg-[#161A1D]/70 px-4 pt-2.5 pb-1 text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+                        <td colSpan={11} className="bg-surface-sunken/70 px-4 pt-2.5 pb-1 text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">
                           {t.leagues.squad.group[group]}
                           <span className="ml-1.5 font-normal tabular-nums">{rows.filter((x) => groupOf(x) === group).length}</span>
                         </td>
@@ -193,7 +193,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                     )}
                     <tr onClick={() => setSelected(p)} tabIndex={0}
                       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setSelected(p) }}
-                      className={cn('cursor-pointer border-b border-border/40 transition-colors hover:bg-[#2C333A]/65', r.loan === 'out' && 'text-slate-400')}>
+                      className={cn('cursor-pointer border-b border-border/40 transition-colors hover:bg-secondary/65', r.loan === 'out' && 'text-slate-400')}>
                       <td className={cn('max-w-0 py-1 pr-2 pl-3', cellWidth('name'))}>
                         <span className="flex min-w-0 items-center gap-1.5">
                           <ShortlistStar on={on} onToggle={() => shortlist.toggle(scoutKey(p))} />

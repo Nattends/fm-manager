@@ -93,10 +93,10 @@ export function AppSidebar({
     <>
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-[#579DFF]/30 bg-[#1C2B41] text-[10px] font-bold tracking-tight text-[#85B8FF]">
+          <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-primary/30 bg-info-soft text-[10px] font-bold tracking-tight text-info-text">
             FM
           </span>
-          <span className="truncate text-[13px] font-semibold tracking-tight text-[#DEE4EA]">
+          <span className="truncate text-[13px] font-semibold tracking-tight text-foreground">
             FM27 Manager
           </span>
         </div>
@@ -105,7 +105,7 @@ export function AppSidebar({
           onClick={inDrawer ? onCloseDrawer : onToggleCollapse}
           title={inDrawer ? t.nav.closeMenu : t.nav.collapseSidebar}
           aria-label={inDrawer ? t.nav.closeMenu : t.nav.collapseSidebar}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-[#9FADBC] transition-colors hover:bg-[#2C333A]/70 hover:text-[#DEE4EA]"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground"
         >
           {inDrawer ? <XIcon className="size-4" /> : <PanelLeftCloseIcon className="size-4" />}
         </button>
@@ -122,7 +122,7 @@ export function AppSidebar({
           const Icon = SECTION_ICONS[s]
           return (
             <div key={s} className="space-y-0.5">
-              <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#738496]">
+              <div className="flex items-center gap-1.5 px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-subtlest">
                 <Icon className="size-3 shrink-0 opacity-80" />
                 <span className="truncate">{t.nav.section[s]}</span>
               </div>
@@ -137,14 +137,14 @@ export function AppSidebar({
                     className={cn(
                       'relative flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors',
                       active
-                        ? 'bg-[#1C2B41] font-semibold text-[#85B8FF]'
-                        : 'text-[#9FADBC] hover:bg-[#2C333A]/70 hover:text-[#DEE4EA]',
+                        ? 'bg-info-soft font-semibold text-info-text'
+                        : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
                     )}
                   >
                     {active && (
                       <span
                         aria-hidden="true"
-                        className="absolute top-1 bottom-1 left-0 w-[3px] rounded-r bg-[#579DFF]"
+                        className="absolute top-1 bottom-1 left-0 w-[3px] rounded-r bg-primary"
                       />
                     )}
                     <span className="truncate">{t.nav.sub[sub]}</span>
@@ -167,18 +167,18 @@ export function AppSidebar({
           >
             <div className="flex w-full items-center gap-2">
               {refreshing ? (
-                <Loader2Icon className="size-3.5 shrink-0 animate-spin text-[#579DFF]" />
+                <Loader2Icon className="size-3.5 shrink-0 animate-spin text-primary" />
               ) : (
-                <span className="size-2 shrink-0 rounded-full bg-[#4BCE97]" aria-hidden="true" />
+                <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
               )}
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#DEE4EA]">
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                 {refreshing ? t.settings.refreshing : t.nav.quickRefresh}
               </span>
-              {!refreshing && <RefreshCwIcon className="size-3.5 shrink-0 text-[#738496]" />}
+              {!refreshing && <RefreshCwIcon className="size-3.5 shrink-0 text-subtlest" />}
             </div>
             {backgroundStatus && (
-              <div className="flex w-full items-center gap-1.5 text-[10.5px] text-[#9FADBC] tabular-nums">
-                <Loader2Icon className="size-3 shrink-0 animate-spin text-[#579DFF]" />
+              <div className="flex w-full items-center gap-1.5 text-[10.5px] text-muted-foreground tabular-nums">
+                <Loader2Icon className="size-3 shrink-0 animate-spin text-primary" />
                 <span className="min-w-0 truncate">{backgroundStatus}</span>
               </div>
             )}
@@ -191,13 +191,13 @@ export function AppSidebar({
   return (
     <>
       {isExpandedDocked && (
-        <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-[#161A1D]">
+        <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-surface-sunken">
           {renderExpanded(false)}
         </aside>
       )}
 
       {isRailDocked && (
-        <aside className="flex h-full w-14 shrink-0 flex-col items-center border-r border-border bg-[#161A1D] py-2.5">
+        <aside className="flex h-full w-14 shrink-0 flex-col items-center border-r border-border bg-surface-sunken py-2.5">
           <div className="flex shrink-0 flex-col items-center gap-2">
             {ready && <ClubSwitcher variant="rail" />}
             <Tooltip>
@@ -206,7 +206,7 @@ export function AppSidebar({
                   type="button"
                   onClick={mode === 'full' ? onToggleCollapse : onOpenDrawer}
                   aria-label={t.nav.expandSidebar}
-                  className="flex size-8 items-center justify-center rounded-md text-[#9FADBC] transition-colors hover:bg-[#2C333A]/70 hover:text-[#DEE4EA]"
+                  className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground"
                 >
                   <ChevronsRightIcon className="size-4" />
                 </button>
@@ -232,14 +232,14 @@ export function AppSidebar({
                       className={cn(
                         'relative flex size-10 items-center justify-center rounded-md transition-colors',
                         active
-                          ? 'bg-[#1C2B41] text-[#85B8FF]'
-                          : 'text-[#9FADBC] hover:bg-[#2C333A]/70 hover:text-[#DEE4EA]',
+                          ? 'bg-info-soft text-info-text'
+                          : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
                       )}
                     >
                       {active && (
                         <span
                           aria-hidden="true"
-                          className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-[#579DFF]"
+                          className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-primary"
                         />
                       )}
                       <Icon className="size-4" />
@@ -260,10 +260,10 @@ export function AppSidebar({
                     onClick={onQuickRefresh}
                     disabled={refreshing}
                     aria-label={t.nav.quickRefreshTitle}
-                    className="relative flex size-9 items-center justify-center rounded-lg border border-border bg-card text-[#9FADBC] transition-colors hover:bg-secondary hover:text-[#DEE4EA] disabled:opacity-60"
+                    className="relative flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-60"
                   >
                     {refreshing ? (
-                      <RefreshCwIcon className="size-4 animate-spin text-[#579DFF]" />
+                      <RefreshCwIcon className="size-4 animate-spin text-primary" />
                     ) : (
                       <RefreshCwIcon className="size-4" />
                     )}
@@ -271,7 +271,7 @@ export function AppSidebar({
                       aria-hidden="true"
                       className={cn(
                         'absolute top-1 right-1 size-1.5 rounded-full',
-                        refreshing || backgroundStatus ? 'animate-pulse bg-[#579DFF]' : 'bg-[#4BCE97]',
+                        refreshing || backgroundStatus ? 'animate-pulse bg-primary' : 'bg-success',
                       )}
                     />
                   </button>
@@ -300,7 +300,7 @@ export function AppSidebar({
             role="dialog"
             aria-modal="true"
             aria-label={t.nav.subtitle}
-            className="relative z-10 flex h-full w-[264px] max-w-[85vw] flex-col border-r border-border bg-[#161A1D] shadow-2xl shadow-black/60 animate-in slide-in-from-left-4 duration-150"
+            className="relative z-10 flex h-full w-[264px] max-w-[85vw] flex-col border-r border-border bg-surface-sunken shadow-2xl shadow-black/60 animate-in slide-in-from-left-4 duration-150"
           >
             {renderExpanded(true)}
           </aside>

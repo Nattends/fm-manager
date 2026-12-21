@@ -37,7 +37,6 @@
   --surface-overlay: #282E33;
   --surface-hovered: #2C333A;
   --border-strong: #38414A;
-  --text-subtlest: #738496;
 }
 
 @theme inline {
@@ -65,12 +64,59 @@
   --color-surface-overlay: var(--surface-overlay);
   --color-surface-hovered: var(--surface-hovered);
   --color-border-strong: var(--border-strong);
-  --color-text-subtlest: var(--text-subtlest);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/*
+ * Couleurs sémantiques : classes bg-success-soft, text-warning-text, ring-teal/40… Pour chaque teinte : la couleur
+ * vive, -text (texte sur fond teinté), -soft (fond teinté), -faint (fond plus discret), -line (bordure).
+ */
+@theme {
+  --color-subtlest: #738496;       /* texte le plus discret */
+  --color-surface-raised: #262C32;
+  --color-border-hover: #596773;
+
+  --color-info-text: #85B8FF;      /* la couleur vive est primary */
+  --color-info-soft: #1C2B41;
+
+  --color-success: #4BCE97;
+  --color-success-text: #7EE2B8;
+  --color-success-soft: #164B35;
+  --color-success-line: #2B5B47;
+
+  --color-warning: #F5CD47;
+  --color-warning-text: #F8E6A0;
+  --color-warning-soft: #533F04;
+  --color-warning-faint: #332E1B;
+  --color-warning-line: #5A4E23;
+
+  --color-danger-text: #FD9891;    /* la couleur vive est destructive */
+  --color-danger-soft: #5D1F1A;
+  --color-danger-faint: #42221F;
+  --color-danger-line: #6E3430;
+
+  --color-teal: #6CC3E0;
+  --color-teal-text: #9DD9EE;
+  --color-teal-soft: #164555;
+  --color-teal-line: #2A5366;
+
+  --color-lime: #94C748;
+  --color-lime-text: #B3E88F;
+  --color-lime-soft: #223B24;
+  --color-lime-line: #7AC74F;
+  --color-lime-bright: #B3DF72;
+
+  --color-orange: #FEA362;
+  --color-orange-text: #FEC195;
+  --color-orange-soft: #492912;
+
+  --color-purple: #9F8FEF;
+  --color-purple-text: #B8ACF6;
+  --color-purple-soft: #352C63;
 }
 
 @layer base {
@@ -91,7 +137,7 @@
   }
   ::selection {
     background-color: rgb(87 157 255 / 0.28);
-    color: #DEE4EA;
+    color: var(--foreground);
   }
   input, textarea {
     user-select: text;
@@ -102,7 +148,7 @@
   /* Barres de défilement fines et discrètes (WebView2 Chromium + Firefox). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #38414A transparent;
+    scrollbar-color: var(--border-strong) transparent;
   }
   ::-webkit-scrollbar {
     width: 6px;
@@ -112,11 +158,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background-color: #38414A;
+    background-color: var(--border-strong);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background-color: #596773;
+    background-color: var(--color-border-hover);
   }
   ::-webkit-scrollbar-corner {
     background: transparent;

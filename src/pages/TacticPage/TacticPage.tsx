@@ -339,17 +339,17 @@ export function TacticPage() {
             <div className="flex flex-wrap items-center justify-end gap-1.5">
               {/* CTA principal : Tactique optimale en bleu Atlassian */}
               <Button size="sm"
-                className="h-8 border-transparent bg-[#579DFF] px-2.5 text-xs font-semibold text-[#1D2125] hover:bg-[#85B8FF]"
+                className="h-8 border-transparent bg-primary px-2.5 text-xs font-semibold text-background hover:bg-info-text"
                 onClick={createOptimal} disabled={optimizing} title={t.tactic.optimalTitle}>
                 {optimizing ? <Loader2Icon className="size-3.5 animate-spin" /> : <TrophyIcon className="size-3.5" />}
                 <span className="max-xl:sr-only">{optimizing ? t.tactic.optimalComputing : t.tactic.optimal}</span>
               </Button>
               <Button variant="secondary" size="sm" className="h-8 px-2.5 text-xs" onClick={bestXi} title={t.tactic.bestTitle}>
-                <SparklesIcon className="size-3.5 text-[#F5CD47]" />
+                <SparklesIcon className="size-3.5 text-warning" />
                 <span className={TOOL_LABEL}>{t.tactic.best}</span>
               </Button>
               <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={fillXi} disabled={emptySlots === 0} title={t.tactic.fillTitle}>
-                <WandIcon className="size-3.5 text-[#7EE2B8]" />
+                <WandIcon className="size-3.5 text-success-text" />
                 <span className={TOOL_LABEL}>{t.tactic.fill}</span>
               </Button>
               {/* panneau masqué : la note du XI reste visible dans la barre */}
@@ -372,23 +372,23 @@ export function TacticPage() {
                   <Trash2Icon className="size-3.5" />
                 </Button>
               )}
-              <span className="inline-flex h-8 items-center gap-1 px-1 text-xs text-[#9FADBC]" title={t.tactic.autoSaveTitle}>
-                {dirty ? <Loader2Icon className="size-3.5 animate-spin text-[#85B8FF]" /> : <CheckIcon className="size-3.5 text-[#7EE2B8]" />}
+              <span className="inline-flex h-8 items-center gap-1 px-1 text-xs text-muted-foreground" title={t.tactic.autoSaveTitle}>
+                {dirty ? <Loader2Icon className="size-3.5 animate-spin text-info-text" /> : <CheckIcon className="size-3.5 text-success-text" />}
                 <span className={TOOL_LABEL}>{dirty ? t.tactic.autoSaving : t.common.saved}</span>
               </span>
             </div>
           }>
           <Select value={draft.id !== undefined ? String(draft.id) : NEW_TACTIC} onValueChange={select}>
-            <SelectTrigger size="sm" className="h-8 w-36 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="h-8 w-36 border-border-strong bg-surface-sunken text-foreground sm:w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               {tactics.map((tc) => <SelectItem key={tc.id} value={String(tc.id)}>{tc.name}</SelectItem>)}
               {draft.id === undefined && <SelectItem value={NEW_TACTIC}>{draft.name || t.tactic.defaultName}</SelectItem>}
               {draft.id !== undefined && <SelectItem value={NEW_TACTIC}>{t.tactic.newTactic}</SelectItem>}
             </SelectContent>
           </Select>
-          <Input className="h-8 w-32 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
+          <Input className="h-8 w-32 border-border-strong bg-surface-sunken text-foreground sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
           <Select value={layout.presetId} onValueChange={(v) => updateView(phase, remapSlots(view, getFormation(v), roles))}>
-            <SelectTrigger size="sm" className="h-8 w-32 border-[#38414A] bg-[#161A1D] text-[#DEE4EA] sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="h-8 w-32 border-border-strong bg-surface-sunken text-foreground sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
             <SelectContent>
               {layout.presetId === CUSTOM_FORMATION_ID && (
                 <SelectItem value={CUSTOM_FORMATION_ID} disabled>{t.customFormation(layout.shape)}</SelectItem>
@@ -397,21 +397,21 @@ export function TacticPage() {
             </SelectContent>
           </Select>
           <ToggleGroup type="single" size="sm" value={phaseView} title={t.tactic.phaseTitle}
-            className="gap-0.5 rounded-lg border border-border bg-[#161A1D] p-0.5"
+            className="gap-0.5 rounded-lg border border-border bg-surface-sunken p-0.5"
             onValueChange={(v) => v && setPhaseView(v as PhaseView)}>
-            <ToggleGroupItem value="ip" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#164B35] data-[state=on]:text-[#7EE2B8] data-[state=on]:shadow-xs sm:px-2.5">
+            <ToggleGroupItem value="ip" className="h-6.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-success-soft data-[state=on]:text-success-text data-[state=on]:shadow-xs sm:px-2.5">
               {t.tactic.phase.ip}
             </ToggleGroupItem>
-            <ToggleGroupItem value="oop" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#164555] data-[state=on]:text-[#9DD9EE] data-[state=on]:shadow-xs sm:px-2.5">
+            <ToggleGroupItem value="oop" className="h-6.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-teal-soft data-[state=on]:text-teal-text data-[state=on]:shadow-xs sm:px-2.5">
               {t.tactic.phase.oop}
             </ToggleGroupItem>
-            <ToggleGroupItem value="both" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#2C333A] data-[state=on]:text-[#DEE4EA] sm:px-2.5" title={t.tactic.bothPhasesTitle}>
+            <ToggleGroupItem value="both" className="h-6.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-secondary data-[state=on]:text-foreground sm:px-2.5" title={t.tactic.bothPhasesTitle}>
               <ColumnsIcon />{t.tactic.bothPhases}
             </ToggleGroupItem>
-            <ToggleGroupItem value="combined" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#2C333A] data-[state=on]:text-[#DEE4EA] sm:px-2.5" title={t.tactic.combinedTitle}>
+            <ToggleGroupItem value="combined" className="h-6.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-secondary data-[state=on]:text-foreground sm:px-2.5" title={t.tactic.combinedTitle}>
               <LayersIcon />{t.tactic.combined}
             </ToggleGroupItem>
-            <ToggleGroupItem value="visualizer" className="h-6.5 rounded-md px-2 text-xs text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA] data-[state=on]:bg-[#1C2B41] data-[state=on]:text-[#85B8FF] sm:px-2.5" title={t.tactic.visualizerTitle}>
+            <ToggleGroupItem value="visualizer" className="h-6.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground data-[state=on]:bg-info-soft data-[state=on]:text-info-text sm:px-2.5" title={t.tactic.visualizerTitle}>
               <RadarIcon />{t.tactic.visualizer}
             </ToggleGroupItem>
           </ToggleGroup>
@@ -454,9 +454,9 @@ export function TacticPage() {
 
             {/* HUD flottant d'utilitaires en bas à gauche du terrain (à l'écart de la carte GK centrée) */}
             {!visualizer && (
-              <div className="pointer-events-auto absolute bottom-2.5 left-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-wrap items-center gap-0.5 rounded-md border border-[#38414A] bg-[#282E33]/92 px-1.5 py-1 shadow-lg backdrop-blur-md">
+              <div className="pointer-events-auto absolute bottom-2.5 left-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-wrap items-center gap-0.5 rounded-md border border-border-strong bg-popover/92 px-1.5 py-1 shadow-lg backdrop-blur-md">
                 <Button variant={allPinned ? 'secondary' : 'ghost'} size="sm"
-                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', allPinned ? 'bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80' : 'text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]')}
+                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', allPinned ? 'bg-info-soft text-info-text hover:bg-info-soft/80' : 'text-muted-foreground hover:bg-border-strong/60 hover:text-foreground')}
                   onClick={() => update({ slots: setAllPinned(draft.slots, !allPinned, roles) })}
                   title={allPinned ? t.tactic.unpinAllTitle : t.tactic.pinAllTitle}>
                   {allPinned ? <LockIcon className="size-3" /> : <LockOpenIcon className="size-3" />}
@@ -464,14 +464,14 @@ export function TacticPage() {
                 </Button>
                 {phaseView !== 'ip' && (
                   <Button variant="ghost" size="sm"
-                    className="h-6 gap-1 rounded px-2 text-[11px] text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]"
+                    className="h-6 gap-1 rounded px-2 text-[11px] text-muted-foreground hover:bg-border-strong/60 hover:text-foreground"
                     onClick={() => update({ slots: copyInPossession(draft.slots) })} title={t.tactic.copyFromIpTitle}>
                     <CopyIcon className="size-3" />
                     <span>{t.tactic.copyFromIp}</span>
                   </Button>
                 )}
                 <Button variant={showPanel && tab === 'instructions' ? 'secondary' : 'ghost'} size="sm"
-                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', showPanel && tab === 'instructions' ? 'bg-[#164B35] text-[#7EE2B8] hover:bg-[#164B35]/80' : 'text-[#9FADBC] hover:bg-[#38414A]/60 hover:text-[#DEE4EA]')}
+                  className={cn('h-6 gap-1 rounded px-2 text-[11px]', showPanel && tab === 'instructions' ? 'bg-success-soft text-success-text hover:bg-success-soft/80' : 'text-muted-foreground hover:bg-border-strong/60 hover:text-foreground')}
                   onClick={() => {
                     setTab('instructions')
                     if (overlay) setPanelOpen(true)
@@ -480,9 +480,9 @@ export function TacticPage() {
                   <SlidersHorizontalIcon className="size-3" />
                   <span>{t.tactic.instructions}</span>
                 </Button>
-                <div className="mx-0.5 h-3.5 w-px bg-[#38414A]" />
+                <div className="mx-0.5 h-3.5 w-px bg-border-strong" />
                 <Button variant="ghost" size="sm"
-                  className="h-6 gap-1 rounded px-2 text-[11px] text-[#9FADBC] hover:bg-[#42221F] hover:text-[#FD9891]"
+                  className="h-6 gap-1 rounded px-2 text-[11px] text-muted-foreground hover:bg-danger-faint hover:text-danger-text"
                   onClick={clearXi} title={t.tactic.resetTitle}>
                   <EraserIcon className="size-3" />
                   <span>{t.tactic.reset}</span>
@@ -497,13 +497,13 @@ export function TacticPage() {
                 'flex min-h-0 shrink-0 flex-col',
                 // écran vertical : volet inférieur redimensionnable ; 1440p : colonne fixe à droite
                 stacked ? 'min-h-[180px] w-full bg-background/95' : 'w-[370px] gap-3',
-                overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-[#38414A] bg-[#22272B]/96 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
+                overlay && 'absolute top-3 right-3 bottom-3 z-30 max-w-[calc(100%-1.5rem)] rounded-xl border border-border-strong bg-card/96 p-3 shadow-2xl backdrop-blur animate-in slide-in-from-right-8 fade-in-0',
               )}>
               {stacked && <ResizeHandle onPointerDown={startPanelResize} title={t.common.resizePane} />}
               <div className={cn('flex min-h-0 flex-1 flex-col gap-2.5', stacked && 'p-3 pt-2')}>
                 <SummaryPanel summary={summary} compact={stacked} />
                 <Tabs value={tab} onValueChange={(v) => setTab(v as PanelTab)} className="min-h-0 flex-1 gap-0 overflow-hidden rounded-lg border border-border bg-card">
-                  <TabsList variant="line" className="w-full shrink-0 justify-start overflow-x-auto border-b border-border bg-[#161A1D]/70 px-1.5">
+                  <TabsList variant="line" className="w-full shrink-0 justify-start overflow-x-auto border-b border-border bg-surface-sunken/70 px-1.5">
                     <TabsTrigger value="squad" className="flex-none px-2 text-xs">{t.tactic.squad}</TabsTrigger>
                     <TabsTrigger value="backups" className="flex-none px-2 text-xs" title={t.tactic.backupsTitle}>{t.tactic.backups}</TabsTrigger>
                     <TabsTrigger value="unused" className="flex-none px-2 text-xs">{t.tactic.unused(unused.length)}</TabsTrigger>
@@ -552,16 +552,16 @@ export function TacticPage() {
 
       <DragOverlay dropAnimation={null}>
         {dragged?.kind === 'player' && (
-          <div className="pointer-events-none flex w-max items-center gap-2 rounded-lg border border-[#F5CD47] bg-[#282E33] px-2.5 py-1.5 text-sm font-semibold text-[#DEE4EA] shadow-2xl">
+          <div className="pointer-events-none flex w-max items-center gap-2 rounded-lg border border-warning bg-popover px-2.5 py-1.5 text-sm font-semibold text-foreground shadow-2xl">
             {dragged.player.name}
           </div>
         )}
         {dragged?.kind === 'card' && (
-          <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-[#579DFF] bg-[#282E33] px-2.5 py-1.5 text-sm text-[#DEE4EA] shadow-2xl">
+          <div className="pointer-events-none flex items-center gap-2 rounded-lg border border-primary bg-popover px-2.5 py-1.5 text-sm text-foreground shadow-2xl">
             <PositionChip position={dragged.slot.slot.position} />
             <span>{roleName(dragged.slot.role)}</span>
             {dragged.slot.starter && (
-              <span className="text-[#9FADBC]">· {dragged.slot.starter.player.name}</span>
+              <span className="text-muted-foreground">· {dragged.slot.starter.player.name}</span>
             )}
           </div>
         )}

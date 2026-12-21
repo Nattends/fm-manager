@@ -43,7 +43,7 @@ export function buildColumnDefs({ t, lang, db, params, ownClub, slotText, level,
           <span className="inline-flex items-center gap-1.5 font-medium">
             <button type="button" title={on ? t.scouting.shortlistRemove : t.scouting.shortlistAdd} aria-pressed={on}
               onClick={(e) => { e.stopPropagation(); shortlist.toggle(scoutKey(p)) }}
-              className={cn('shrink-0 rounded p-0.5 text-[#738496] hover:text-amber-300', on && 'text-amber-300')}>
+              className={cn('shrink-0 rounded p-0.5 text-subtlest hover:text-amber-300', on && 'text-amber-300')}>
               <StarIcon className={cn('size-4', on && 'fill-current')} />
             </button>
             {p.nationality && <Flag code={p.nationality} />}{p.name}
@@ -56,7 +56,7 @@ export function buildColumnDefs({ t, lang, db, params, ownClub, slotText, level,
       id: 'position', label: t.moneyball.col.position,
       cell: ({ player: p }) => {
         const pos = primaryPosition(p)
-        return pos ? <PositionChip position={pos} /> : <span className="text-[#738496]">–</span>
+        return pos ? <PositionChip position={pos} /> : <span className="text-subtlest">–</span>
       },
     },
     {

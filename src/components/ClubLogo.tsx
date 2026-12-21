@@ -62,7 +62,7 @@ export function PlayerClub({ player, size = 18, className, onOwnerClick, onDesti
   const destination = player.club || t.player.onLoan
   const ownerLabel = `${owner} — ${t.leagues.showSquad}`
   const destinationLabel = `${destination} — ${t.leagues.showSquad}`
-  const linkClass = 'rounded text-left transition-colors hover:text-[#85B8FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#579DFF]'
+  const linkClass = 'rounded text-left transition-colors hover:text-info-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
   if (player.onLoan) {
     return (
       <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)} title={`${owner} → ${t.player.loanedTo(player.club)}`}>
@@ -77,7 +77,7 @@ export function PlayerClub({ player, size = 18, className, onOwnerClick, onDesti
           <button type="button" onClick={onDestinationClick} title={destinationLabel} aria-label={destinationLabel}
             className={cn('group inline-flex min-w-0 items-center gap-1.5', linkClass)}>
             <ClubLogo name={player.club} size={size} />
-            <span className="truncate text-cyan-200 transition-colors group-hover:text-[#85B8FF]">{destination}</span>
+            <span className="truncate text-cyan-200 transition-colors group-hover:text-info-text">{destination}</span>
           </button>
         ) : (
           <>

@@ -4,10 +4,10 @@ import type { LineColorKey } from '@/components/styles'
 
 /** Accent supérieur de 3px sur chaque carte de poste (palette Atlassian Dark). */
 export const LINE_TOP_ACCENT: Record<LineColorKey, string> = {
-  goalkeeper: 'bg-[#F5CD47]',
-  defence: 'bg-[#579DFF]',
-  midfield: 'bg-[#4BCE97]',
-  attack: 'bg-[#F87168]',
+  goalkeeper: 'bg-warning',
+  defence: 'bg-primary',
+  midfield: 'bg-success',
+  attack: 'bg-destructive',
 }
 
 export const BENCH_ID = 'bench'

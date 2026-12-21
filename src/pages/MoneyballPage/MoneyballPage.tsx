@@ -288,7 +288,7 @@ export function MoneyballPage() {
                 {CRITERIA.map((c) => (
                   <label key={c} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" title={criterionHelp(t, c, params)}>
                     <span className="text-foreground/85">{t.moneyball.col[c]}</span>
-                    <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-[#579DFF]"
+                    <input type="range" min={0} max={2} step={0.25} value={weights[c]} className="accent-primary"
                       onChange={(e) => setWeights({ ...weights, [c]: Number(e.target.value) })} />
                     <span className="text-right tabular-nums">×{weights[c]}</span>
                   </label>
@@ -361,7 +361,7 @@ export function MoneyballPage() {
           <Switch checked={hideLoaned} onCheckedChange={setHideLoaned} />{t.scouting.hideLoaned}
         </label>
         <Button variant="outline" size="sm"
-          className={cn('h-8', onlyShortlist && 'border-[#579DFF]/50 bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80 hover:text-[#85B8FF]')}
+          className={cn('h-8', onlyShortlist && 'border-primary/50 bg-info-soft text-info-text hover:bg-info-soft/80 hover:text-info-text')}
           aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
           <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
         </Button>
@@ -370,8 +370,8 @@ export function MoneyballPage() {
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
         <div className={cn('min-h-0 w-full min-w-0 flex-1 overflow-auto bg-background transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
           {stale && (
-            <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/95 px-2.5 py-1 text-xs text-[#9FADBC] shadow-md ring-1 ring-border">
-              <Loader2Icon className="size-3.5 animate-spin text-[#579DFF]" />{t.moneyball.computing}
+            <div className="pointer-events-none absolute top-2 right-4 z-30 flex items-center gap-1.5 rounded-md bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-md ring-1 ring-border">
+              <Loader2Icon className="size-3.5 animate-spin text-primary" />{t.moneyball.computing}
             </div>
           )}
           {!result ? (
@@ -381,7 +381,7 @@ export function MoneyballPage() {
               <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
                 labelOf={(id) => defOf(id).label}>
                 <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
-                  <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+                  <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">
                     <tr>
                       {columns.map((c) => {
                         const localKey = isLocalSort(c.id) ? c.id : null
@@ -397,13 +397,13 @@ export function MoneyballPage() {
                             className={cn(
                               'h-9 border-b border-border px-2.5 py-2 align-bottom leading-tight whitespace-nowrap',
                               c.right ? 'text-right' : 'text-left',
-                              (c.sort || localKey) && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
-                              active && 'text-[#85B8FF]',
-                              c.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
+                              (c.sort || localKey) && 'cursor-pointer transition-colors hover:text-foreground',
+                              active && 'text-info-text',
+                              c.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-surface-sunken',
                             )}>
                             <span className={cn('inline-flex items-center gap-1', c.right && 'flex-row-reverse')}>
                               {c.label}
-                              {active && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
+                              {active && (down ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
                             </span>
                           </ReorderableTh>
                         )
@@ -418,8 +418,8 @@ export function MoneyballPage() {
                           tabIndex={0}
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(row) } }}
                           className={cn(
-                            'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
-                            isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                            'group cursor-pointer transition-colors hover:bg-secondary/65',
+                            isSel && 'bg-info-soft/60 shadow-[inset_3px_0_0_var(--color-primary)]',
                           )}>
                           {columns.map((c) => (
                             <td key={c.id} className={cn(
@@ -428,7 +428,7 @@ export function MoneyballPage() {
                               c.right && 'text-right',
                               c.id === 'name' && cn(
                                 'sticky left-0 z-[1] border-r border-border/70 font-medium text-foreground transition-colors',
-                                isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                                isSel ? 'bg-info-soft shadow-[inset_3px_0_0_var(--color-primary)]' : 'bg-background group-hover:bg-surface-raised',
                               ),
                             )}>{c.cell(row)}</td>
                           ))}

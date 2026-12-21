@@ -172,7 +172,7 @@ export default function App() {
                     onClick={() => setDrawerOpen(true)}
                     title={t.nav.openMenu}
                     aria-label={t.nav.openMenu}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[#9FADBC] transition-colors hover:bg-secondary hover:text-[#DEE4EA]"
+                    className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                   >
                     <MenuIcon className="size-4" />
                   </button>
@@ -193,8 +193,8 @@ export default function App() {
                       className={cn(
                         'shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors',
                         active
-                          ? 'bg-[#1C2B41] font-semibold text-[#85B8FF]'
-                          : 'font-medium text-[#9FADBC] hover:bg-[#2C333A]/60 hover:text-[#DEE4EA]',
+                          ? 'bg-info-soft font-semibold text-info-text'
+                          : 'font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
                       )}
                     >
                       {t.nav.sub[sub]}
@@ -207,17 +207,17 @@ export default function App() {
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   {logoBulk ? (
                     <span
-                      className="flex size-7 items-center justify-center text-[#579DFF]"
+                      className="flex size-7 items-center justify-center text-primary"
                       title={t.clubs.logoProgress(logoBulk.done, logoBulk.total)}
                     >
                       <Loader2Icon className="size-3.5 animate-spin" />
                     </span>
                   ) : logos.searching && !photoSearching ? (
-                    <span className="flex size-7 items-center justify-center text-[#579DFF]" title={t.clubs.searchingLogo}>
+                    <span className="flex size-7 items-center justify-center text-primary" title={t.clubs.searchingLogo}>
                       <Loader2Icon className="size-3.5 animate-spin" />
                     </span>
                   ) : photoSearching && (
-                    <span className="flex size-7 items-center justify-center text-[#579DFF]" title={t.photo.searching}>
+                    <span className="flex size-7 items-center justify-center text-primary" title={t.photo.searching}>
                       <Loader2Icon className="size-3.5 animate-spin" />
                     </span>
                   )}
@@ -228,14 +228,14 @@ export default function App() {
                       disabled={refreshing}
                       title={t.nav.quickRefreshTitle}
                       aria-label={t.nav.quickRefreshTitle}
-                      className="relative flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[#9FADBC] transition-colors hover:bg-secondary hover:text-[#DEE4EA] disabled:opacity-60"
+                      className="relative flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-60"
                     >
-                      <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin text-[#579DFF]')} />
+                      <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin text-primary')} />
                       <span
                         aria-hidden="true"
                         className={cn(
                           'absolute top-1 right-1 size-1.5 rounded-full',
-                          refreshing ? 'animate-pulse bg-[#579DFF]' : 'bg-[#4BCE97]',
+                          refreshing ? 'animate-pulse bg-primary' : 'bg-success',
                         )}
                       />
                     </button>

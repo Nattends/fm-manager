@@ -168,12 +168,12 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
         hiddenColumns={hiddenColumns}
         onShow={(id) => toggle(id, true)}
         onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
-        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-[#DEE4EA]', active && 'text-[#85B8FF]', className, isHidden(key) && 'hidden')}>
+        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-foreground', active && 'text-info-text', className, isHidden(key) && 'hidden')}>
         <span className="inline-flex items-center gap-1">
           {label}
           {active && (desc
-            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+            ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
         </span>
       </ReorderableTh>
     )
@@ -259,7 +259,7 @@ export function FmImportDialog({ onClose }: { onClose: () => void }) {
 
               <div className="overflow-x-auto rounded-md border border-border">
                 <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-                  <thead className="bg-[#161A1D] text-left text-xs text-[#9FADBC]">
+                  <thead className="bg-surface-sunken text-left text-xs text-muted-foreground">
                     <tr>
                       {th('state', t.squad.col.status)}
                       {th('name', t.fmImport.nameCol)}

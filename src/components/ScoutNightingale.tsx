@@ -89,7 +89,7 @@ export function ScoutNightingale({ db, player: p, group }: { db: ScoutDb; player
               {([0.2, 0.4, 0.6, 0.8, 1] as const).map((f) => (
                 <g key={f} pointerEvents="none">
                   <circle cx={cx} cy={cy} r={radius * f} fill="none"
-                    className={f === 1 ? 'stroke-border' : 'stroke-[#596773]'} strokeOpacity={f === 1 ? 0.9 : 0.65}
+                    className={f === 1 ? 'stroke-border' : 'stroke-border-hover'} strokeOpacity={f === 1 ? 0.9 : 0.65}
                     strokeWidth={f === 1 ? 1 : 0.6} strokeDasharray={f === 1 ? undefined : '2 3'} />
                   {f < 1 && (
                     <text x={cx + 3} y={cy - radius * f + 9} className="fill-muted-foreground text-[8px] tabular-nums">

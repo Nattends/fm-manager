@@ -128,11 +128,11 @@ export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
           ) : variant === 'compact' ? (
             <button
               title={triggerTitle}
-              className="flex h-8 max-w-44 min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2 text-xs font-semibold text-[#DEE4EA] transition-colors hover:bg-secondary"
+              className="flex h-8 max-w-44 min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
             >
               <ClubLogo name={activeClub.name} size={20} />
               <span className="min-w-0 truncate">{activeClub.name}</span>
-              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-[#738496]" />
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-subtlest" />
             </button>
           ) : (
             <button
@@ -141,10 +141,10 @@ export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
             >
               <ClubLogo name={activeClub.name} size={26} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px] font-semibold leading-tight text-[#DEE4EA]">{activeClub.name}</div>
-                <div className="truncate text-[10.5px] leading-tight text-[#738496]">{activeSave ? activeSave.name : 'FM27'}</div>
+                <div className="truncate text-[13px] font-semibold leading-tight text-foreground">{activeClub.name}</div>
+                <div className="truncate text-[10.5px] leading-tight text-subtlest">{activeSave ? activeSave.name : 'FM27'}</div>
               </div>
-              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-[#738496]" />
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-subtlest" />
             </button>
           )}
         </DropdownMenuTrigger>
@@ -156,7 +156,7 @@ export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
                 <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
                   <ClubLogo name={c.name} size={20} />
                   <span className="flex-1 truncate">{c.name}</span>
-                  {c.id === activeClub.id && <CheckIcon className="text-[#579DFF]" />}
+                  {c.id === activeClub.id && <CheckIcon className="text-primary" />}
                 </DropdownMenuItem>
               ))}
             </>
@@ -167,14 +167,14 @@ export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
                 <DropdownMenuLabel className="flex items-center gap-1.5 py-1 text-[11px]" title={g.save?.path}>
                   {g.save ? (
                     <>
-                      <HardDriveIcon className={cn('size-3 shrink-0', g.save.id === activeSave?.id ? 'text-[#4BCE97]' : 'text-[#579DFF]/80')} />
-                      <span className="truncate font-semibold text-[#DEE4EA]">{g.save.name}</span>
+                      <HardDriveIcon className={cn('size-3 shrink-0', g.save.id === activeSave?.id ? 'text-success' : 'text-primary/80')} />
+                      <span className="truncate font-semibold text-foreground">{g.save.name}</span>
                       {defaultSaveName(g.save.path) !== g.save.name && (
-                        <span className="ml-auto max-w-24 truncate font-normal text-[#738496]">{saveFileName(g.save.path)}</span>
+                        <span className="ml-auto max-w-24 truncate font-normal text-subtlest">{saveFileName(g.save.path)}</span>
                       )}
                     </>
                   ) : (
-                    <span className="font-medium text-[#738496]">{t.saves.unlinked}</span>
+                    <span className="font-medium text-subtlest">{t.saves.unlinked}</span>
                   )}
                 </DropdownMenuLabel>
                 {g.clubs.length > 0 ? (
@@ -182,7 +182,7 @@ export function ClubSwitcher({ variant = 'sidebar' }: ClubSwitcherProps) {
                     <DropdownMenuItem key={c.id} onSelect={() => setActiveClub(c.id)}>
                       <ClubLogo name={c.name} size={20} />
                       <span className="flex-1 truncate">{c.name}</span>
-                      {c.id === activeClub.id && <CheckIcon className="text-[#579DFF]" />}
+                      {c.id === activeClub.id && <CheckIcon className="text-primary" />}
                     </DropdownMenuItem>
                   ))
                 ) : g.save && (

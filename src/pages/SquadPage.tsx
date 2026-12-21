@@ -175,7 +175,7 @@ export function SquadPage({ view }: { view: SquadView }) {
             <PlayerAvatar player={p} size={30} />
             <span className="min-w-0">
               <span title={loanOwner ? t.player.loanedFrom(loanOwner) : undefined}
-                className={cn('block truncate font-medium', loanOwner ? 'text-[#85B8FF]' : 'text-foreground')}>
+                className={cn('block truncate font-medium', loanOwner ? 'text-info-text' : 'text-foreground')}>
                 {p.name}
               </span>
               <Nationality value={p.nationality} className="flex text-[11px] text-muted-foreground" />
@@ -417,7 +417,7 @@ export function SquadPage({ view }: { view: SquadView }) {
           <ColumnDnd onMove={(from, to) => setColumnOrder((o) => moveColumn(o, from, to))}
             labelOf={(id) => String(table.getColumn(id)?.columnDef.header ?? id)}>
           <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
-            <thead className="sticky top-0 z-10 bg-[#161A1D]">
+            <thead className="sticky top-0 z-10 bg-surface-sunken">
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => {
@@ -428,16 +428,16 @@ export function SquadPage({ view }: { view: SquadView }) {
                         hiddenColumns={hiddenColumns}
                         onShow={(id) => table.getColumn(id)?.toggleVisibility(true)}
                         className={cn(
-                          'h-9 border-b border-border px-3 text-[10.5px] font-semibold tracking-wider whitespace-nowrap text-[#738496] uppercase',
+                          'h-9 border-b border-border px-3 text-[10.5px] font-semibold tracking-wider whitespace-nowrap text-subtlest uppercase',
                           NUMERIC.has(h.column.id) ? 'text-right' : 'text-left',
-                          h.column.getCanSort() && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
-                          sorted && 'text-[#85B8FF]',
-                          h.column.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
+                          h.column.getCanSort() && 'cursor-pointer transition-colors hover:text-foreground',
+                          sorted && 'text-info-text',
+                          h.column.id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-surface-sunken',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', NUMERIC.has(h.column.id) && 'flex-row-reverse')}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
-                          {sorted === 'asc' && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
-                          {sorted === 'desc' && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
+                          {sorted === 'asc' && <ArrowUpIcon className="size-3 text-primary" />}
+                          {sorted === 'desc' && <ArrowDownIcon className="size-3 text-primary" />}
                         </span>
                       </ReorderableTh>
                     )
@@ -453,8 +453,8 @@ export function SquadPage({ view }: { view: SquadView }) {
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(row.original.player.id) } }}
                     className={cn(
-                      'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
-                      isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                      'group cursor-pointer transition-colors hover:bg-secondary/65',
+                      isSel && 'bg-info-soft/60 shadow-[inset_3px_0_0_var(--color-primary)]',
                     )}>
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id}
@@ -464,7 +464,7 @@ export function SquadPage({ view }: { view: SquadView }) {
                           NUMERIC.has(cell.column.id) && 'text-right tabular-nums',
                           cell.column.id === 'name' && cn(
                             'sticky left-0 z-[1] border-r border-border/70 transition-colors',
-                            isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                            isSel ? 'bg-info-soft shadow-[inset_3px_0_0_var(--color-primary)]' : 'bg-background group-hover:bg-surface-raised',
                           ),
                         )}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

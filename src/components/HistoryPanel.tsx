@@ -279,12 +279,12 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
         hiddenColumns={hiddenColumns}
         onShow={(id) => toggle(id, true)}
         onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
-        className={cn('cursor-pointer py-1 select-none hover:text-[#DEE4EA]', right ? 'pr-2 text-right' : 'pr-2', active && 'text-[#85B8FF]', className, isHidden(key) && 'hidden')}>
+        className={cn('cursor-pointer py-1 select-none hover:text-foreground', right ? 'pr-2 text-right' : 'pr-2', active && 'text-info-text', className, isHidden(key) && 'hidden')}>
         <span className={cn('inline-flex items-center gap-1 font-normal', right && 'flex-row-reverse')}>
           {label}
           {active && (desc
-            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+            ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
         </span>
       </ReorderableTh>
     )

@@ -199,18 +199,18 @@ function ListHeader({ sort, onSort, moneyball = false }: {
       <button type="button" onClick={() => onSort(key)} aria-pressed={active}
         title={`${opts.title ?? label} · ${t.replacements.sortHint}`}
         className={cn(
-          'inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm select-none hover:text-[#DEE4EA]',
-          active && 'text-[#85B8FF]', opts.right && 'w-full justify-end text-right',
+          'inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm select-none hover:text-foreground',
+          active && 'text-info-text', opts.right && 'w-full justify-end text-right',
         )}>
         <span className="truncate">{label}</span>
         {active && (sort.desc
-          ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-          : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+          ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+          : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
       </button>
     )
   }
   return (
-    <div className={cn(ROW_GRID, 'mb-1 py-1 text-[10px] font-semibold tracking-wider text-[#738496] uppercase')}>
+    <div className={cn(ROW_GRID, 'mb-1 py-1 text-[10px] font-semibold tracking-wider text-subtlest uppercase')}>
       {button(scoreKey, moneyball ? t.replacements.col.score : t.replacements.col.rating, {
         title: moneyball ? t.moneyball.col.score : t.replacements.col.rating,
       })}

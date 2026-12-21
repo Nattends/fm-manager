@@ -187,17 +187,17 @@ export function YouthPage() {
         aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setSort((cur) => toggleSort(cur, key, youthDefaultDesc))}
         className={cn(
-          'cursor-pointer bg-[#161A1D] px-2.5 py-2 select-none hover:text-[#DEE4EA]',
+          'cursor-pointer bg-surface-sunken px-2.5 py-2 select-none hover:text-foreground',
           opts.right ? 'text-right' : 'text-left',
-          active && 'text-[#85B8FF]',
+          active && 'text-info-text',
           isHidden(key) && 'hidden',
         )}
       >
         <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
           {label}
           {active && (sort.desc
-            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+            ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
         </span>
       </ReorderableTh>
     )
@@ -227,8 +227,8 @@ export function YouthPage() {
         <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
           <div className="min-w-0 flex-1 overflow-auto">
             <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-              <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_#38414A]">
-                <tr className="border-b border-[#38414A]">
+              <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase shadow-[0_1px_0_0_var(--color-border-strong)]">
+                <tr className="border-b border-border-strong">
                   {th(t.fmImport.nameCol, 'name')}
                   {th(t.youth.team, 'team')}
                   {th(t.squad.col.age, 'age', { right: true })}
@@ -246,7 +246,7 @@ export function YouthPage() {
                   <tr key={p.id} onClick={() => setSelected(p)}
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(p) } }}
-                    className={cn('cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65', selected?.id === p.id && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]')}>
+                    className={cn('cursor-pointer border-b border-border-strong/50 transition-colors hover:bg-secondary/65', selected?.id === p.id && 'bg-info-soft/60 shadow-[inset_3px_0_0_var(--color-primary)]')}>
                     <td className={cn('px-2.5 py-1.5 font-medium', cellWidth('name'))}>
                       <span className="inline-flex items-center gap-1.5">{p.nationality && <Flag code={p.nationality} />}{p.name}</span>
                     </td>

@@ -31,13 +31,13 @@ import { useI18n } from '@/i18n'
 export type InstructionsSubTab = 'team' | 'players' | 'report'
 
 const MENTALITY_BADGE: Record<Mentality, string> = {
-  very_defensive: 'border-[#2A5366] bg-[#164555] text-[#9DD9EE]',
-  defensive: 'border-[#2A5366] bg-[#164555]/75 text-[#9DD9EE]',
-  cautious: 'border-[#2A5366] bg-[#1C2B41] text-[#85B8FF]',
-  balanced: 'border-[#38414A] bg-[#22272B] text-[#DEE4EA]',
-  positive: 'border-[#2B5B47] bg-[#164B35] text-[#7EE2B8]',
-  attacking: 'border-[#5A4E23] bg-[#332E1B] text-[#F5CD47]',
-  very_attacking: 'border-[#6E3430] bg-[#42221F] text-[#FD9891]',
+  very_defensive: 'border-teal-line bg-teal-soft text-teal-text',
+  defensive: 'border-teal-line bg-teal-soft/75 text-teal-text',
+  cautious: 'border-teal-line bg-info-soft text-info-text',
+  balanced: 'border-border-strong bg-card text-foreground',
+  positive: 'border-success-line bg-success-soft text-success-text',
+  attacking: 'border-warning-line bg-warning-faint text-warning',
+  very_attacking: 'border-danger-line bg-danger-faint text-danger-text',
 }
 
 const PROFILE_AXES: (keyof SquadProfile)[] = [
@@ -116,7 +116,7 @@ export function TacticInstructionsPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Barre supérieure : sous-onglets + copier résumé FM27 */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-[#161A1D] px-2 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-surface-sunken px-2 py-1.5">
         {(['team', 'players', 'report'] as InstructionsSubTab[]).map((id) => {
           const active = subTab === id
           const badge =
@@ -127,15 +127,15 @@ export function TacticInstructionsPanel({
             <button key={id} type="button" onClick={() => onSubTab(id)}
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors',
-                active ? 'bg-[#22272B] text-[#DEE4EA] ring-1 ring-[#38414A]' : 'text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]',
+                active ? 'bg-card text-foreground ring-1 ring-border-strong' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
               )}>
               <span>{t.tactic.instructionsSub[id]}</span>
               {badge !== null && (
                 <span className={cn(
                   'rounded px-1 text-[10px] font-semibold tabular-nums',
                   id === 'report'
-                    ? liveBalance.score >= 80 ? 'bg-[#164B35] text-[#7EE2B8]' : liveBalance.score >= 65 ? 'bg-[#332E1B] text-[#F5CD47]' : 'bg-[#42221F] text-[#FD9891]'
-                    : 'bg-[#161A1D] text-[#9FADBC]',
+                    ? liveBalance.score >= 80 ? 'bg-success-soft text-success-text' : liveBalance.score >= 65 ? 'bg-warning-faint text-warning' : 'bg-danger-faint text-danger-text'
+                    : 'bg-surface-sunken text-muted-foreground',
                 )}>
                   {badge}
                 </span>
@@ -161,8 +161,8 @@ export function TacticInstructionsPanel({
         {subTab === 'team' && (
           <div className="space-y-3">
             {/* Mentalité */}
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-[#161A1D]/70 px-2.5 py-2">
-              <span className="text-xs font-semibold text-[#DEE4EA]">{t.tactic.mentalityLabel}</span>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-sunken/70 px-2.5 py-2">
+              <span className="text-xs font-semibold text-foreground">{t.tactic.mentalityLabel}</span>
               <Select value={team.mentality} onValueChange={(v) => onChangeTeam({ mentality: v as Mentality })}>
                 <SelectTrigger size="sm" className={cn('h-7 w-40 text-xs font-semibold', MENTALITY_BADGE[team.mentality])}>
                   <SelectValue />
@@ -267,8 +267,8 @@ export function TacticInstructionsPanel({
 
             {/* Notes libres */}
             <div className="space-y-1 pt-1">
-              <label className="text-[11px] font-semibold tracking-wide text-[#9FADBC] uppercase">{t.tactic.notesLabel}</label>
-              <Textarea rows={3} className="border-[#38414A] bg-[#161A1D] text-xs text-[#DEE4EA]" placeholder={t.tactic.instructionsPlaceholder} value={notes}
+              <label className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.notesLabel}</label>
+              <Textarea rows={3} className="border-border-strong bg-surface-sunken text-xs text-foreground" placeholder={t.tactic.instructionsPlaceholder} value={notes}
                 onChange={(e) => onChangeNotes(e.target.value)} />
             </div>
           </div>
@@ -293,22 +293,22 @@ export function TacticInstructionsPanel({
               return (
                 <div key={slot.slotId} className={cn(
                   'rounded-lg border transition-colors',
-                  expanded ? 'border-[#2B5B47] bg-[#22272B]' : 'border-border bg-[#161A1D]/70 hover:border-[#38414A]',
+                  expanded ? 'border-success-line bg-card' : 'border-border bg-surface-sunken/70 hover:border-border-strong',
                 )}>
                   <button type="button" onClick={() => onSelectSlot(expanded ? null : slot.slotId)}
                     className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left">
-                    {expanded ? <ChevronDownIcon className="size-3.5 shrink-0 text-[#9FADBC]" /> : <ChevronRightIcon className="size-3.5 shrink-0 text-[#9FADBC]" />}
+                    {expanded ? <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />}
                     <PositionChip position={ipPos} className="shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-semibold text-[#DEE4EA]">
+                      <span className="block truncate text-xs font-semibold text-foreground">
                         {starter?.name ?? '—'}
                       </span>
-                      <span className="block truncate text-[10px] text-[#9FADBC]">
+                      <span className="block truncate text-[10px] text-muted-foreground">
                         {roleName(ipRole)}{oopRole.id !== ipRole.id ? ` · ${roleName(oopRole)}` : ''}
                       </span>
                     </span>
                     {visibleSet.size > 0 && (
-                      <span className="shrink-0 rounded-[3px] bg-[#164B35] px-1.5 py-0.5 text-[10px] font-semibold text-[#7EE2B8] tabular-nums">
+                      <span className="shrink-0 rounded-[3px] bg-success-soft px-1.5 py-0.5 text-[10px] font-semibold text-success-text tabular-nums">
                         {t.tactic.piBadge(visibleSet.size)}
                       </span>
                     )}
@@ -321,7 +321,7 @@ export function TacticInstructionsPanel({
                         return (
                           <span key={k} className={cn(
                             'rounded-[3px] px-1.5 py-0.5 text-[10px] font-medium',
-                            isOop ? 'bg-[#164555] text-[#9DD9EE]' : 'bg-[#164B35] text-[#7EE2B8]',
+                            isOop ? 'bg-teal-soft text-teal-text' : 'bg-success-soft text-success-text',
                           )}>
                             {t.tactic.playerInstructions[k]}
                           </span>
@@ -334,7 +334,7 @@ export function TacticInstructionsPanel({
                     <div className="space-y-2 border-t border-border px-2.5 py-2">
                       {ipDefs.length > 0 && (
                         <div>
-                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-[#7EE2B8] uppercase">{t.tactic.phase.ip}</div>
+                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-success-text uppercase">{t.tactic.phase.ip}</div>
                           <div className="flex flex-wrap gap-1">
                             {ipDefs.map((d) => {
                               const on = visibleSet.has(d.key)
@@ -343,8 +343,8 @@ export function TacticInstructionsPanel({
                                   className={cn(
                                     'rounded-md border px-1.5 py-0.5 text-[11px] transition-colors',
                                     on
-                                      ? 'border-[#4BCE97]/70 bg-[#164B35] font-medium text-[#7EE2B8]'
-                                      : 'border-[#38414A] bg-[#161A1D] text-[#9FADBC] hover:border-[#738496] hover:text-[#DEE4EA]',
+                                      ? 'border-success/70 bg-success-soft font-medium text-success-text'
+                                      : 'border-border-strong bg-surface-sunken text-muted-foreground hover:border-subtlest hover:text-foreground',
                                   )}>
                                   {t.tactic.playerInstructions[d.key]}
                                 </button>
@@ -355,7 +355,7 @@ export function TacticInstructionsPanel({
                       )}
                       {oopDefs.length > 0 && (
                         <div>
-                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-[#9DD9EE] uppercase">{t.tactic.phase.oop}</div>
+                          <div className="mb-1 text-[10px] font-semibold tracking-wide text-teal-text uppercase">{t.tactic.phase.oop}</div>
                           <div className="flex flex-wrap gap-1">
                             {oopDefs.map((d) => {
                               const on = visibleSet.has(d.key)
@@ -364,8 +364,8 @@ export function TacticInstructionsPanel({
                                   className={cn(
                                     'rounded-md border px-1.5 py-0.5 text-[11px] transition-colors',
                                     on
-                                      ? 'border-[#6CC3E0]/70 bg-[#164555] font-medium text-[#9DD9EE]'
-                                      : 'border-[#38414A] bg-[#161A1D] text-[#9FADBC] hover:border-[#738496] hover:text-[#DEE4EA]',
+                                      ? 'border-teal/70 bg-teal-soft font-medium text-teal-text'
+                                      : 'border-border-strong bg-surface-sunken text-muted-foreground hover:border-subtlest hover:text-foreground',
                                   )}>
                                   {t.tactic.playerInstructions[d.key]}
                                 </button>
@@ -386,41 +386,41 @@ export function TacticInstructionsPanel({
           <div className="space-y-3">
             {analysis ? (
               <>
-                <div className="rounded-lg border border-[#2B5B47] bg-[#164B35]/20 p-2.5">
+                <div className="rounded-lg border border-success-line bg-success-soft/20 p-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <SparklesIcon className="size-3.5 text-[#7EE2B8]" />
-                    <span className="text-xs font-bold text-[#DEE4EA]">{t.tactic.styles[analysis.styleId]}</span>
-                    <span className="rounded bg-[#22272B] px-1.5 py-0.5 text-[10px] font-semibold text-[#DEE4EA]">
+                    <SparklesIcon className="size-3.5 text-success-text" />
+                    <span className="text-xs font-bold text-foreground">{t.tactic.styles[analysis.styleId]}</span>
+                    <span className="rounded bg-card px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
                       {analysis.ipShape === analysis.oopShape ? analysis.ipShape : `${analysis.ipShape} → ${analysis.oopShape}`}
                     </span>
                     {analysis.leagueContext && (
-                      <span className="ml-auto rounded bg-[#164555] px-1.5 py-0.5 text-[10px] font-semibold text-[#9DD9EE]">
+                      <span className="ml-auto rounded bg-teal-soft px-1.5 py-0.5 text-[10px] font-semibold text-teal-text">
                         {t.tactic.leagueTier[analysis.leagueContext.tier]} ({analysis.leagueContext.delta >= 0 ? '+' : ''}{analysis.leagueContext.delta.toFixed(1)})
                       </span>
                     )}
                   </div>
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
-                    <StatTile label={t.tactic.report.xiScore} value={analysis.scores.xi.toFixed(0)} className="border-border/70 bg-[#161A1D]" valueClassName={scoreText(analysis.scores.xi)} />
-                    <StatTile label={t.tactic.report.depthScore} value={analysis.scores.depth.toFixed(0)} className="border-border/70 bg-[#161A1D]" valueClassName={scoreText(analysis.scores.depth)} />
-                    <StatTile label={t.tactic.report.balanceScore} value={analysis.scores.balance} className="border-border/70 bg-[#161A1D]" valueClassName={scoreText(analysis.scores.balance)} />
-                    <StatTile label={t.tactic.report.styleFit} value={analysis.scores.styleFit} className="border-border/70 bg-[#161A1D]" valueClassName={scoreText(analysis.scores.styleFit)} />
+                    <StatTile label={t.tactic.report.xiScore} value={analysis.scores.xi.toFixed(0)} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.xi)} />
+                    <StatTile label={t.tactic.report.depthScore} value={analysis.scores.depth.toFixed(0)} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.depth)} />
+                    <StatTile label={t.tactic.report.balanceScore} value={analysis.scores.balance} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.balance)} />
+                    <StatTile label={t.tactic.report.styleFit} value={analysis.scores.styleFit} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.styleFit)} />
                   </div>
                 </div>
 
                 {/* Profil athlétique / technique du XI */}
-                <div className="space-y-1.5 rounded-lg border border-border bg-[#161A1D]/70 p-2.5">
-                  <div className="text-[10px] font-semibold tracking-wide text-[#9FADBC] uppercase">{t.tactic.report.squadProfile}</div>
+                <div className="space-y-1.5 rounded-lg border border-border bg-surface-sunken/70 p-2.5">
+                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.squadProfile}</div>
                   {PROFILE_AXES.map((axis) => {
                     const val = analysis.squadProfile[axis]
                     const pct = Math.max(0, Math.min(100, (val / 20) * 100))
                     return (
                       <div key={axis} className="grid grid-cols-[minmax(0,1fr)_5.5rem_2.2rem] items-center gap-2 text-[11px]">
-                        <span className="truncate text-[#9FADBC]">{t.tactic.report.profileAxes[axis]}</span>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-[#22272B]">
-                          <div className={cn('h-full rounded-full', val >= 14 ? 'bg-[#4BCE97]' : val >= 12 ? 'bg-[#579DFF]' : 'bg-[#F5CD47]')}
+                        <span className="truncate text-muted-foreground">{t.tactic.report.profileAxes[axis]}</span>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-card">
+                          <div className={cn('h-full rounded-full', val >= 14 ? 'bg-success' : val >= 12 ? 'bg-primary' : 'bg-warning')}
                             style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="text-right font-semibold tabular-nums text-[#DEE4EA]">{val.toFixed(1)}</span>
+                        <span className="text-right font-semibold tabular-nums text-foreground">{val.toFixed(1)}</span>
                       </div>
                     )
                   })}
@@ -428,17 +428,17 @@ export function TacticInstructionsPanel({
 
                 {/* Explications détaillées */}
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold tracking-wide text-[#9FADBC] uppercase">{t.tactic.report.whyThisTactic}</div>
+                  <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.whyThisTactic}</div>
                   {analysis.reasons.map((r, i) => (
-                    <div key={`${r.category}-${i}`} className="rounded-lg border border-border bg-[#161A1D]/70 px-2.5 py-2">
-                      <div className="text-xs font-semibold text-[#DEE4EA]">{r.title}</div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#9FADBC]">{r.detail}</p>
+                    <div key={`${r.category}-${i}`} className="rounded-lg border border-border bg-surface-sunken/70 px-2.5 py-2">
+                      <div className="text-xs font-semibold text-foreground">{r.title}</div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{r.detail}</p>
                     </div>
                   ))}
                 </div>
               </>
             ) : (
-              <div className="rounded-lg border border-dashed border-[#38414A] bg-[#161A1D]/50 px-3 py-2.5 text-xs text-[#9FADBC]">
+              <div className="rounded-lg border border-dashed border-border-strong bg-surface-sunken/50 px-3 py-2.5 text-xs text-muted-foreground">
                 {t.tactic.report.noAnalysisYet}
               </div>
             )}
@@ -446,7 +446,7 @@ export function TacticInstructionsPanel({
             {/* Équilibre tactique en direct (Section Messages Atlassian à bordure gauche 3px) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold tracking-wide text-[#9FADBC] uppercase">{t.tactic.report.liveBalance}</span>
+                <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.liveBalance}</span>
                 <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ring-1', scoreColor(liveBalance.score))}>
                   {liveBalance.score} / 100
                 </span>
@@ -454,16 +454,16 @@ export function TacticInstructionsPanel({
               {liveBalance.checks.map((c) => (
                 <div key={c.id} className={cn(
                   'flex items-start gap-2 rounded-md border border-l-[3px] px-2.5 py-2',
-                  c.status === 'good' && 'border-[#2B5B47]/60 border-l-[#4BCE97] bg-[#164B35]/28',
-                  c.status === 'warn' && 'border-[#5A4E23]/60 border-l-[#F5CD47] bg-[#332E1B]/45',
-                  c.status === 'issue' && 'border-[#6E3430]/60 border-l-[#F87168] bg-[#42221F]/45',
+                  c.status === 'good' && 'border-success-line/60 border-l-success bg-success-soft/28',
+                  c.status === 'warn' && 'border-warning-line/60 border-l-warning bg-warning-faint/45',
+                  c.status === 'issue' && 'border-danger-line/60 border-l-destructive bg-danger-faint/45',
                 )}>
-                  {c.status === 'good' && <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-[#4BCE97]" />}
-                  {c.status === 'warn' && <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-[#F5CD47]" />}
-                  {c.status === 'issue' && <XCircleIcon className="mt-0.5 size-3.5 shrink-0 text-[#F87168]" />}
+                  {c.status === 'good' && <CheckCircle2Icon className="mt-0.5 size-3.5 shrink-0 text-success" />}
+                  {c.status === 'warn' && <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0 text-warning" />}
+                  {c.status === 'issue' && <XCircleIcon className="mt-0.5 size-3.5 shrink-0 text-destructive" />}
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-semibold text-[#DEE4EA]">{c.title}</div>
-                    <div className="text-[11px] leading-snug text-[#9FADBC]">{c.detail}</div>
+                    <div className="text-[11px] font-semibold text-foreground">{c.title}</div>
+                    <div className="text-[11px] leading-snug text-muted-foreground">{c.detail}</div>
                   </div>
                 </div>
               ))}
@@ -477,10 +477,10 @@ export function TacticInstructionsPanel({
 
 function Section({ title, accent, children }: { title: string; accent: 'ip' | 'oop'; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5 rounded-lg border border-border bg-[#161A1D]/70 p-2.5">
+    <div className="space-y-1.5 rounded-lg border border-border bg-surface-sunken/70 p-2.5">
       <div className={cn(
         'text-[10px] font-semibold tracking-wide uppercase',
-        accent === 'ip' ? 'text-[#7EE2B8]' : 'text-[#9DD9EE]',
+        accent === 'ip' ? 'text-success-text' : 'text-teal-text',
       )}>
         {title}
       </div>
@@ -504,13 +504,13 @@ function SelectField<T extends string>({
   const valueLabel = (v: string) => (t.tactic.teamValues as Record<string, string>)[v] ?? v
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className={cn('min-w-0 truncate text-xs', active ? 'font-medium text-[#DEE4EA]' : 'text-[#9FADBC]')}>{label}</span>
+      <span className={cn('min-w-0 truncate text-xs', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>{label}</span>
       <Select value={value} onValueChange={(v) => onChange(v as T)}>
         <SelectTrigger size="sm" className={cn(
           'h-7 w-44 shrink-0 overflow-hidden text-[11px] *:data-[slot=select-value]:block *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate',
           active
-            ? (accent === 'ip' ? 'border-[#2B5B47] bg-[#164B35] text-[#7EE2B8]' : 'border-[#2A5366] bg-[#164555] text-[#9DD9EE]')
-            : 'border-[#38414A] bg-[#22272B] text-[#DEE4EA]',
+            ? (accent === 'ip' ? 'border-success-line bg-success-soft text-success-text' : 'border-teal-line bg-teal-soft text-teal-text')
+            : 'border-border-strong bg-card text-foreground',
         )}>
           <SelectValue />
         </SelectTrigger>
@@ -532,7 +532,7 @@ function SwitchField({ label, checked, accent, onChange }: {
 }) {
   return (
     <label className="flex cursor-pointer items-center justify-between gap-2 py-0.5">
-      <span className={cn('min-w-0 truncate text-xs', checked ? (accent === 'ip' ? 'font-medium text-[#7EE2B8]' : 'font-medium text-[#9DD9EE]') : 'text-[#9FADBC]')}>
+      <span className={cn('min-w-0 truncate text-xs', checked ? (accent === 'ip' ? 'font-medium text-success-text' : 'font-medium text-teal-text') : 'text-muted-foreground')}>
         {label}
       </span>
       <Switch checked={checked} onCheckedChange={onChange} />

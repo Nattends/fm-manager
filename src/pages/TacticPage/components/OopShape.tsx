@@ -23,9 +23,9 @@ export function OopShape({ ip, oop }: { ip: Lineup; oop: Lineup }) {
       {moves.map(({ from, to }) => (
         <div key={from.slot.id} style={pitchPoint(to.slot.x, to.slot.y)}
           title={`${t.tactic.phase.oop} · ${t.positions[to.slot.position]}${from.starter ? ` · ${from.starter.player.name}` : ''}`}
-          className="pointer-events-auto absolute z-[5] flex max-w-[17%] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-[#164555]/92 px-2 py-0.5 text-[11px] font-semibold text-[#9DD9EE] shadow-lg ring-1 ring-[#6CC3E0]/55">
+          className="pointer-events-auto absolute z-[5] flex max-w-[17%] -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-full bg-teal-soft/92 px-2 py-0.5 text-[11px] font-semibold text-teal-text shadow-lg ring-1 ring-teal/55">
           <span className="shrink-0">{t.positions[to.slot.position]}</span>
-          {from.starter && <span className="truncate font-normal text-[#9DD9EE]/85">{lastName(from.starter.player.name)}</span>}
+          {from.starter && <span className="truncate font-normal text-teal-text/85">{lastName(from.starter.player.name)}</span>}
         </div>
       ))}
     </>

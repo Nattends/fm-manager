@@ -86,9 +86,9 @@ export function ProgressPage() {
       onHide={shownCount > 1 ? () => toggle(k, false) : undefined}
       hiddenColumns={hiddenColumns}
       onShow={(id) => toggle(id, true)}
-      className={cn('cursor-pointer px-2.5 py-2 select-none transition-colors hover:text-[#DEE4EA]', right && 'text-right', sort === k && 'text-[#85B8FF]', isHidden(k) && 'hidden')}>
+      className={cn('cursor-pointer px-2.5 py-2 select-none transition-colors hover:text-foreground', right && 'text-right', sort === k && 'text-info-text', isHidden(k) && 'hidden')}>
       <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
-        {label}{sort === k && (desc ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
+        {label}{sort === k && (desc ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
       </span>
     </ReorderableTh>
   )
@@ -120,7 +120,7 @@ export function ProgressPage() {
         <div className="min-h-0 flex-1 overflow-auto">
           {dates.length === 1 && <p className="px-5 py-3 text-xs text-muted-foreground">{t.history.oneSnapshot(date(dates[0]))}</p>}
           <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-            <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
+            <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase shadow-[0_1px_0_0_var(--border)]">
               <tr className="border-b border-border">
                 {th('name', t.fmImport.nameCol, false)}
                 {th('age', t.squad.col.age)}
@@ -141,7 +141,7 @@ export function ProgressPage() {
                 <tr key={r.player.id} onClick={() => setOpenId(r.player.id)}
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(r.player.id) } }}
-                  className="cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65"
+                  className="cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/65"
                   title={r.base ? t.history.since(date(r.base.gameDate)) : undefined}>
                   <td className={cn('px-2.5 py-1.5 font-medium', cellWidth('name'))}>
                     <span className="inline-flex items-center gap-1.5">

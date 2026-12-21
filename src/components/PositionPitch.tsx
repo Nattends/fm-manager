@@ -24,7 +24,7 @@ export function PositionPitch({ positions, fill, highlight, className }: {
   const { t, familiarity } = useI18n()
   const focused = highlight && highlight.length > 0 ? new Set(highlight) : null
   const pitch = (
-      <div className={cn('relative overflow-hidden rounded-md ring-1 ring-[#2B5B47]', !fill && 'aspect-[68/90] w-full')}
+      <div className={cn('relative overflow-hidden rounded-md ring-1 ring-success-line', !fill && 'aspect-[68/90] w-full')}
         style={{
           background: 'repeating-linear-gradient(180deg, #163529 0 12.5%, #193C2E 12.5% 25%)',
           ...(fill ? { width: 'min(100cqw, calc(100cqh * 68 / 90))', aspectRatio: '68 / 90' } : {}),
@@ -49,7 +49,7 @@ export function PositionPitch({ positions, fill, highlight, className }: {
                   'absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-bold transition-[opacity,box-shadow]',
                   fill ? 'h-6 min-w-10 px-1.5 text-[11px]' : 'h-5 min-w-8 px-1 text-[10px]',
                   familiaritySolid(value),
-                  focused && (focused.has(pos) ? 'z-[1] ring-2 ring-[#579DFF] shadow-[0_0_10px_rgba(87,157,255,0.5)]' : 'opacity-30'),
+                  focused && (focused.has(pos) ? 'z-[1] ring-2 ring-primary shadow-[0_0_10px_rgba(87,157,255,0.5)]' : 'opacity-30'),
                 )}>
                 {t.positions[pos]}
               </span>

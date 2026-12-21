@@ -46,13 +46,13 @@ export function PitchView({ phase, lineup, oop, view, roles, starterIds, big, la
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {label && (
         <div className={cn('shrink-0 self-center rounded-full px-3 py-0.5 text-xs font-semibold ring-1',
-          isIp ? 'bg-[#164B35] text-[#7EE2B8] ring-[#2B5B47]' : 'bg-[#164555] text-[#9DD9EE] ring-[#2A5366]')}>
+          isIp ? 'bg-success-soft text-success-text ring-success-line' : 'bg-teal-soft text-teal-text ring-teal-line')}>
           {label}
         </div>
       )}
       {/* Terrain vertical sur toute la hauteur de sa zone. */}
       <div ref={areaRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center" style={{ containerType: 'size' }}>
-        <div className={cn('relative overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1', isIp ? 'ring-[#2B5B47]' : 'ring-[#2A5366]')}
+        <div className={cn('relative overflow-hidden rounded-xl shadow-2xl shadow-black/50 ring-1', isIp ? 'ring-success-line' : 'ring-teal-line')}
           style={{
             height: '100cqh',
             width: `min(100cqw, ${PITCH_RATIO * 100}cqh)`,

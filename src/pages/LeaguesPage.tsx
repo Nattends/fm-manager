@@ -197,11 +197,11 @@ export function LeaguesPage() {
       onHide={shownCount > 1 ? () => toggleHidden(key, false) : undefined}
       hiddenColumns={hiddenColumns}
       onShow={(id) => toggleHidden(id, true)}
-      className={cn('cursor-pointer px-2.5 py-2 align-bottom leading-tight select-none transition-colors hover:text-[#DEE4EA]',
-        opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]', opts.className, isHidden(key) && 'hidden')}>
+      className={cn('cursor-pointer px-2.5 py-2 align-bottom leading-tight select-none transition-colors hover:text-foreground',
+        opts.right ? 'text-right' : 'text-left', key === sort && 'text-info-text', opts.className, isHidden(key) && 'hidden')}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
-        {key === sort && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
+        {key === sort && (down ? <ArrowDownIcon className="size-3 text-primary" /> : <ArrowUpIcon className="size-3 text-primary" />)}
       </span>
     </ReorderableTh>
   )
@@ -229,7 +229,7 @@ export function LeaguesPage() {
       <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
       <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
-          <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_var(--border)]">
+          <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase shadow-[0_1px_0_0_var(--border)]">
             <tr className="border-b border-border">
               {th(t.leagues.col.rank, 'rank', { right: true, className: 'w-10' })}
               {th(t.leagues.col.league, 'name')}
@@ -321,7 +321,7 @@ function Row({ row, rank, mine, ownLevel, nation, best, bestLevel, factor, bonus
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('cursor-pointer border-b border-border/50 transition-colors hover:bg-[#2C333A]/65', mine && 'bg-emerald-500/10', open && 'bg-[#1C2B41]/45')}
+    <tr className={cn('cursor-pointer border-b border-border/50 transition-colors hover:bg-secondary/65', mine && 'bg-emerald-500/10', open && 'bg-info-soft/45')}
       title={unknown ? t.leagues.unknownLevel(LEAGUE_MIN_CLUBS) : open ? t.leagues.hideClubs : t.leagues.showClubs}
       tabIndex={0} aria-expanded={open} onClick={onToggle}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() } }}>
@@ -384,7 +384,7 @@ function ClubRow({ row, rank, mine, ownLevel, nation, best, fmt, level, cellWidt
   const unknown = Number.isNaN(row.level)
   const gap = unknown || Number.isNaN(ownLevel) ? null : row.level - ownLevel
   return (
-    <tr className={cn('cursor-pointer border-b border-border/30 bg-card/40 text-[12px] transition-colors hover:bg-[#2C333A]/65', mine && 'bg-emerald-500/10',
+    <tr className={cn('cursor-pointer border-b border-border/30 bg-card/40 text-[12px] transition-colors hover:bg-secondary/65', mine && 'bg-emerald-500/10',
       selected && 'bg-emerald-950/70 shadow-[inset_2px_0_0_0_var(--color-emerald-400)]')}
       title={unknown ? `${t.leagues.clubUnknownLevel}\n${t.leagues.showSquad}` : t.leagues.showSquad}
       tabIndex={0} aria-selected={selected} onClick={onSelect}

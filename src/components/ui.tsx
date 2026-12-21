@@ -9,10 +9,10 @@ export function Stars({ value, className }: { value: number; className?: string 
   const full = Math.floor(value)
   const half = value - full >= 0.5
   return (
-    <span className={cn('whitespace-nowrap text-[#F5CD47]', className)} title={`${value} / 5`}>
+    <span className={cn('whitespace-nowrap text-warning', className)} title={`${value} / 5`}>
       {'★'.repeat(full)}
       {half && <span className="opacity-60">★</span>}
-      <span className="text-[#38414A]">{'★'.repeat(5 - full - (half ? 1 : 0))}</span>
+      <span className="text-border-strong">{'★'.repeat(5 - full - (half ? 1 : 0))}</span>
     </span>
   )
 }
@@ -34,7 +34,7 @@ export function RatingBadge({ rating, size = 'md', solid, className }: {
   const { t } = useI18n()
   const base = cn('inline-flex shrink-0 items-center justify-center rounded-[4px] font-semibold tabular-nums ring-1', RATING_SIZES[size], className)
   if (!rating.rated) {
-    return <span title={t.rating.noData} className={cn(base, 'bg-[#161A1D]/60 text-[#738496] ring-[#38414A]')}>—</span>
+    return <span title={t.rating.noData} className={cn(base, 'bg-surface-sunken/60 text-subtlest ring-border-strong')}>—</span>
   }
   const title = rating.estimated
     ? t.rating.estimated(Math.round(rating.coverage * 100), rating.average)
@@ -51,7 +51,7 @@ export function RatingBadge({ rating, size = 'md', solid, className }: {
 export function AvgRating({ value, matches, className }: { value: number | null | undefined; matches?: number | null; className?: string }) {
   const { t, lang } = useI18n()
   if (value === null || value === undefined) {
-    return <span className={cn('text-[#738496] tabular-nums', className)} title={t.rating.avgNone}>–</span>
+    return <span className={cn('text-subtlest tabular-nums', className)} title={t.rating.avgNone}>–</span>
   }
   return (
     <span title={t.rating.avgTitle(matches ?? 0)}
@@ -65,7 +65,7 @@ export function AvgRating({ value, matches, className }: { value: number | null 
 export function Ability({ value, kind, className }: { value: number | null | undefined; kind: 'ca' | 'pa'; className?: string }) {
   const { t } = useI18n()
   if (value === null || value === undefined) {
-    return <span className={cn('text-[#738496] tabular-nums', className)} title={t.player.abilityNone}>–</span>
+    return <span className={cn('text-subtlest tabular-nums', className)} title={t.player.abilityNone}>–</span>
   }
   return (
     <span title={kind === 'ca' ? t.player.caTitle : t.player.paTitle}
@@ -110,10 +110,10 @@ export function StatBar({ value, max = 20, kind = 'attr', className }: {
 }) {
   const pct = value == null ? 0 : Math.max(0, Math.min(100, (value / max) * 100))
   const fill = kind === 'score'
-    ? (value == null ? 'bg-[#38414A]' : scoreBarColor(value))
+    ? (value == null ? 'bg-border-strong' : scoreBarColor(value))
     : attrBarColor(value ?? undefined)
   return (
-    <span className={cn('block h-1.5 overflow-hidden rounded-full bg-[#161A1D]', className)} aria-hidden>
+    <span className={cn('block h-1.5 overflow-hidden rounded-full bg-surface-sunken', className)} aria-hidden>
       <span className={cn('block h-full rounded-full transition-[width]', fill)} style={{ width: `${pct}%` }} />
     </span>
   )
@@ -131,13 +131,13 @@ export function PlayerAvatar({ player, size = 32, className }: {
   if (player.photo) {
     return (
       <img src={player.photo} alt={player.name} style={style} draggable={false}
-        className={cn('shrink-0 rounded-full bg-[#282E33] object-cover object-top ring-1 ring-[#38414A]', className)} />
+        className={cn('shrink-0 rounded-full bg-popover object-cover object-top ring-1 ring-border-strong', className)} />
     )
   }
   return (
     <span style={style} title={pending ? t.photo.searching : t.photo.unknown}
-      className={cn('inline-flex shrink-0 items-end justify-center overflow-hidden rounded-full bg-[#282E33] ring-1 ring-[#38414A]', pending && 'animate-pulse', className)}>
-      <svg viewBox="0 0 24 24" className="h-[85%] w-[85%] text-[#738496]" fill="currentColor" aria-hidden>
+      className={cn('inline-flex shrink-0 items-end justify-center overflow-hidden rounded-full bg-popover ring-1 ring-border-strong', pending && 'animate-pulse', className)}>
+      <svg viewBox="0 0 24 24" className="h-[85%] w-[85%] text-subtlest" fill="currentColor" aria-hidden>
         <circle cx="12" cy="9" r="4.5" />
         <path d="M3 24c0-5 4-8.5 9-8.5s9 3.5 9 8.5z" />
       </svg>

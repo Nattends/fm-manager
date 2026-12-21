@@ -366,8 +366,8 @@ export function ScoutingPage() {
           <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground" title={owner ? t.scouting.loanFrom(owner) : undefined}>
             {club && <ClubLogo name={club} size={16} />}
             <span className="truncate">
-              {club || <span className="text-[#738496]">{t.scouting.free}</span>}
-              {owner && <span className="text-[#738496]"> · {t.scouting.loanFrom(owner)}</span>}
+              {club || <span className="text-subtlest">{t.scouting.free}</span>}
+              {owner && <span className="text-subtlest"> · {t.scouting.loanFrom(owner)}</span>}
             </span>
           </span>
         )
@@ -377,7 +377,7 @@ export function ScoutingPage() {
       label: t.moneyball.col.league, title: t.moneyball.help.league, cellClass: 'max-w-44',
       cell: ({ player: p }) => {
         const l = clubLeague(db, p.club)
-        return l < 0 ? <span className="text-[#738496]">–</span> : (
+        return l < 0 ? <span className="text-subtlest">–</span> : (
           <span className="inline-flex max-w-full items-center gap-1.5 text-muted-foreground">
             {db.leagues[l].nation && <Flag code={db.leagues[l].nation} />}
             <span className="truncate">{leagueLabel(db.leagues[l])}</span>
@@ -428,7 +428,7 @@ export function ScoutingPage() {
         actions={(
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm"
-              className={cn('h-8', onlyShortlist && 'border-[#579DFF]/50 bg-[#1C2B41] text-[#85B8FF] hover:bg-[#1C2B41]/80 hover:text-[#85B8FF]')}
+              className={cn('h-8', onlyShortlist && 'border-primary/50 bg-info-soft text-info-text hover:bg-info-soft/80 hover:text-info-text')}
               aria-pressed={onlyShortlist} onClick={() => setOnlyShortlist((v) => !v)}>
               <StarIcon className={cn(onlyShortlist && 'fill-current')} />{t.scouting.shortlist(shortlist.keys.size)}
             </Button>
@@ -517,7 +517,7 @@ export function ScoutingPage() {
           <ColumnDnd onMove={(from, to) => setLayout((l) => ({ ...l, order: moveColumn(l.order, from, to) }))}
             labelOf={(id) => columnDefs[id as ScoutColumn].label}>
             <table {...fixedTable} className={cn('min-w-full w-full border-separate border-spacing-0 text-[13px]', fixedTable.className)}>
-              <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+              <thead className="sticky top-0 z-10 bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">
                 <tr>
                   {visible.map((id) => {
                     const def = columnDefs[id]
@@ -534,14 +534,14 @@ export function ScoutingPage() {
                         className={cn(
                           'h-9 border-b border-border px-2.5 py-2 whitespace-nowrap',
                           def.right ? 'text-right' : 'text-left',
-                          (key || isPos) && 'cursor-pointer transition-colors hover:text-[#DEE4EA]',
-                          active && 'text-[#85B8FF]',
-                          id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-[#161A1D]',
+                          (key || isPos) && 'cursor-pointer transition-colors hover:text-foreground',
+                          active && 'text-info-text',
+                          id === 'name' && 'sticky left-0 z-20 border-r border-border/70 bg-surface-sunken',
                         )}>
                         <span className={cn('inline-flex items-center gap-1', def.right && 'flex-row-reverse')}>
                           {def.label}
-                          {active && down && <ArrowDownIcon className="size-3 text-[#579DFF]" />}
-                          {active && !down && <ArrowUpIcon className="size-3 text-[#579DFF]" />}
+                          {active && down && <ArrowDownIcon className="size-3 text-primary" />}
+                          {active && !down && <ArrowUpIcon className="size-3 text-primary" />}
                         </span>
                       </ReorderableTh>
                     )
@@ -556,8 +556,8 @@ export function ScoutingPage() {
                       tabIndex={0}
                       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(row.player) } }}
                       className={cn(
-                        'group cursor-pointer transition-colors hover:bg-[#2C333A]/65',
-                        isSel && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]',
+                        'group cursor-pointer transition-colors hover:bg-secondary/65',
+                        isSel && 'bg-info-soft/60 shadow-[inset_3px_0_0_var(--color-primary)]',
                       )}>
                       {visible.map((id) => (
                         <td key={id} className={cn(
@@ -567,7 +567,7 @@ export function ScoutingPage() {
                           columnDefs[id].cellClass,
                           id === 'name' && cn(
                             'sticky left-0 z-[1] border-r border-border/70 transition-colors',
-                            isSel ? 'bg-[#1C2B41] shadow-[inset_3px_0_0_#579DFF]' : 'bg-background group-hover:bg-[#262C32]',
+                            isSel ? 'bg-info-soft shadow-[inset_3px_0_0_var(--color-primary)]' : 'bg-background group-hover:bg-surface-raised',
                           ),
                         )}>{columnDefs[id].cell(row)}</td>
                       ))}

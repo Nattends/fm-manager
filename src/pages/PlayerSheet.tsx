@@ -35,7 +35,7 @@ import { PlayerForm } from './PlayerForm'
 import { PlayerStatsTab } from './PlayerStatsTab'
 import { ReplacementsTab } from './ReplacementsTab'
 
-const TAB_TRIGGER = 'flex-none px-3 text-[#9FADBC] hover:text-[#DEE4EA] data-active:text-[#85B8FF] data-active:after:bg-[#579DFF] data-[state=active]:text-[#85B8FF] data-[state=active]:after:bg-[#579DFF]'
+const TAB_TRIGGER = 'flex-none px-3 text-muted-foreground hover:text-foreground data-active:text-info-text data-active:after:bg-primary data-[state=active]:text-info-text data-[state=active]:after:bg-primary'
 
 export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: () => void }) {
   const { players, roles, activeClub, deletePlayer, resetPhoto, setActiveClub } = useStore()
@@ -119,25 +119,25 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 
             <div className="min-w-0 flex-1 space-y-1.5 pr-6 xl:space-y-2 xl:pr-0">
               <div className="flex flex-wrap items-center gap-2">
-                <DialogTitle className={cn('truncate text-xl font-semibold tracking-tight', loanOwner ? 'text-[#85B8FF]' : 'text-[#DEE4EA]')}>{player.name}</DialogTitle>
+                <DialogTitle className={cn('truncate text-xl font-semibold tracking-tight', loanOwner ? 'text-info-text' : 'text-foreground')}>{player.name}</DialogTitle>
                 <StatusBadge status={player.status} />
                 {player.onLoan && <LoanBadge club={player.club} />}
                 {loanOwner && <LoanBadge club={loanOwner} direction="from" />}
                 {!loanOwner && contractOwner !== undefined && (
                   <span title={t.player.contractOwnedBy(activeClub.name)}
-                    className="inline-flex h-5 items-center rounded-[4px] bg-[#223B24] px-1.5 text-[11px] font-medium text-[#B3E88F] ring-1 ring-[#7AC74F]/35">
+                    className="inline-flex h-5 items-center rounded-[4px] bg-lime-soft px-1.5 text-[11px] font-medium text-lime-text ring-1 ring-lime-line/35">
                     {t.player.ownContract}
                   </span>
                 )}
               </div>
-              <DialogDescription className="text-sm text-[#9FADBC]">
+              <DialogDescription className="text-sm text-muted-foreground">
                 <span className="inline-flex flex-wrap items-center gap-x-1.5">
                   {t.player.ageValue(player.age)}
                   {player.nationality.trim() && <> · <Nationality value={player.nationality} /></>}
                   {' · '}{t.player.footValue(t.foot[player.foot])}
                 </span>
               </DialogDescription>
-              <PlayerClub player={player} size={22} className="text-sm font-medium text-[#DEE4EA]"
+              <PlayerClub player={player} size={22} className="text-sm font-medium text-foreground"
                 onOwnerClick={openOwnerSquad} onDestinationClick={openDestinationSquad} />
               <div className="flex flex-wrap gap-1.5">
                 {POSITIONS.filter((p) => player.positions[p] !== undefined).map((p) => (
@@ -147,31 +147,31 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-[#161A1D] px-4 py-2.5 xl:mr-6 xl:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface-sunken px-4 py-2.5 xl:mr-6 xl:flex-nowrap">
             {/* CA / PA lus dans la sauvegarde, à défaut les étoiles (information seulement, n'entrent pas dans les notes) */}
             <div className="flex shrink-0 flex-col gap-1.5 xl:border-r xl:border-border xl:pr-5" title={t.player.starsHint}>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.ca}</span>
+                <span className="text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">{t.squad.col.ca}</span>
                 {player.ca != null ? <Ability value={player.ca} kind="ca" className="text-base" /> : <Stars value={player.caStars} className="text-base" />}
               </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.pa}</span>
+                <span className="text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">{t.squad.col.pa}</span>
                 {player.pa != null ? <Ability value={player.pa} kind="pa" className="text-base" /> : <Stars value={player.paStars} className="text-base" />}
               </div>
             </div>
 
             {/* Note moyenne en match de la saison (lue dans la sauvegarde FM) */}
             <div className="flex shrink-0 flex-col items-center gap-1 xl:border-r xl:border-border xl:pr-5">
-              <span className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{t.rating.avg}</span>
+              <span className="text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">{t.rating.avg}</span>
               <AvgRating value={player.avgRating} matches={player.ratedMatches} className="px-2 py-0.5 text-base" />
-              {player.ratedMatches ? <span className="text-[11px] text-[#738496]">{t.rating.matches(player.ratedMatches)}</span> : null}
+              {player.ratedMatches ? <span className="text-[11px] text-subtlest">{t.rating.matches(player.ratedMatches)}</span> : null}
             </div>
 
             {best && (
               <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-                <span className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.bestRole}</span>
+                <span className="text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">{t.squad.col.bestRole}</span>
                 <RatingBadge rating={best.rating} size="lg" />
-                {best.rating.rated && <span className="max-w-44 truncate text-xs text-[#9FADBC]">{roleName(best.role)}</span>}
+                {best.rating.rated && <span className="max-w-44 truncate text-xs text-muted-foreground">{roleName(best.role)}</span>}
               </div>
             )}
           </div>
@@ -218,7 +218,7 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
           </TabsContent>
 
           <TabsContent value="roles" className="flex min-h-0 flex-col bg-background">
-            <div className="flex flex-wrap items-center gap-3 border-b border-border bg-[#161A1D] px-4 py-2.5 xl:px-5">
+            <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-sunken px-4 py-2.5 xl:px-5">
               <div className="relative">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input className="h-8 w-52 pl-8 sm:w-64" placeholder={t.player.searchRole} value={roleSearch}
@@ -226,9 +226,9 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
               </div>
               <div className="flex items-center gap-2">
                 <Switch id="played-only" checked={playedOnly} onCheckedChange={setPlayedOnly} />
-                <Label htmlFor="played-only" className="text-xs text-[#9FADBC]">{t.player.playedOnly}</Label>
+                <Label htmlFor="played-only" className="text-xs text-muted-foreground">{t.player.playedOnly}</Label>
               </div>
-              <span className="ml-auto text-xs text-[#738496]">{t.player.roleCount(ratings.length)}</span>
+              <span className="ml-auto text-xs text-subtlest">{t.player.roleCount(ratings.length)}</span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 xl:px-5">
               <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 md:grid-cols-2">
@@ -238,19 +238,19 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors',
                       focus.pinned?.id === role.id
-                        ? 'border-[#579DFF] bg-[#1C2B41]/40'
-                        : 'border-border/70 bg-card hover:border-border hover:bg-[#2C333A]/65',
+                        ? 'border-primary bg-info-soft/40'
+                        : 'border-border/70 bg-card hover:border-border hover:bg-secondary/65',
                     )}>
                     <span className="min-w-0">
-                      <span className={cn('block truncate text-[13px] font-medium', playsPosition ? 'text-[#DEE4EA]' : 'text-[#738496]')}>{roleName(role)}</span>
-                      <span className="block truncate text-[11px] text-[#9FADBC]">
+                      <span className={cn('block truncate text-[13px] font-medium', playsPosition ? 'text-foreground' : 'text-subtlest')}>{roleName(role)}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
                         {role.positions.map((p) => t.positions[p]).join(' / ')}
                         {!playsPosition && <> · {t.player.positionNotPlayed}</>}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       {rating.rated && rating.familiarityFactor < 1 && (
-                        <span className="text-[11px] text-[#738496] tabular-nums" title={t.player.baseRatingTitle}>
+                        <span className="text-[11px] text-subtlest tabular-nums" title={t.player.baseRatingTitle}>
                           {rating.base.toFixed(0)} ×{rating.familiarityFactor.toFixed(2)}
                         </span>
                       )}
@@ -290,12 +290,12 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
             <div className="mt-5">
               <SectionTitle>{t.player.notes}</SectionTitle>
               {player.notes
-                ? <p className="rounded-lg border border-border bg-[#161A1D] p-3.5 text-[13px] whitespace-pre-wrap text-[#DEE4EA]/90 select-text">{player.notes}</p>
-                : <p className="text-sm text-[#738496]">{t.common.none}</p>}
+                ? <p className="rounded-lg border border-border bg-surface-sunken p-3.5 text-[13px] whitespace-pre-wrap text-foreground/90 select-text">{player.notes}</p>
+                : <p className="text-sm text-subtlest">{t.common.none}</p>}
             </div>
           </TabsContent>
         </Tabs>
-          <aside className="hidden w-64 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-[#161A1D] p-3.5 xl:flex">
+          <aside className="hidden w-64 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border bg-surface-sunken p-3.5 xl:flex">
             <div className="rounded-lg border border-border bg-card p-3">
               <BestRoleList items={best5} focus={focus} />
             </div>
@@ -323,8 +323,8 @@ export function PlayerSheet({ playerId, onClose }: { playerId: number; onClose: 
 function Info({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
     <div title={title}>
-      <dt className="text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">{label}</dt>
-      <dd className="mt-1 text-sm text-[#DEE4EA]">{children}</dd>
+      <dt className="text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">{label}</dt>
+      <dd className="mt-1 text-sm text-foreground">{children}</dd>
     </div>
   )
 }

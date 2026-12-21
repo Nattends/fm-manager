@@ -44,7 +44,7 @@ export function PlayerDetail({ player: p, roles, owner, actions, extra, onCompar
             <PlayerAvatar player={{ name: p.name, photo: photo ?? null, photoLookup: photo === undefined ? null : p.name }} size={64} />
             <div className="min-w-0 flex-1 space-y-2.5">
               <div className="flex items-start justify-between gap-2 @[42rem]:justify-start @[42rem]:gap-3">
-                <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-[#DEE4EA]">
+                <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
                   {p.nationality && <Flag code={p.nationality} />}<span className="truncate">{p.name}</span>
                 </h2>
                 <span className="flex shrink-0 items-center gap-1.5">
@@ -52,7 +52,7 @@ export function PlayerDetail({ player: p, roles, owner, actions, extra, onCompar
                   <Button variant="outline" size="sm" onClick={() => onCompare(p)}><ArrowLeftRightIcon />{t.compare.action}</Button>
                 </span>
               </div>
-              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-[#9FADBC]">
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
                 <span>{t.squad.col.age} {p.age}</span>
                 <span>·</span>
                 {p.club ? (
@@ -65,28 +65,28 @@ export function PlayerDetail({ player: p, roles, owner, actions, extra, onCompar
                 {p.contractEnd && <><span>·</span><span>{t.player.contractEnd} {p.contractEnd}</span></>}
               </p>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
-                  <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.ca}</span>
+                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-sunken px-2 py-0.5">
+                  <span className="text-[10px] font-semibold tracking-wider text-subtlest uppercase">{t.squad.col.ca}</span>
                   <Ability value={p.ca} kind="ca" />
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
-                  <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.squad.col.pa}</span>
+                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-sunken px-2 py-0.5">
+                  <span className="text-[10px] font-semibold tracking-wider text-subtlest uppercase">{t.squad.col.pa}</span>
                   <Ability value={p.pa} kind="pa" />
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5" title={t.scouting.valueTitle}>
-                  <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.scouting.value}</span>
-                  <span className="font-medium text-[#DEE4EA]">{valueText(p.value)}</span>
+                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-sunken px-2 py-0.5" title={t.scouting.valueTitle}>
+                  <span className="text-[10px] font-semibold tracking-wider text-subtlest uppercase">{t.scouting.value}</span>
+                  <span className="font-medium text-foreground">{valueText(p.value)}</span>
                 </span>
                 {p.wage !== null && (
-                  <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
-                    <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.player.wage}</span>
-                    <span className="font-medium text-[#DEE4EA]">{t.scouting.perWeek(p.wage.toLocaleString(lang))}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-sunken px-2 py-0.5">
+                    <span className="text-[10px] font-semibold tracking-wider text-subtlest uppercase">{t.player.wage}</span>
+                    <span className="font-medium text-foreground">{t.scouting.perWeek(p.wage.toLocaleString(lang))}</span>
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-[#161A1D] px-2 py-0.5">
-                  <span className="text-[10px] font-semibold tracking-wider text-[#738496] uppercase">{t.rating.avg}</span>
+                <span className="inline-flex items-center gap-1.5 rounded border border-border bg-surface-sunken px-2 py-0.5">
+                  <span className="text-[10px] font-semibold tracking-wider text-subtlest uppercase">{t.rating.avg}</span>
                   <AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} />
-                  {(p.ratedMatches ?? 0) > 0 && <span className="text-[11px] text-[#738496]">({t.rating.matches(p.ratedMatches ?? 0)})</span>}
+                  {(p.ratedMatches ?? 0) > 0 && <span className="text-[11px] text-subtlest">({t.rating.matches(p.ratedMatches ?? 0)})</span>}
                 </span>
               </div>
               {owner && (

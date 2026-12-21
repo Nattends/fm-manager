@@ -79,8 +79,8 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
     <div ref={setNodeRef} data-slot={`${phase}:${slot.slot.id}`} style={{ ...pitchPoint(slot.slot.x, slot.slot.y), fontSize: cardFont(big) }}
       className={cn(
         // 19 % de large : 5 cartes tiennent côte à côte sur une ligne ; carte Atlassian Dark surélevée
-        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-[#22272B]/95 shadow-lg shadow-black/40 backdrop-blur-sm transition',
-        isOver ? 'scale-105 border-[#F5CD47] ring-2 ring-[#F5CD47]/40' : 'border-[#38414A] hover:border-[#738496]',
+        '@container absolute z-10 w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border bg-card/95 shadow-lg shadow-black/40 backdrop-blur-sm transition',
+        isOver ? 'scale-105 border-warning ring-2 ring-warning/40' : 'border-border-strong hover:border-subtlest',
         cardDragging && 'opacity-30',
       )}>
       {/* Barre d'accent supérieure 3px selon la ligne (GK / DEF / MID / ATT) */}
@@ -99,13 +99,13 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
           {t.positions[position]}
         </span>
         <RolePicker roles={roles} value={slot.shape.roleId} current={slot.role} position={position} phase={phase} player={slot.starter?.player} onChange={onRole}
-          className={cn('h-[1.65em] flex-1 font-medium text-[#9FADBC] hover:bg-[#2C333A] hover:text-[#DEE4EA]', NARROW.role)} />
+          className={cn('h-[1.65em] flex-1 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground', NARROW.role)} />
         <button onClick={onPin} onPointerDown={(e) => e.stopPropagation()}
           title={slot.tacticSlot.pinned ? t.tactic.unpinTitle : t.tactic.pinTitle}
           aria-label={slot.tacticSlot.pinned ? t.tactic.unpinTitle : t.tactic.pinTitle}
           className={cn(
-            'flex h-[1.65em] shrink-0 items-center rounded px-[0.28em] transition-opacity hover:bg-[#2C333A]',
-            slot.tacticSlot.pinned ? 'bg-[#1C2B41] text-[#85B8FF] opacity-100' : 'text-[#9FADBC] opacity-45 hover:opacity-100',
+            'flex h-[1.65em] shrink-0 items-center rounded px-[0.28em] transition-opacity hover:bg-secondary',
+            slot.tacticSlot.pinned ? 'bg-info-soft text-info-text opacity-100' : 'text-muted-foreground opacity-45 hover:opacity-100',
           )}>
           {slot.tacticSlot.pinned ? <LockIcon className="size-[1.05em]" /> : <LockOpenIcon className="size-[1.05em]" />}
         </button>
@@ -117,11 +117,11 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
             role="button" tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(starter.player.id) } }}>
             <div className="flex items-start gap-[0.35em]">
-              <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-[#DEE4EA] hover:underline', s.name)} title={starter.player.name}>
+              <div className={cn('line-clamp-2 min-w-0 leading-tight font-semibold [overflow-wrap:anywhere] text-foreground hover:underline', s.name)} title={starter.player.name}>
                 {starter.player.name}
               </div>
             </div>
-            <div className={cn('mt-[0.2em] truncate text-[#9FADBC]', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
+            <div className={cn('mt-[0.2em] truncate text-muted-foreground', s.meta)} title={t.tactic.familiarityAt(t.positions[position])}>
               {/* note moyenne en match de la saison, en tête : visible même quand la ligne est tronquée */}
               {starter.player.avgRating != null && (
                 <><AvgRating value={starter.player.avgRating} matches={starter.player.ratedMatches} className="px-[0.25em] text-[0.95em]" />{' · '}</>
@@ -138,7 +138,7 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
               <TooltipTrigger asChild>
                 <button onClick={(e) => { e.stopPropagation(); onRemove() }} onPointerDown={(e) => e.stopPropagation()}
                   aria-label={t.tactic.removeFromXi}
-                  className="absolute top-0.5 right-0.5 rounded bg-[#22272B]/95 p-0.5 text-[#738496] opacity-0 transition group-hover/body:opacity-100 hover:bg-[#42221F] hover:text-[#FD9891] focus-visible:opacity-100">
+                  className="absolute top-0.5 right-0.5 rounded bg-card/95 p-0.5 text-subtlest opacity-0 transition group-hover/body:opacity-100 hover:bg-danger-faint hover:text-danger-text focus-visible:opacity-100">
                   <XIcon className="size-[1.05em]" />
                 </button>
               </TooltipTrigger>
@@ -147,18 +147,18 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
           </div>
         </DraggablePlayer>
       ) : (
-        <div className={cn('text-[#738496]', s.body, s.meta)}>{t.tactic.dropHere}</div>
+        <div className={cn('text-subtlest', s.body, s.meta)}>{t.tactic.dropHere}</div>
       )}
 
       {dropHint && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-[#F5CD47] px-[0.5em] py-[0.15em] text-center text-[0.85em] font-semibold text-[#1D2125]">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 truncate bg-warning px-[0.5em] py-[0.15em] text-center text-[0.85em] font-semibold text-background">
           {dropHint}
         </div>
       )}
 
       {/* Vue combinée : rôle sans ballon quand il change */}
       {oopRole && oopRole.id !== slot.role.id && (
-        <div className={cn('truncate border-t border-[#6CC3E0]/20 bg-[#164555]/75 px-[0.45em] py-[0.15em] text-[#9DD9EE]', s.meta)}
+        <div className={cn('truncate border-t border-teal/20 bg-teal-soft/75 px-[0.45em] py-[0.15em] text-teal-text', s.meta)}
           title={`${t.tactic.phase.oop} : ${roleName(oopRole)}`}>
           <span className="opacity-75">{t.tactic.oopShort}</span> {roleName(oopRole)}
         </div>
@@ -166,12 +166,12 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
 
       {/* Pied unifié : doublure à gauche + pastille compacte « N PI » cliquable à droite */}
       {hasFooter && (
-        <div className={cn('flex items-center gap-[0.35em] border-t border-[#2C333A] bg-[#161A1D]/65 px-[0.45em] py-[0.18em] text-[#9FADBC]', s.meta)}>
+        <div className={cn('flex items-center gap-[0.35em] border-t border-border bg-surface-sunken/65 px-[0.45em] py-[0.18em] text-muted-foreground', s.meta)}>
           {backup ? (
             <div className="flex min-w-0 flex-1 items-center gap-[0.3em]" title={`${backup.player.name} — ${t.tactic.nextBackup}`}>
-              <span className="text-[#738496]">↳</span>
+              <span className="text-subtlest">↳</span>
               <span className="min-w-0 flex-1 truncate">{backup.player.name}</span>
-              <span className={cn('shrink-0 font-semibold tabular-nums', backup.rating.rated ? scoreText(backup.rating.score) : 'text-[#738496]')}>
+              <span className={cn('shrink-0 font-semibold tabular-nums', backup.rating.rated ? scoreText(backup.rating.score) : 'text-subtlest')}>
                 {backup.rating.rated ? backup.rating.score.toFixed(0) : '—'}
               </span>
             </div>
@@ -181,7 +181,7 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
           {piList.length > 0 && (
             <button type="button" onClick={onInstructions} onPointerDown={(e) => e.stopPropagation()}
               title={`${piList.map((k) => t.tactic.playerInstructions[k]).join(' · ')} — ${t.tactic.piClickHint}`}
-              className="shrink-0 rounded-[3px] bg-[#164B35] px-[0.35em] py-[0.05em] text-[0.92em] font-semibold text-[#7EE2B8] transition-colors hover:bg-[#164B35]/80">
+              className="shrink-0 rounded-[3px] bg-success-soft px-[0.35em] py-[0.05em] text-[0.92em] font-semibold text-success-text transition-colors hover:bg-success-soft/80">
               {t.tactic.piBadge(piList.length)}
             </button>
           )}

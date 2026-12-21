@@ -164,16 +164,16 @@ export function PlanningPage() {
         aria-sort={active ? (matrixSort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setMatrixSort((cur) => toggleSort(cur, key, matrixDefaultDesc))}
         className={cn(
-          'cursor-pointer rounded-sm bg-[#161A1D] px-2 py-1.5 select-none hover:text-[#DEE4EA]',
-          active && 'text-[#85B8FF]',
+          'cursor-pointer rounded-sm bg-surface-sunken px-2 py-1.5 select-none hover:text-foreground',
+          active && 'text-info-text',
           matrixHidden.isHidden(key) && 'hidden',
         )}
       >
         <span className="inline-flex items-center gap-1">
           {content}
           {active && (matrixSort.desc
-            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+            ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
         </span>
       </ReorderableTh>
     )
@@ -192,17 +192,17 @@ export function PlanningPage() {
         aria-sort={active ? (contractSort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setContractSort((cur) => toggleSort(cur, key, contractDefaultDesc))}
         className={cn(
-          'cursor-pointer bg-[#161A1D] px-2.5 py-2 select-none hover:text-[#DEE4EA]',
+          'cursor-pointer bg-surface-sunken px-2.5 py-2 select-none hover:text-foreground',
           opts?.right ? 'text-right' : 'text-left',
-          active && 'text-[#85B8FF]',
+          active && 'text-info-text',
           contractHidden.isHidden(key) && 'hidden',
         )}
       >
         <span className={cn('inline-flex items-center gap-1', opts?.right && 'flex-row-reverse')}>
           {label}
           {active && (contractSort.desc
-            ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
-            : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
+            ? <ArrowDownIcon className="size-3 shrink-0 text-primary" />
+            : <ArrowUpIcon className="size-3 shrink-0 text-primary" />)}
         </span>
       </ReorderableTh>
     )
@@ -245,7 +245,7 @@ export function PlanningPage() {
       <div className="min-h-0 flex-1 space-y-6 overflow-auto p-4 xl:p-5">
         <div className="overflow-x-auto">
           <table {...matrixFixedTable} className={cn('w-full min-w-[44rem] border-separate border-spacing-1 text-[13px]', matrixFixedTable.className)}>
-            <thead className="text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
+            <thead className="text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">
               <tr>
                 {matrixTh(t.planning.position, 'position')}
                 {seasons.map((s) => matrixTh(
@@ -297,8 +297,8 @@ export function PlanningPage() {
         <div>
           <SectionTitle>{t.planning.contracts}</SectionTitle>
           <table {...contractFixedTable} className={cn('w-full text-[13px]', contractFixedTable.className)}>
-            <thead className="bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
-              <tr className="border-b border-[#38414A]">
+            <thead className="bg-surface-sunken text-left text-[10.5px] font-semibold tracking-wider text-subtlest uppercase">
+              <tr className="border-b border-border-strong">
                 {contractTh(t.fmImport.nameCol, 'name')}
                 {contractTh(t.squad.col.age, 'age', { right: true })}
                 {contractTh(t.planning.contractEnd, 'contractEnd')}
@@ -313,7 +313,7 @@ export function PlanningPage() {
                 <tr key={r.player.id} onClick={() => setOpenId(r.player.id)}
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(r.player.id) } }}
-                  className="cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65">
+                  className="cursor-pointer border-b border-border-strong/50 transition-colors hover:bg-secondary/65">
                   <td className={cn('px-2.5 py-1.5 font-medium', contractCellWidth('name'))}>
                     <span className="inline-flex items-center gap-1.5">
                       {r.player.nationality && <Flag code={r.player.nationality} />}{r.player.name}
