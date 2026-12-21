@@ -25,6 +25,7 @@ export interface SqlDb {
   /** Toutes les instructions dans une transaction : tout ou rien. */
   transaction(statements: Statement[]): Promise<StatementResult[]>
 }
+
 interface PlayerRow {
   id: number
   club_id: number
@@ -85,6 +86,7 @@ function tauriDb(): Promise<SqlDb> {
   }))
   return dbPromise
 }
+
 function rowToPlayer(row: PlayerRow, attributes: Attributes): Player {
   return {
     id: row.id,
@@ -138,6 +140,7 @@ export class ManualSource implements DataSource {
     if (!statements.length) return []
     return (await this.db()).transaction(statements)
   }
+
   async listSaves(): Promise<SaveFile[]> {
     const d = await this.db()
     const rows = await d.select<SaveRow[]>('SELECT id, name, path FROM saves ORDER BY id')
@@ -157,6 +160,7 @@ export class ManualSource implements DataSource {
   async deleteSaveFile(id: number): Promise<void> {
     await this.transaction(deleteSaveStatements(id))
   }
+
   async listClubs(): Promise<Club[]> {
     const d = await this.db()
     const rows = await d.select<ClubRow[]>('SELECT id, name, save_id, save_club_id FROM clubs ORDER BY id')
@@ -183,6 +187,7 @@ export class ManualSource implements DataSource {
   async deleteClub(id: number): Promise<void> {
     await this.transaction(deleteClubStatements(id))
   }
+
   async listClubLogoIndex(): Promise<Map<string, boolean>> {
     const d = await this.db()
     const rows = await d.select<{ key: string; found: number | boolean }[]>('SELECT key, logo IS NOT NULL AS found FROM club_logo_cache')
@@ -254,6 +259,7 @@ export class ManualSource implements DataSource {
       }
     })
   }
+
   async setPlayerPhoto(id: number, photo: string | null, lookup: string | null): Promise<void> {
     const d = await this.db()
     await d.execute('UPDATE players SET photo = $1, photo_lookup = $2 WHERE id = $3', [photo, lookup, id])
@@ -288,6 +294,7 @@ export class ManualSource implements DataSource {
     const d = await this.db()
     await d.execute('DELETE FROM photo_cache WHERE key = $1', [key])
   }
+
   async deletePlayer(id: number): Promise<void> {
     await this.deletePlayers([id])
   }
@@ -295,6 +302,7 @@ export class ManualSource implements DataSource {
   async deletePlayers(ids: number[]): Promise<void> {
     await this.transaction(deletePlayersStatements(ids))
   }
+
   async listTactics(): Promise<Tactic[]> {
     const d = await this.db()
     const rows = await d.select<TacticRow[]>('SELECT id, club_id, name, formation, slots, excluded, notes, instructions, grid FROM tactics ORDER BY id')
@@ -349,6 +357,7 @@ export class ManualSource implements DataSource {
   async saveHistory(clubId: number, entries: HistoryEntry[]): Promise<void> {
     await this.transaction(historyStatements(clubId, entries))
   }
+
   async listShortlist(clubId: number): Promise<string[]> {
     const d = await this.db()
     const rows = await d.select<{ scout_key: string }[]>('SELECT scout_key FROM shortlist WHERE club_id = $1 ORDER BY added_at', [clubId])
@@ -358,6 +367,7 @@ export class ManualSource implements DataSource {
   async setShortlisted(clubId: number, keys: string[], on: boolean): Promise<void> {
     await this.transaction(shortlistStatements(clubId, keys, on))
   }
+
   async getRoles(): Promise<RoleDefinition[] | null> {
     const d = await this.db()
     const rows = await d.select<{ value: string }[]>("SELECT value FROM settings WHERE key = 'roles'")
