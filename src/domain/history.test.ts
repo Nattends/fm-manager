@@ -4,6 +4,7 @@ import {
   attributeChanges, historyDates, historyOf, mergeArchived, oldSaveEntries, parseSnapshot, progressOf, saveSubject, snapshotFromSave, squadProgress, type HistoryEntry, type Snapshot,
 } from './history'
 import type { SavePlayer } from './fmSave'
+import type { SeasonStats } from './scouting'
 import type { Player } from './types'
 
 function snap(over: Partial<Snapshot> = {}): Snapshot {
@@ -21,6 +22,19 @@ describe('historique', () => {
     const archived = [entry('x', '2026-07-01', null), entry('x', '2026-08-01', null), entry('z', '2026-08-01', null)]
     const h = historyOf(mergeArchived(stored, archived), { playerId: 7 })
     expect(h.map((e) => [e.gameDate, e.playerId])).toEqual([['2026-07-01', null], ['2026-08-01', 7], ['2026-09-01', 7]])
+  })
+
+  it("enrichit l'instantané enregistré des champs connus de l'archive à la même date", () => {
+    const stored = [entry('x', '2026-08-01', 7, snap({ minutes: 500, club: 'Mon club' }))]
+    const archived = [entry('x', '2026-08-01', null, snap({ minutes: 500, goals: 3, assists: 2, stats: { minutes: 500, goals: 3 } as SeasonStats }))]
+    const h = mergeArchived(stored, archived)
+    expect(h).toHaveLength(1)
+    expect(h[0].playerId).toBe(7)
+    expect(h[0].data).toMatchObject({ minutes: 500, goals: 3, assists: 2, club: 'Mon club' })
+    expect(h[0].data.stats?.minutes).toBe(500)
+    // les champs de l'enregistrement font foi face à l'archive
+    const kept = mergeArchived([entry('x', '2026-08-01', 7, snap({ goals: 1 }))], [entry('x', '2026-08-01', null, snap({ goals: 9 }))])
+    expect(kept[0].data.goals).toBe(1)
   })
 
   it('identifie un joueur de la sauvegarde comme dans la base de scouting', () => {
@@ -101,5 +115,8 @@ describe('historique', () => {
   it('relit un instantané incomplet', () => {
     expect(parseSnapshot({ ca: 80 })).toMatchObject({ ca: 80, pa: null, attributes: {}, club: '' })
     expect(parseSnapshot(null)).toBeNull()
+    expect(parseSnapshot({ stats: { minutes: 900, goals: 5 } })?.stats).toMatchObject({ minutes: 900, goals: 5 })
+    expect(parseSnapshot({ stats: 'abîmé' })?.stats).toBeUndefined()
+    expect(parseSnapshot({ stats: { goals: 5 } })?.stats).toBeUndefined()
   })
 })

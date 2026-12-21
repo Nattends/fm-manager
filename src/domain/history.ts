@@ -2,7 +2,7 @@ import { ALL_ATTRIBUTES, type AttributeKey } from './attributes'
 import { ageAt, FM_NATIONS, isoDate, saveFields, type GameDate, type SavePlayer } from './fmSave'
 import { bestRole } from './rating'
 import { findExisting } from './screen/squadImport'
-import { clubName, scoutKey, scoutPlayerAt, type ScoutDb, type ScoutPlayer } from './scouting'
+import { clubName, scoutKey, scoutPlayerAt, type ScoutDb, type ScoutPlayer, type SeasonStats } from './scouting'
 import type { Attributes, Player, PositionFamiliarity, RoleDefinition } from './types'
 
 /**
@@ -26,6 +26,8 @@ export interface Snapshot {
   minutes: number | null
   goals: number | null
   assists: number | null
+  /** Stats détaillées de la saison à cette date (base de scouting FMS5+) ; absentes des instantanés lus dans la sauvegarde. */
+  stats?: SeasonStats | null
 }
 
 export interface HistoryEntry {
@@ -64,6 +66,7 @@ export function scoutSnapshot(p: ScoutPlayer, club: string, today: GameDate): Sn
     age: ageAt(p.birth, today), attributes: player.attributes, positions: player.positions, ca: p.ca, pa: p.pa,
     value: p.value, wage: p.wage, avgRating: p.avgRating, ratedMatches: p.avgRating === null ? null : p.ratedMatches,
     club: player.club, minutes: p.stats?.minutes ?? null, goals: p.stats?.goals ?? null, assists: p.stats?.assists ?? null,
+    stats: p.stats ?? null,
   }
 }
 
@@ -95,12 +98,47 @@ export function oldSaveEntries(players: SavePlayer[], existing: Player[], histor
 }
 
 /**
+ * Fusionne deux instantanés de même date et de même identité : l'entrée enregistrée (effectif ou shortlist) fait foi,
+ * l'archive comble les champs qu'elle ne connaît pas (stats détaillées de la base de scouting, buts, passes décisives).
+ */
+function mergeSnapshotData(stored: Snapshot, archived: Snapshot): Snapshot {
+  return {
+    age: stored.age || archived.age,
+    attributes: stored.attributes,
+    positions: stored.positions,
+    ca: stored.ca ?? archived.ca,
+    pa: stored.pa ?? archived.pa,
+    value: stored.value ?? archived.value,
+    wage: stored.wage ?? archived.wage,
+    avgRating: stored.avgRating ?? archived.avgRating,
+    ratedMatches: stored.ratedMatches ?? archived.ratedMatches,
+    club: stored.club || archived.club,
+    minutes: stored.minutes ?? archived.minutes,
+    goals: stored.goals ?? archived.goals,
+    assists: stored.assists ?? archived.assists,
+    stats: stored.stats ?? archived.stats,
+  }
+}
+
+/**
  * Ajoute les instantanés tirés des archives de la base de scouting (tous les joueurs de chaque sauvegarde lue) aux entrées
- * enregistrées : une date déjà présente pour la même identité garde l'entrée enregistrée (effectif ou shortlist).
+ * enregistrées : à une date déjà présente pour la même identité, l'entrée enregistrée garde son identité et ses champs,
+ * l'archive ne fait que combler ses trous.
  */
 export function mergeArchived(entries: HistoryEntry[], archived: HistoryEntry[]): HistoryEntry[] {
-  const seen = new Set(entries.map((e) => `${e.subject}#${e.gameDate}`))
-  return [...entries, ...archived.filter((e) => !seen.has(`${e.subject}#${e.gameDate}`))]
+  const out = [...entries]
+  const index = new Map<string, number>(out.map((e, i) => [`${e.subject}#${e.gameDate}`, i]))
+  for (const a of archived) {
+    const key = `${a.subject}#${a.gameDate}`
+    const i = index.get(key)
+    if (i === undefined) {
+      index.set(key, out.length)
+      out.push(a)
+    } else {
+      out[i] = { ...out[i], data: mergeSnapshotData(out[i].data, a.data) }
+    }
+  }
+  return out
 }
 
 /** Entrées de l'historique pour une date de jeu. */
@@ -228,6 +266,8 @@ export function parseSnapshot(raw: unknown): Snapshot | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Partial<Snapshot>
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const rawStats = o.stats
+  const stats = rawStats && typeof rawStats === 'object' && typeof rawStats.minutes === 'number' ? rawStats : undefined
   return {
     age: num(o.age) ?? 0,
     attributes: o.attributes && typeof o.attributes === 'object' ? o.attributes : {},
@@ -236,5 +276,6 @@ export function parseSnapshot(raw: unknown): Snapshot | null {
     avgRating: num(o.avgRating), ratedMatches: num(o.ratedMatches),
     club: typeof o.club === 'string' ? o.club : '',
     minutes: num(o.minutes), goals: num(o.goals), assists: num(o.assists),
+    ...(stats ? { stats } : {}),
   }
 }

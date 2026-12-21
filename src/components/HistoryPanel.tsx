@@ -3,6 +3,7 @@ import { useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNo
 import { cn } from '@/lib/utils'
 import { SectionTitle } from '@/components/layout'
 import { ReorderableTh } from '@/components/ReorderableColumns'
+import { SeasonHistory } from '@/components/SeasonHistory'
 import { Ability, AvgRating } from '@/components/ui'
 import { dayIndex, nearestIndex, niceTicks } from '@/domain/chart'
 import { progressOf, snapshotRating, type HistoryEntry } from '@/domain/history'
@@ -293,6 +294,7 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
   if (!history.length) return <p className="text-sm text-muted-foreground">{t.history.empty}</p>
   return (
     <div className="space-y-4">
+      <SeasonHistory history={history} compact={compact} />
       {history.length > 1 && <ProgressChart rows={rows} hover={hover} onHover={setHover} compact={compact} />}
       {progress && (
         <div>
