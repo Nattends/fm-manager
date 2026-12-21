@@ -30,10 +30,10 @@ export async function refreshFromSave(
   club: Club,
   save: SaveFile | null,
   players: Player[],
-  savePlayer: (p: NewPlayer) => Promise<Player>,
+  storePlayers: (list: NewPlayer[]) => Promise<Player[]>,
   pick: (defaultPath?: string) => Promise<string | null>,
   linkClub: (path: string, saveClubId: number) => Promise<SaveFile>,
-  removePlayer: (id: number) => Promise<void>,
+  removePlayers: (ids: number[]) => Promise<void>,
   confirmRemoval: (gone: Player[]) => Promise<boolean>,
 ): Promise<RefreshResult | null> {
   const path = save?.path ?? (await pick(lastSavePath()))
@@ -44,12 +44,12 @@ export async function refreshFromSave(
   if (!saveClub) throw new Error('club introuvable dans la sauvegarde')
   const gameDate = summary.gameDate ?? todayGameDate()
   const plan = planSaveImport(await savePlayers(path, saveClub.id), players, club, gameDate)
-  const imported: ImportedPlayer[] = []
-  for (const a of plan.actions) imported.push({ source: a.source, playerId: (await savePlayer(a.player)).id })
+  const saved = await storePlayers(plan.actions.map((a) => a.player))
+  const imported: ImportedPlayer[] = plan.actions.map((a, i) => ({ source: a.source, playerId: saved[i].id }))
   // Joueurs partis (vendus, fin de contrat…) : supprimés après confirmation, sinon laissés tels quels.
   let removed = 0
   if (plan.missing.length > 0 && (await confirmRemoval(plan.missing))) {
-    for (const p of plan.missing) await removePlayer(p.id)
+    await removePlayers(plan.missing.map((p) => p.id))
     removed = plan.missing.length
   }
   const linked = await linkClub(path, saveClub.id)

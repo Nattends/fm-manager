@@ -51,7 +51,10 @@ interface Store {
   /** Vrai pendant une recherche de photo sur Transfermarkt. */
   photoSearching: boolean
   savePlayer(p: NewPlayer): Promise<Player>
+  /** Plusieurs joueurs d'un coup (une transaction, un seul rafraîchissement) ; résultats dans l'ordre demandé. */
+  savePlayers(players: NewPlayer[]): Promise<Player[]>
   deletePlayer(id: number): Promise<void>
+  deletePlayers(ids: number[]): Promise<void>
   /** Relance la recherche de photo ("wrong" : la photo trouvée n'est pas la bonne → avatar inconnu). */
   resetPhoto(id: number, mode: 'search' | 'wrong'): Promise<void>
   saveTactic(t: NewTactic): Promise<Tactic>
@@ -111,9 +114,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTactics(t)
       // Photos déjà trouvées avant l'arrivée du cache : on les y range (sans écraser).
       try {
-        for (const player of p) {
-          if (player.photoLookup === player.name) await source.cachePhoto(photoCacheKey(player), player.photo, false)
-        }
+        await source.cachePhotos(p.filter((player) => player.photoLookup === player.name)
+          .map((player) => ({ key: photoCacheKey(player), photo: player.photo })))
       } catch (e) {
         console.warn('Remplissage du cache de photos impossible', e)
       }
@@ -234,6 +236,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ensureSaveForPath, updateClub],
   )
 
+  const savePlayers = useCallback(async (list: NewPlayer[]): Promise<Player[]> => {
+    const saved = await source.savePlayers(list.map((p) => ({ ...p, clubId: p.clubId ?? activeClub.id })))
+    const byId = new Map(saved.map((p) => [p.id, p]))
+    setPlayers((all) => [...all.filter((x) => !byId.has(x.id)), ...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')))
+    return saved
+  }, [activeClub.id])
+
+  const deletePlayers = useCallback(async (ids: number[]): Promise<void> => {
+    await source.deletePlayers(ids)
+    const gone = new Set(ids)
+    setPlayers((list) => list.filter((x) => !gone.has(x.id)))
+  }, [])
+
   const store = useMemo<Store>(
     () => ({
       loading,
@@ -276,18 +291,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       roles: custom ?? DEFAULT_ROLES,
       customRoles: custom !== null,
       photoSearching,
-      async savePlayer(p) {
-        const saved = await source.savePlayer({ ...p, clubId: p.clubId ?? activeClub.id })
-        setPlayers((list) => {
-          const others = list.filter((x) => x.id !== saved.id)
-          return [...others, saved].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-        })
-        return saved
-      },
-      async deletePlayer(id) {
-        await source.deletePlayer(id)
-        setPlayers((list) => list.filter((x) => x.id !== id))
-      },
+      savePlayer: async (p) => (await savePlayers([p]))[0],
+      savePlayers,
+      deletePlayer: (id) => deletePlayers([id]),
+      deletePlayers,
       async resetPhoto(id, mode) {
         const player = allPlayers.find((x) => x.id === id)
         if (!player) return
@@ -355,7 +362,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       loading, error, saves, activeSave, createSave, ensureSaveForPath, updateSave, deleteSave,
       clubs, activeClub, updateClub, linkClubToSave, players, tactics, allPlayers, custom, reload,
-      photoSearching, shortlist, history, resetAttempt,
+      photoSearching, shortlist, history, resetAttempt, setClubData, savePlayers, deletePlayers,
     ],
   )
 

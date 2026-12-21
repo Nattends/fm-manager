@@ -18,7 +18,7 @@ import { archiveOldSave } from './scoutArchive'
  */
 export function useSaveRefresh() {
   const {
-    players, activeClub, activeSave, linkClubToSave, savePlayer, deletePlayer, shortlist, history, recordHistory, unshortlist,
+    players, activeClub, activeSave, linkClubToSave, savePlayers: storePlayers, deletePlayers, shortlist, history, recordHistory, unshortlist,
   } = useStore()
   const { t, date } = useI18n()
   const [refreshing, setRefreshing] = useState(false)
@@ -46,10 +46,10 @@ export function useSaveRefresh() {
         activeClub,
         targetSave,
         players,
-        savePlayer,
+        storePlayers,
         pickSave,
         (path, saveClubId) => linkClubToSave(activeClub.id, path, saveClubId),
-        deletePlayer,
+        deletePlayers,
         (gone) => askConfirm(t.settings.refreshRemoveConfirm(gone.map((p) => p.name).join('\n'), gone.length)),
       )
       if (!r) return false

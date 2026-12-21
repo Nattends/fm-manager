@@ -49,12 +49,17 @@ export interface DataSource {
   listPlayers(): Promise<Player[]>
   /** `clubId` est obligatoire pour un nouveau joueur. */
   savePlayer(player: NewPlayer): Promise<Player>
+  /** Enregistre plusieurs joueurs en une transaction ; résultats dans l'ordre demandé. */
+  savePlayers(players: NewPlayer[]): Promise<Player[]>
   deletePlayer(id: number): Promise<void>
+  deletePlayers(ids: number[]): Promise<void>
   /** Enregistre la photo (null = avatar inconnu) et le nom pour lequel elle a été cherchée. */
   setPlayerPhoto(id: number, photo: string | null, lookup: string | null): Promise<void>
   /** Cache des photos : undefined = jamais cherchée, null = aucune photo trouvée. */
   getCachedPhoto(key: string): Promise<string | null | undefined>
   cachePhoto(key: string, photo: string | null, overwrite?: boolean): Promise<void>
+  /** Range plusieurs photos sans écraser celles déjà en cache. */
+  cachePhotos(entries: { key: string; photo: string | null }[]): Promise<void>
   uncachePhoto(key: string): Promise<void>
 
   /** Tactiques de tous les clubs. */
