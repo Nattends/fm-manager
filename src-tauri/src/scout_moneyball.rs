@@ -1074,7 +1074,9 @@ fn evaluate_player(
     if let Some(fit) = model.fits[group].filter(|_| minutes >= params.output_min_minutes) {
       if let Some(index) = output_index(&model.norms[group], p, &model.weights[group]) {
         let expected = fit.a + fit.b * score + fit.c * (if club.is_nan() { fit.level } else { club }) + fit.d * league_or_proxy(league_level, club, fit.league);
-        let gap = ((index - expected) / fit.sd) * params.output_points_per_sd * (minutes / (minutes + params.output_prior_minutes));
+        // sans minute, aucun écart (0 / 0 quand output_prior_minutes = 0)
+        let trust = if minutes > 0.0 { minutes / (minutes + params.output_prior_minutes) } else { 0.0 };
+        let gap = ((index - expected) / fit.sd) * params.output_points_per_sd * trust;
         perf_raw = Some((-params.output_cap).max(params.output_cap.min(gap)));
       }
     }

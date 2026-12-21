@@ -69,6 +69,7 @@ if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
     clearArchiveCache()
   })
 }
+
 /** Ajoute une ancienne sauvegarde aux archives sans toucher à la base de scouting ; renvoie le nombre de joueurs. */
 export async function archiveOldSave(path: string, scope: ArchiveScope): Promise<number> {
   const n = await invoke<number>('fm_scout_archive', { path, saveId: scope.saveId, clubId: scope.clubId })

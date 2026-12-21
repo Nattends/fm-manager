@@ -470,6 +470,7 @@ pub fn compact(dir: &Path) -> usize {
   }
   rewritten
 }
+
 /// `compact` sur chaque dossier, en priorité basse (FM tourne souvent à côté).
 pub fn compact_in_background(dirs: Vec<PathBuf>) {
   std::thread::spawn(move || {
@@ -484,6 +485,7 @@ pub fn compact_in_background(dirs: Vec<PathBuf>) {
     }
   });
 }
+
 /// Nombre et taille des archives d'un club.
 pub fn info(dir: &Path) -> ArchiveInfo {
   let files = archives(dir);
@@ -533,6 +535,7 @@ pub fn find(dir: &Path, queries: &[Query]) -> Vec<ArchivedPlayer> {
   found.sort_by_key(|(i, _)| *i);
   found.into_iter().flat_map(|(_, players)| players).collect()
 }
+
 /// Recherche dans une base en colonnes ; renvoie les fiches trouvées au format ligne, avec leur format.
 fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
   let fixed_len = record_fixed(c)?;

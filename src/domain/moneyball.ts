@@ -650,7 +650,9 @@ export function outputPoints(
   const index = outputIndex(model.norms.get(group), p, group, model.weights)
   if (index === null) return null
   const expected = fit.a + fit.b * score + fit.c * (Number.isNaN(level) ? fit.level : level) + fit.d * leagueOrProxy(league, level, fit)
-  const gap = ((index - expected) / fit.sd) * params.outputPointsPerSd * (minutes / (minutes + params.outputPriorMinutes))
+  // sans minute, aucun écart (0 / 0 quand outputPriorMinutes = 0)
+  const trust = minutes > 0 ? minutes / (minutes + params.outputPriorMinutes) : 0
+  const gap = ((index - expected) / fit.sd) * params.outputPointsPerSd * trust
   return Math.max(-params.outputCap, Math.min(params.outputCap, gap))
 }
 
