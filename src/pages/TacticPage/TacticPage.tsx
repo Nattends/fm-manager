@@ -5,7 +5,7 @@ import {
 import {
   CheckIcon, ColumnsIcon, CopyIcon, EraserIcon, LayersIcon, Maximize2Icon, Minimize2Icon,
   PanelBottomCloseIcon, PanelBottomOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon,
-  Loader2Icon, LockIcon, LockOpenIcon, RadarIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TrophyIcon, WandIcon,
+  Loader2Icon, LockIcon, LockOpenIcon, RadarIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon, TrophyIcon, WandIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -33,6 +33,10 @@ import {
   DEFAULT_TEAM_INSTRUCTIONS, defaultTacticInstructions, normalizeTacticInstructions, sanitizePlayerInstructions,
   toggleInstructionOnSlots, type PlayerInstructionKey, type TeamInstructions,
 } from '@/domain/tacticInstructions'
+import { fixRoles, roleIssues } from '@/domain/roleIssues'
+import { roleRule } from '@/domain/roleRules'
+import { defaultRoleFor } from '@/domain/defaultRoles'
+import { roleRuleText } from '@/lib/roleRuleText'
 import { optimizeTactic } from '@/domain/tacticOptimizer'
 import type { NewTactic, Phase, RoleDefinition, TacticSlot } from '@/domain/types'
 import { useI18n } from '@/i18n'
@@ -58,13 +62,16 @@ function newTactic(name: string, formationId = '4-2-3-1'): NewTactic {
 }
 
 /** Applique une formation prédéfinie en gardant rôles, devoirs, verrous et consignes compatibles des postes communs. */
-function remapSlots(prev: TacticSlot[], formation: Formation, roles: RoleDefinition[]): TacticSlot[] {
-  return defaultTacticSlots(formation).map((fresh, i) => {
+function remapSlots(prev: TacticSlot[], formation: Formation, roles: RoleDefinition[], phase: Phase): TacticSlot[] {
+  const cells = formation.slots
+  return defaultTacticSlots(formation).map((slot, i) => {
+    // la vue sans ballon prend les rôles sans ballon par défaut
+    const fresh = phase === 'ip' ? slot : { ...slot, roleId: defaultRoleFor(cells[i].position, 'oop') }
     const old = prev.find((p) => p.slotId === fresh.slotId)
     if (!old) return fresh
     const pos = formation.slots[i].position
     const role = roles.find((r) => r.id === old.roleId)
-    const keepRole = role?.positions.includes(pos)
+    const keepRole = role?.positions.includes(pos) && !roleRule(role, cells[i], cells, phase)
     const nextIpRoleId = keepRole ? old.roleId : fresh.roleId
     const instructions = old.instructions
       ? sanitizePlayerInstructions(old.instructions, {
@@ -176,6 +183,7 @@ export function TacticPage() {
   const updateShape = (ph: Phase, slotId: string, patch: { roleId?: string }) =>
     update({ slots: patchShape(draft.slots, ph, slotId, patch) })
   const updateView = (ph: Phase, next: TacticSlot[]) => update({ slots: mergePhase(draft.slots, ph, next, roles) })
+  const issues = useMemo(() => roleIssues(draft.slots, roles), [draft.slots, roles])
   const allPinned = draft.slots.every((s) => s.pinned)
 
   const onDragStart = (e: DragStartEvent) => {
@@ -387,7 +395,7 @@ export function TacticPage() {
             </SelectContent>
           </Select>
           <Input className="h-8 w-32 border-border-strong bg-surface-sunken text-foreground sm:w-40" value={draft.name} aria-label={t.tactic.name} onChange={(e) => update({ name: e.target.value })} />
-          <Select value={layout.presetId} onValueChange={(v) => updateView(phase, remapSlots(view, getFormation(v), roles))}>
+          <Select value={layout.presetId} onValueChange={(v) => updateView(phase, remapSlots(view, getFormation(v), roles, phase))}>
             <SelectTrigger size="sm" className="h-8 w-32 border-border-strong bg-surface-sunken text-foreground sm:w-36" title={both ? t.tactic.formationBothTitle : t.tactic.formationTitle}><SelectValue /></SelectTrigger>
             <SelectContent>
               {layout.presetId === CUSTOM_FORMATION_ID && (
@@ -480,6 +488,15 @@ export function TacticPage() {
                   <SlidersHorizontalIcon className="size-3" />
                   <span>{t.tactic.instructions}</span>
                 </Button>
+                {issues.length > 0 && (
+                  <Button variant="ghost" size="sm"
+                    className="h-6 gap-1 rounded bg-danger-faint px-2 text-[11px] text-danger-text hover:bg-danger-soft hover:text-danger-text"
+                    onClick={() => update({ slots: fixRoles(draft.slots, players, roles) })}
+                    title={[t.tactic.fixRolesTitle, ...issues.map((i) => `${t.positions[i.position]} · ${roleName(i.role)}: ${roleRuleText(t, i.role, i.rule, i.phase)}`)].join('\n')}>
+                    <TriangleAlertIcon className="size-3" />
+                    <span>{t.tactic.fixRoles(issues.length)}</span>
+                  </Button>
+                )}
                 <div className="mx-0.5 h-3.5 w-px bg-border-strong" />
                 <Button variant="ghost" size="sm"
                   className="h-6 gap-1 rounded px-2 text-[11px] text-muted-foreground hover:bg-danger-faint hover:text-danger-text"

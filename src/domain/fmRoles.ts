@@ -4,7 +4,7 @@ import type { Phase, RoleDefinition } from './types'
 
 // Fichier généré depuis la page « FM26: Important Attributes for Every Role » (sortitoutsi), même système de rôles que FM27.
 // Poids : 5 = attributs physiques communs à la ligne (comme les rôles FM24), 3 = attribut clé, 1 = préféré ; les attributs
-// « inutiles » ne sont pas comptés. Les rôles sans ballon n'ont que leurs attributs clés.
+// « inutiles » ne sont pas comptés. Postes d'Advanced Playmaker et Channel Midfielder complétés pour FM27 (MC et AMC). Les rôles sans ballon n'ont que leurs attributs clés.
 
 /** Préfixe des identifiants des rôles FM (les rôles créés par l'utilisateur n'en ont pas). */
 export const FM_ROLE_PREFIX = 'fm-'
@@ -49,7 +49,7 @@ export const FM_ROLES: RoleDefinition[] = [
   fm('screening-defensive-midfielder', 'Screening Defensive Midfielder', 'oop', 'DM', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, concentration: 3, marking: 3, positioning: 3 }),
   fm('wide-covering-defensive-midfielder', 'Wide Covering Defensive Midfielder', 'oop', 'DM', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3 }),
   fm('central-midfielder', 'Central Midfielder', 'ip', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, decisions: 3, firstTouch: 3, passing: 3, tackling: 3, teamwork: 3, anticipation: 1, composure: 1, concentration: 1, offTheBall: 1, positioning: 1, technique: 1, vision: 1 }),
-  fm('advanced-playmaker', 'Advanced Playmaker', 'ip', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, decisions: 3, firstTouch: 3, offTheBall: 3, passing: 3, teamwork: 3, technique: 3, vision: 3, agility: 1, anticipation: 1, crossing: 1, dribbling: 1, flair: 1 }),
+  fm('advanced-playmaker', 'Advanced Playmaker', 'ip', 'MC AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, decisions: 3, firstTouch: 3, offTheBall: 3, passing: 3, teamwork: 3, technique: 3, vision: 3, agility: 1, anticipation: 1, crossing: 1, dribbling: 1, flair: 1 }),
   fm('midfield-playmaker', 'Midfield Playmaker', 'ip', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, decisions: 3, firstTouch: 3, offTheBall: 3, passing: 3, teamwork: 3, technique: 3, vision: 3, agility: 1, anticipation: 1, dribbling: 1, flair: 1, positioning: 1, tackling: 1 }),
   fm('wide-central-midfielder', 'Wide Central Midfielder', 'ip', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, decisions: 3, firstTouch: 3, passing: 3, tackling: 3, teamwork: 3, agility: 1, anticipation: 1, composure: 1, concentration: 1, crossing: 1, dribbling: 1, offTheBall: 1, positioning: 1, technique: 1, vision: 1 }),
   fm('pressing-central-midfielder', 'Pressing Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, aggression: 3, anticipation: 3 }),
@@ -62,7 +62,7 @@ export const FM_ROLES: RoleDefinition[] = [
   fm('playmaking-winger', 'Playmaking Winger', 'ip', 'ML MR AML AMR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, crossing: 3, decisions: 3, dribbling: 3, firstTouch: 3, offTheBall: 3, passing: 3, teamwork: 3, technique: 3, vision: 3, agility: 1, anticipation: 1, flair: 1 }),
   fm('winger', 'Winger', 'ip', 'ML MR AML AMR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, agility: 3, crossing: 3, dribbling: 3, teamwork: 3, technique: 3, anticipation: 1, balance: 1, firstTouch: 1, flair: 1, offTheBall: 1, passing: 1 }),
   fm('attacking-midfielder', 'Attacking Midfielder', 'ip', 'MC AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, firstTouch: 3, flair: 3, longShots: 3, offTheBall: 3, passing: 3, technique: 3, agility: 1, anticipation: 1, crossing: 1, decisions: 1, dribbling: 1, finishing: 1, vision: 1 }),
-  fm('channel-midfielder', 'Channel Midfielder', 'ip', 'AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, crossing: 3, firstTouch: 3, offTheBall: 3, passing: 3, technique: 3, agility: 1, anticipation: 1, decisions: 1, dribbling: 1, flair: 1, longShots: 1, vision: 1 }),
+  fm('channel-midfielder', 'Channel Midfielder', 'ip', 'MC AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, crossing: 3, firstTouch: 3, offTheBall: 3, passing: 3, technique: 3, agility: 1, anticipation: 1, decisions: 1, dribbling: 1, flair: 1, longShots: 1, vision: 1 }),
   fm('free-role', 'Free Role', 'ip', 'AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, composure: 3, dribbling: 3, firstTouch: 3, flair: 3, longShots: 3, offTheBall: 3, passing: 3, technique: 3, vision: 3, agility: 1, anticipation: 1, crossing: 1, decisions: 1, finishing: 1 }),
   fm('second-striker', 'Second Striker', 'ip', 'AMC', { acceleration: 5, finishing: 5, pace: 5, anticipation: 3, composure: 3, firstTouch: 3, offTheBall: 3, agility: 1, concentration: 1, decisions: 1, dribbling: 1, longShots: 1, passing: 1, stamina: 1, technique: 1, workRate: 1 }),
   fm('central-outlet-attacking-midfielder', 'Central Outlet Attacking Midfielder', 'oop', 'AMC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3, decisions: 3, offTheBall: 3 }),

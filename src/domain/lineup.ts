@@ -7,6 +7,7 @@ import { formationName, isFieldCell, narrowCells, positionAt } from './pitch'
 import type { Position } from './positions'
 import type { AttributeKey } from './attributes'
 import { rateRole, roleWeights, type RoleRating } from './rating'
+import { roleRule } from './roleRules'
 import { sanitizePlayerInstructions } from './tacticInstructions'
 import type { Phase, Player, RoleDefinition, SlotShape, TacticSlot } from './types'
 
@@ -181,8 +182,8 @@ export function layoutName(slots: TacticSlot[]): { presetId: string; shape: stri
 
 /**
  * Déplace une carte de poste vers une case. Si la case est occupée, les deux cartes
- * échangent leur place. Un rôle qui n'existe pas au nouveau poste est remplacé par
- * le rôle par défaut de ce poste.
+ * échangent leur place. Un rôle qui n'existe pas au nouveau poste, ou que FM27 n'y propose pas dans la
+ * nouvelle forme (`roleRule`), est remplacé par le rôle par défaut de ce poste.
  */
 export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: number, roles: RoleDefinition[]): TacticSlot[] {
   const moving = slots.find((s) => s.slotId === slotId)
@@ -190,10 +191,15 @@ export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: 
   if (moving.row === row && moving.col === col) return slots
   const occupant = slots.find((s) => s.row === row && s.col === col)
 
+  const cells = slots.map((s) => {
+    if (s.slotId === slotId) return { row, col }
+    return occupant && s.slotId === occupant.slotId ? { row: moving.row, col: moving.col } : s
+  })
+
   const relocate = (s: TacticSlot, r: number, c: number): TacticSlot => {
     const position = positionAt(r, c)!
     const role = resolveRole(s.roleId, roles, position)
-    const keepRole = role.id === s.roleId && role.positions.includes(position)
+    const keepRole = role.id === s.roleId && role.positions.includes(position) && !roleRule(role, { row: r, col: c }, cells, role.phase ?? 'ip')
     const nextRoleId = keepRole ? s.roleId : defaultRoleFor(position, role.phase ?? 'ip')
     const oopPos = positionAt(s.oop.row, s.oop.col) ?? position
     const instructions = s.instructions

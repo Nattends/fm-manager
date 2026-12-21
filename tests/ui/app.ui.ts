@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Backup } from '../../src/data/dataSource'
 import { SECTIONS, NAV } from '../../src/domain/navigation'
+import { getFormation } from '../../src/domain/formations'
+import { defaultTacticSlots, patchShape } from '../../src/domain/lineup'
 import { syntheticScouting } from '../../src/domain/parity/syntheticDb'
 import { filledDb, SAVE_PATH, SCOUTING } from './data'
 import { base64, defaultHandlers, Harness, settled } from './harness'
@@ -226,6 +228,34 @@ describe('relecture de la sauvegarde', () => {
       await name.fill('Unsaved tactic')
       await refresh(page, calls)
       expect(await name.inputValue()).toBe('Unsaved tactic')
+    } finally {
+      await close()
+    }
+  })
+})
+
+describe('rôles que FM27 ne propose pas', () => {
+  it('sont signalés sur le terrain, grisés dans la liste et remplacés d’un clic', async () => {
+    const { env, handlers } = await app()
+    const [tactic] = await env.source.listTactics()
+    const slots = patchShape(defaultTacticSlots(getFormation('4-3-3')), 'oop', 'dm', { roleId: 'fm-pressing-defensive-midfielder' })
+    await env.source.saveTactic({ ...tactic, formation: '4-3-3', slots })
+    const { page, problems, close } = await harness.open(handlers, 'tactic/lineup', 1920)
+    try {
+      await settled(page)
+      await page.getByRole('radio', { name: 'Without ball', exact: true }).click()
+      const picker = page.locator('[data-slot="oop:dm"] button[title^="Pressing Defensive Midfielder"]')
+      expect(await picker.getAttribute('title')).toContain('Needs two defensive midfielders')
+      await picker.click()
+      const option = page.getByRole('option', { name: /Pressing Defensive Midfielder/ })
+      expect(await option.getAttribute('aria-disabled')).toBe('true')
+      expect(await page.getByRole('option', { name: /Dropping Defensive Midfielder/ }).getAttribute('aria-disabled')).not.toBe('true')
+      await page.keyboard.press('Escape')
+      const fix = page.getByRole('button', { name: 'Fix 1 role' })
+      await fix.click()
+      await fix.waitFor({ state: 'detached' })
+      expect(await picker.count()).toBe(0)
+      expect(problems).toEqual([])
     } finally {
       await close()
     }

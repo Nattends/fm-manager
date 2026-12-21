@@ -9,6 +9,7 @@ import { RolePicker } from '@/components/RolePicker'
 import { AvgRating, StatBar } from '@/components/ui'
 import { LINE_COLORS, lineColorOf, scoreText } from '@/components/styles'
 import type { LineupSlot } from '@/domain/lineup'
+import type { Cell } from '@/domain/pitch'
 import type { Phase, RoleDefinition } from '@/domain/types'
 import { LINE_TOP_ACCENT, SLOT_PREFIX, pitchPoint, type DragData } from '../types'
 import { DraggablePlayer } from './DraggablePlayer'
@@ -32,9 +33,11 @@ function cardFont(big: boolean): string {
   return `clamp(9px, min(1.75cqh, 2.3cqw), ${big ? 17 : 14}px)`
 }
 
-export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, acceptsPlayers, onRole, onPin, onRemove, onInstructions, onOpen }: {
+export function SlotCard({ phase, slot, cells, oopRole, roles, starterIds, big, acceptsPlayers, onRole, onPin, onRemove, onInstructions, onOpen }: {
   phase: Phase
   slot: LineupSlot
+  /** Cases de toute l'équipe dans cette phase. */
+  cells: readonly Cell[]
   /** Vue combinée : rôle sans ballon du poste (affiché s'il diffère du rôle avec ballon). */
   oopRole?: RoleDefinition
   roles: RoleDefinition[]
@@ -98,7 +101,7 @@ export function SlotCard({ phase, slot, oopRole, roles, starterIds, big, accepts
           {!isGk && <GripVerticalIcon className="-ml-0.5 size-[1.05em] opacity-75" />}
           {t.positions[position]}
         </span>
-        <RolePicker roles={roles} value={slot.shape.roleId} current={slot.role} position={position} phase={phase} player={slot.starter?.player} onChange={onRole}
+        <RolePicker roles={roles} value={slot.shape.roleId} current={slot.role} position={position} phase={phase} cell={slot.shape} cells={cells} player={slot.starter?.player} onChange={onRole}
           className={cn('h-[1.65em] flex-1 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground', NARROW.role)} />
         <button onClick={onPin} onPointerDown={(e) => e.stopPropagation()}
           title={slot.tacticSlot.pinned ? t.tactic.unpinTitle : t.tactic.pinTitle}

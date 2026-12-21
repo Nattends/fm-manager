@@ -3,9 +3,11 @@ import { defaultRoleFor } from './defaultRoles'
 import { CUSTOM_FORMATION_ID, matchPreset } from './formations'
 import { hungarianMax } from './hungarian'
 import { isAvailable, resolveRole } from './lineup'
-import { formationName, positionAt } from './pitch'
+import { formationName, positionAt, type Cell } from './pitch'
 import type { Position } from './positions'
 import { rateRole } from './rating'
+import { hasPressingClash, roleIssues } from './roleIssues'
+import { roleFits, roleRule } from './roleRules'
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
   sanitizePlayerInstructions,
@@ -538,7 +540,18 @@ export function analyzeTacticBalance(slots: TacticSlot[], players: Player[], rol
       player: slot.lockedPlayerId !== null ? (byId.get(slot.lockedPlayerId) ?? null) : null,
     }
   })
-  return evaluateItemsBalance(items)
+  const report = evaluateItemsBalance(items)
+  const issues = roleIssues(slots, roles)
+  if (issues.length > 0) {
+    const names = [...new Set(issues.map((i) => i.role.name))].join(', ')
+    report.checks.unshift({ id: 'role_availability', status: 'issue', title: 'Unavailable roles', detail: `FM27 does not offer these roles in this shape: ${names}.` })
+    report.score = Math.max(0, report.score - 8 * issues.length)
+  }
+  if (hasPressingClash(slots)) {
+    report.checks.unshift({ id: 'pressing_clash', status: 'warn', title: 'Pressing overlap', detail: 'A Pressing Defensive Midfielder and a Pressing Central Midfielder both leave the block: keep one presser and let the other line screen.' })
+    report.score = Math.max(0, report.score - 8)
+  }
+  return report
 }
 
 // ---------------------------------------------------------------------------
@@ -1141,20 +1154,10 @@ export function optimizeTactic(
   const pool = players.filter((p) => isAvailable(p) && !excluded.has(p.id))
   const leagueContext = options.leagueContext ?? null
 
-  const fits = (r: RoleDefinition, position: Position, phase: Phase) =>
-    r.positions.includes(position) && (!r.phase || r.phase === phase)
-
-  // Rôles candidats par poste et par phase
-  const rolesByPosPhase = new Map<string, RoleDefinition[]>()
-  const candidateRoles = (position: Position, phase: Phase): RoleDefinition[] => {
-    const key = `${position}:${phase}`
-    let list = rolesByPosPhase.get(key)
-    if (!list) {
-      list = roles.filter((r) => fits(r, position, phase))
-      if (list.length === 0) list = [resolveRole(defaultRoleFor(position, phase), roles, position, phase)]
-      rolesByPosPhase.set(key, list)
-    }
-    return list
+  /** Rôles que FM27 propose à une case, dans la forme de la phase. */
+  const candidateRoles = (cell: Cell, cells: Cell[], position: Position, phase: Phase): RoleDefinition[] => {
+    const list = roles.filter((r) => roleFits(r, position, phase) && !roleRule(r, cell, cells, phase))
+    return list.length ? list : [resolveRole(defaultRoleFor(position, phase), roles, position, phase)]
   }
 
   // Cache de notes joueur × rôle × poste
@@ -1165,27 +1168,6 @@ export function optimizeTactic(
     if (hit === undefined) {
       hit = rateRole(p, role, position).score
       rateCache.set(key, hit)
-    }
-    return hit
-  }
-
-  const bestRoleCache = new Map<string, { role: RoleDefinition; score: number }>()
-  const bestFor = (p: Player, position: Position, phase: Phase) => {
-    const key = `${p.id}:${position}:${phase}`
-    let hit = bestRoleCache.get(key)
-    if (!hit) {
-      const cands = candidateRoles(position, phase)
-      let top = cands[0]
-      let topScore = -1
-      for (const r of cands) {
-        const sc = scoreOf(p, r, position)
-        if (sc > topScore) {
-          top = r
-          topScore = sc
-        }
-      }
-      hit = { role: top, score: topScore }
-      bestRoleCache.set(key, hit)
     }
     return hit
   }
@@ -1208,14 +1190,36 @@ export function optimizeTactic(
       oopPos: positionAt(s.oop.row, s.oop.col) ?? 'MC',
     }))
 
+    const ipCells = blueprint.slots.map((s) => s.ip)
+    const oopCells = blueprint.slots.map((s) => s.oop)
+    const candidates = blueprint.slots.map((s, i) => ({
+      ip: candidateRoles(s.ip, ipCells, bpPositions[i].ipPos, 'ip'),
+      oop: candidateRoles(s.oop, oopCells, bpPositions[i].oopPos, 'oop'),
+    }))
+    // Meilleur rôle de chaque joueur à chaque poste du schéma (les rôles possibles dépendent de sa forme)
+    const bestRoleCache = new Map<string, { role: RoleDefinition; score: number }>()
+    const bestFor = (p: Player, i: number, phase: Phase) => {
+      const key = `${p.id}:${i}:${phase}`
+      let hit = bestRoleCache.get(key)
+      if (!hit) {
+        const position = phase === 'ip' ? bpPositions[i].ipPos : bpPositions[i].oopPos
+        hit = { role: candidates[i][phase][0], score: -1 }
+        for (const role of candidates[i][phase]) {
+          const score = scoreOf(p, role, position)
+          if (score > hit.score) hit = { role, score }
+        }
+        bestRoleCache.set(key, hit)
+      }
+      return hit
+    }
+
     // Étape 1 : affectation initiale des titulaires (meilleur rôle individuel par poste IP + OOP)
     const initialAssigned: (Player | null)[] = new Array(blueprint.slots.length).fill(null)
     if (pool.length > 0) {
       const padding = Math.max(0, blueprint.slots.length - pool.length)
       const matrix = blueprint.slots.map((_, i) => {
-        const { ipPos, oopPos } = bpPositions[i]
         return [
-          ...pool.map((p) => (bestFor(p, ipPos, 'ip').score + bestFor(p, oopPos, 'oop').score) / 2),
+          ...pool.map((p) => (bestFor(p, i, 'ip').score + bestFor(p, i, 'oop').score) / 2),
           ...new Array<number>(padding).fill(0),
         ]
       })
@@ -1230,10 +1234,10 @@ export function optimizeTactic(
         const p = assigned[i]
         const ipRole = ipRoleIds
           ? resolveRole(ipRoleIds[i], roles, ipPos, 'ip')
-          : p ? bestFor(p, ipPos, 'ip').role : resolveRole(defaultRoleFor(ipPos, 'ip'), roles, ipPos, 'ip')
+          : p ? bestFor(p, i, 'ip').role : resolveRole(defaultRoleFor(ipPos, 'ip'), roles, ipPos, 'ip')
         const oopRole = oopRoleIds
           ? resolveRole(oopRoleIds[i], roles, oopPos, 'oop')
-          : p ? bestFor(p, oopPos, 'oop').role : resolveRole(defaultRoleFor(oopPos, 'oop'), roles, oopPos, 'oop')
+          : p ? bestFor(p, i, 'oop').role : resolveRole(defaultRoleFor(oopPos, 'oop'), roles, oopPos, 'oop')
         const slot: TacticSlot = {
           slotId: s.slotId,
           row: s.ip.row,
@@ -1311,8 +1315,8 @@ export function optimizeTactic(
         if (!it.player) continue
 
         // Optimisation du rôle avec ballon
-        const bestIpScore = bestFor(it.player, it.ipPos, 'ip').score
-        for (const cand of candidateRoles(it.ipPos, 'ip')) {
+        const bestIpScore = bestFor(it.player, i, 'ip').score
+        for (const cand of candidates[i].ip) {
           if (cand.id === it.ipRole.id) continue
           if (bestIpScore - scoreOf(it.player, cand, it.ipPos) > MAX_ROLE_SACRIFICE) continue
           const trial = items.slice()
@@ -1327,8 +1331,8 @@ export function optimizeTactic(
 
         // Optimisation du rôle sans ballon (cohérence avec la hauteur de pressing et la charnière)
         const cur = items[i]
-        const bestOopScore = bestFor(cur.player!, cur.oopPos, 'oop').score
-        for (const cand of candidateRoles(cur.oopPos, 'oop')) {
+        const bestOopScore = bestFor(cur.player!, i, 'oop').score
+        for (const cand of candidates[i].oop) {
           if (cand.id === cur.oopRole.id) continue
           if (bestOopScore - scoreOf(cur.player!, cand, cur.oopPos) > MAX_ROLE_SACRIFICE) continue
           const trial = items.slice()

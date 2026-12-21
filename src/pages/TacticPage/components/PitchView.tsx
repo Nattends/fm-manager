@@ -64,7 +64,7 @@ export function PitchView({ phase, lineup, oop, view, roles, starterIds, big, la
           {oop && !movingId && <OopShape ip={lineup} oop={oop} />}
           {movingId && <CellGrid phase={phase} slots={view} movingId={movingId} />}
           {lineup.slots.map((s) => (
-            <SlotCard key={s.slot.id} phase={phase} slot={s} roles={roles} starterIds={starterIds} big={big}
+            <SlotCard key={s.slot.id} phase={phase} slot={s} cells={view} roles={roles} starterIds={starterIds} big={big}
               oopRole={oop?.slots.find((o) => o.slot.id === s.slot.id)?.role}
               acceptsPlayers={acceptsPlayers}
               onRole={(roleId) => onRole(s.slot.id, roleId)}
