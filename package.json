@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
+    "parity:update": "vitest run src/domain/parity --mode parity-update",
     "tauri": "tauri",
     "preview": "vite preview"
   },

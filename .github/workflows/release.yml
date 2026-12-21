@@ -47,9 +47,19 @@ jobs:
       - run: npm ci
 
       - name: Vérifications
+        shell: bash
         run: |
           npx tsc -b
+          npx oxlint
           npx vitest run
+
+      # mêmes profil et fonctionnalités que `tauri build` : les dépendances du cache sont réutilisées (seule l'appli est
+      # compilée en plus) ; l'interface doit être construite avant, elle est embarquée par tauri/custom-protocol
+      - name: Tests Rust (dont la parité TS/Rust)
+        shell: bash
+        run: |
+          npm run build
+          cargo test --lib --release --features tauri/custom-protocol --manifest-path src-tauri/Cargo.toml
 
       - uses: tauri-apps/tauri-action@v0
         env:

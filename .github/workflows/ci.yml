@@ -1,0 +1,49 @@
+# Vérifie chaque push sur main (et les PR) : types, lint, tests (dont la parité TS/Rust sur une base synthétique),
+# build de production de l'interface (erreurs Tailwind / lightningcss que tsc ne voit pas) et tests Rust.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # cache des tests (profil debug), séparé du cache « tauri » des releases (voir cache.yml)
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          shared-key: tests
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - run: npm ci
+
+      # une étape par commande : sous PowerShell, seul le code de retour de la dernière compterait
+      - run: npx tsc -b
+      - run: npx oxlint
+      - run: npx vitest run
+      - run: npm run build
+
+      - name: Tests Rust
+        run: cargo test --lib
+        working-directory: src-tauri
