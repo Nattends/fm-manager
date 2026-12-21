@@ -99,7 +99,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
       onShow={(id) => toggle(id, true)}
       className={cn('cursor-pointer px-2 py-1.5 font-semibold select-none transition-colors hover:text-[#DEE4EA]',
         opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]',
-        // « hidden » remplace la classe responsive : sinon @[..]:table-cell réafficherait la colonne sur un volet large
+        // « hidden » remplace la classe responsive : sinon la variante container query réafficherait la colonne sur un volet large
         isHidden(key) ? 'hidden' : opts.className)}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
