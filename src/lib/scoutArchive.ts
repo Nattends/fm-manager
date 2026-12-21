@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { isoDate } from '@/domain/fmSave'
 import { scoutSnapshot, type HistoryEntry } from '@/domain/history'
 import { archiveScopeKey } from '@/domain/saves'
@@ -61,6 +62,13 @@ export function clearArchiveCache(): void {
   for (const l of listeners) l()
 }
 
+// Après une lecture, l'archive s'écrit en arrière-plan : les fiches ouvertes la relisent quand elle est prête
+if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+  void listen<string | null>('fm-archive-done', ({ payload }) => {
+    if (payload) console.warn('Archive de scouting', payload)
+    clearArchiveCache()
+  })
+}
 /** Ajoute une ancienne sauvegarde aux archives sans toucher à la base de scouting ; renvoie le nombre de joueurs. */
 export async function archiveOldSave(path: string, scope: ArchiveScope): Promise<number> {
   const n = await invoke<number>('fm_scout_archive', { path, saveId: scope.saveId, clubId: scope.clubId })

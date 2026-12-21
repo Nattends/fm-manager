@@ -3,7 +3,6 @@
 
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
@@ -208,163 +207,6 @@ fn date_at(d: &[u8], p: usize) -> GameDate {
   GameDate { day: u16_at(d, p) & 0x1ff, year: u16_at(d, p + 2) }
 }
 
-/// Répertoire du cache disque des frames décompressées (défini au démarrage par l'app).
-/// Chaque frame zstd est cachée séparément, indexée par le hash de ses octets compressés :
-/// entre deux sauvegardes FM, seule une minorité de frames change, donc la décompression
-/// suivante ne retraite que les frames modifiées.
-static DECOMPRESS_CACHE_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
-
-/// Seuil de taille du cache (2 Go) : au-delà, les frames les plus anciennes (mtime) sont évincées.
-const CACHE_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-
-/// File d'écriture asynchrone : les threads de décompression envoient les frames à cacher
-/// sans bloquer sur le disque. Un thread dédié écrit en arrière-plan.
-static WRITE_QUEUE: Mutex<Option<std::sync::mpsc::Sender<(std::path::PathBuf, Vec<u8>)>>> = Mutex::new(None);
-
-/// Définit le répertoire du cache disque de décompression (à appeler une fois au démarrage).
-/// Démarre le thread d'écriture asynchrone et nettoie le cache si il dépasse le seuil.
-pub fn set_decompress_cache_dir(dir: std::path::PathBuf) {
-  // Supprime les anciennes versions du cache (format incompatible)
-  for old_version in 1..CACHE_VERSION {
-    let old_dir = dir.join(format!("v{old_version}"));
-    if old_dir.exists() {
-      let _ = std::fs::remove_dir_all(&old_dir);
-    }
-  }
-  // Nettoyage initial si le cache dépasse le seuil
-  cleanup_cache_if_needed(&dir);
-  // Démarre le thread d'écriture asynchrone (compresse en zstd niveau 1 avant d'écrire)
-  let (tx, rx) = std::sync::mpsc::channel::<(std::path::PathBuf, Vec<u8>)>();
-  std::thread::spawn(move || {
-    while let Ok((path, data)) = rx.recv() {
-      if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-      }
-      // Compresse la frame en zstd niveau 1 (rapide, ratio ~60-70%) avant d'écrire
-      let mut compressed = Vec::with_capacity(data.len() / 2);
-      if zstd::stream::copy_encode(&data[..], &mut compressed, CACHE_COMPRESSION_LEVEL).is_ok() {
-        let _ = std::fs::write(&path, &compressed);
-      } else {
-        // Repli : écrit non compressé si la compression échoue
-        let _ = std::fs::write(&path, &data);
-      }
-      // Nettoyage périodique : après chaque écriture, vérifie le seuil
-      if let Some(dir) = path.parent().and_then(|p| p.parent()) {
-        cleanup_cache_if_needed(dir);
-      }
-    }
-  });
-  if let Ok(mut d) = DECOMPRESS_CACHE_DIR.lock() {
-    *d = Some(dir);
-  }
-  if let Ok(mut q) = WRITE_QUEUE.lock() {
-    *q = Some(tx);
-  }
-}
-
-fn cache_dir() -> Option<std::path::PathBuf> {
-  DECOMPRESS_CACHE_DIR.lock().ok()?.clone()
-}
-
-/// Hash rapide des octets compressés d'une frame (SipHash via DefaultHasher).
-fn frame_hash(bytes: &[u8]) -> u64 {
-  let mut h = std::collections::hash_map::DefaultHasher::new();
-  bytes.hash(&mut h);
-  h.finish()
-}
-
-/// Version du format de cache : à incrémenter si l'algo de décompression change.
-/// v2 : frames stockées compressées (zstd niveau 1) pour réduire l'empreinte disque de ~60-70%.
-const CACHE_VERSION: u32 = 2;
-
-/// Niveau de compression zstd pour le cache disque : niveau 1 = très rapide, ratio ~60-70%.
-const CACHE_COMPRESSION_LEVEL: i32 = 1;
-
-/// Chemin du cache pour une frame : `<cache_dir>/v<version>/<hash>.zst`.
-fn frame_cache_path(dir: &std::path::Path, hash: u64) -> std::path::PathBuf {
-  dir.join(format!("v{CACHE_VERSION}")).join(format!("{hash:016x}.zst"))
-}
-
-/// Lit une frame depuis le cache disque, si présente. Décompresse si nécessaire.
-/// Met à jour le mtime pour le LRU (la frame devient « récemment utilisée »).
-fn read_cached_frame(dir: &std::path::Path, hash: u64) -> Option<Vec<u8>> {
-  let path = frame_cache_path(dir, hash);
-  let compressed = std::fs::read(&path).ok()?;
-  // Les frames du cache sont compressées en zstd niveau 1 : décompression très rapide
-  let mut data = Vec::with_capacity(compressed.len() * 3);
-  zstd::stream::copy_decode(&compressed[..], &mut data).ok()?;
-  // Touche le mtime pour le LRU : cette frame vient d'être utilisée
-  let _ = filetime::set_file_mtime(&path, filetime::FileTime::now());
-  Some(data)
-}
-
-/// Envoie une frame décompressée vers le thread d'écriture asynchrone (non bloquant).
-/// La compression zstd niveau 1 est faite par le thread writer, pas par les threads de décompression.
-fn write_cached_frame(dir: &std::path::Path, hash: u64, data: &[u8]) {
-  let path = frame_cache_path(dir, hash);
-  if let Ok(q) = WRITE_QUEUE.lock() {
-    if let Some(tx) = q.as_ref() {
-      let _ = tx.send((path, data.to_vec()));
-    }
-  }
-}
-
-/// Taille totale du cache et nombre de frames.
-pub fn cache_info(dir: &std::path::Path) -> (u64, usize) {
-  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
-  let mut total: u64 = 0;
-  let mut count: usize = 0;
-  if let Ok(entries) = std::fs::read_dir(&version_dir) {
-    for entry in entries.flatten() {
-      if let Ok(meta) = entry.metadata() {
-        total += meta.len();
-        count += 1;
-      }
-    }
-  }
-  (total, count)
-}
-
-/// Évince les frames les plus anciennes (mtime) jusqu'à repasser sous le seuil.
-fn cleanup_cache_if_needed(dir: &std::path::Path) {
-  let (total, _) = cache_info(dir);
-  if total <= CACHE_MAX_BYTES {
-    return;
-  }
-  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
-  // Collecte les frames avec leur mtime, triées de la plus ancienne à la plus récente
-  let mut frames: Vec<(std::time::SystemTime, std::path::PathBuf, u64)> = Vec::new();
-  if let Ok(entries) = std::fs::read_dir(&version_dir) {
-    for entry in entries.flatten() {
-      if let Ok(meta) = entry.metadata() {
-        let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-        frames.push((mtime, entry.path(), meta.len()));
-      }
-    }
-  }
-  frames.sort_by_key(|(mtime, _, _)| *mtime);
-  // Évince les plus anciennes jusqu'à repasser sous 80% du seuil (marge pour éviter des nettoyages trop fréquents)
-  let target = CACHE_MAX_BYTES * 80 / 100;
-  let mut current = total;
-  for (_, path, size) in frames {
-    if current <= target {
-      break;
-    }
-    if std::fs::remove_file(&path).is_ok() {
-      current = current.saturating_sub(size);
-    }
-  }
-}
-
-/// Vide entièrement le cache disque.
-pub fn clear_cache(dir: &std::path::Path) -> Result<(), String> {
-  let version_dir = dir.join(format!("v{CACHE_VERSION}"));
-  if version_dir.exists() {
-    std::fs::remove_dir_all(&version_dir).map_err(|e| e.to_string())?;
-  }
-  Ok(())
-}
-
 /// Décompresse toutes les frames zstd du fichier et les concatène.
 ///
 /// Une sauvegarde compte ~1 300 frames (dont une de 40 % du fichier) : elles sont décodées sur tous les cœurs, les
@@ -390,11 +232,9 @@ pub fn decompress(file: &[u8]) -> Result<Vec<u8>, String> {
   let mut order: Vec<usize> = (0..frames.len()).collect();
   order.sort_by_key(|&i| std::cmp::Reverse(frames[i].1));
   let next = std::sync::atomic::AtomicUsize::new(0);
-  let cache = cache_dir();
   let decoded: Vec<(usize, Option<Vec<u8>>)> = std::thread::scope(|s| {
     let handles: Vec<_> = (0..threads().min(frames.len()))
       .map(|_| {
-        let cache = cache.clone();
         let order = &order;
         let next = &next;
         let frames = &frames;
@@ -403,23 +243,9 @@ pub fn decompress(file: &[u8]) -> Result<Vec<u8>, String> {
           let mut done = Vec::new();
           while let Some(&i) = order.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
             let (at, size) = frames[i];
-            let compressed = &file[at..at + size];
-            let hash = frame_hash(compressed);
-            // Cache disque : si la frame a déjà été décompressée (mêmes octets compressés), on la recharge.
-            if let Some(dir) = &cache {
-              if let Some(buf) = read_cached_frame(dir, hash) {
-                done.push((i, Some(buf)));
-                continue;
-              }
-            }
             // une frame se décompresse en 3 à 4 fois sa taille
             let mut buf = Vec::with_capacity(size * 4);
-            let ok = zstd::stream::copy_decode(compressed, &mut buf).is_ok();
-            if ok {
-              if let Some(dir) = &cache {
-                write_cached_frame(dir, hash, &buf);
-              }
-            }
+            let ok = zstd::stream::copy_decode(&file[at..at + size], &mut buf).is_ok();
             done.push((i, ok.then_some(buf)));
           }
           done

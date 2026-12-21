@@ -4,7 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 /// Partie fixe d'une fiche joueur `FMS8` / `FMS9`, puis `FMSA` (voir `scouting_snapshot`), avant le nom [u8 + texte].
 const RECORD_FIXED: usize = 141;
@@ -26,6 +28,31 @@ const OWNER_AT: usize = 79;
 const NONE: u32 = 0xffff_ffff;
 /// Niveau 15 : ~1 Mo par semaine de jeu par rapport à l'archive précédente (~2 s), 10 Mo sans référence.
 const LEVEL: i32 = 15;
+/// Nombre maximal d'archives à décoder pour en lire une (elle comprise) : au-delà, une archive autonome (sans
+/// référence) ouvre une nouvelle chaîne. Des chaînes courtes se décodent en parallèle (`find`).
+const MAX_CHAIN: usize = 8;
+/// Fils de `find` au plus : chacun garde une ou deux bases décodées (15 à 37 Mo chacune).
+const FIND_THREADS: usize = 6;
+
+/// Sérialise tout ce qui écrit, déplace ou supprime des archives (les lectures n'en ont pas besoin : les fichiers sont
+/// remplacés d'un coup, par `tmp` puis renommage).
+static LOCK: Mutex<()> = Mutex::new(());
+/// Génération de chaque dossier, changée quand il est vidé ou déplacé : une écriture lancée avant ne le recrée pas.
+static GENERATIONS: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
+
+pub fn lock() -> MutexGuard<'static, ()> {
+  LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Génération actuelle d'un dossier, à relever avant de préparer une écriture.
+pub fn generation(dir: &Path) -> u64 {
+  GENERATIONS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(dir).copied()).unwrap_or(0)
+}
+
+/// Annule les écritures en attente sur un dossier (à appeler en tenant `lock`).
+pub fn invalidate(dir: &Path) {
+  *GENERATIONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().entry(dir.to_path_buf()).or_default() += 1;
+}
 
 /// Joueur cherché : nom et date de naissance (la nationalité est vérifiée côté TypeScript).
 #[derive(Deserialize)]
@@ -241,16 +268,44 @@ fn archives(dir: &Path) -> Vec<(String, String)> {
   files
 }
 
+/// Trame d'une archive et nom de sa référence, tels que lus dans le fichier (la compaction peut avoir changé la
+/// référence depuis le listage du dossier).
+fn read_archive(dir: &Path, name: &str) -> Option<(String, Vec<u8>)> {
+  let mut packed = std::fs::read(dir.join(name)).ok()?;
+  let reference = archive_ref(&packed)?;
+  packed.drain(..6 + reference.len());
+  Some((reference, packed))
+}
+
+/// Base en colonnes d'une seule archive : sa chaîne est décodée depuis la racine, deux bases en mémoire au plus.
+fn decode_one(dir: &Path, name: &str) -> Option<Vec<u8>> {
+  let mut frames = Vec::new();
+  let mut next = name.to_string();
+  while !next.is_empty() {
+    // chaîne plus longue que le dossier : références en boucle
+    if frames.len() > 10_000 {
+      return None;
+    }
+    let (reference, frame) = read_archive(dir, &next)?;
+    frames.push(frame);
+    next = reference;
+  }
+  let mut columns = decompress(&frames.pop()?, None)?;
+  while let Some(frame) = frames.pop() {
+    columns = decompress(&frame, Some(&columns))?;
+  }
+  Some(columns)
+}
+
 /// Bases décodées (en colonnes) au fil d'une lecture, libérées dès qu'aucune archive restante n'en a besoin.
 struct Decoder<'a> {
   dir: &'a Path,
-  refs: HashMap<String, String>,
   uses: HashMap<String, usize>,
   cache: HashMap<String, std::rc::Rc<Vec<u8>>>,
 }
 
 impl<'a> Decoder<'a> {
-  fn new(dir: &'a Path, files: &[(String, String)]) -> Self {
+  fn new<'f>(dir: &'a Path, files: impl Iterator<Item = &'f (String, String)>) -> Self {
     let mut uses: HashMap<String, usize> = HashMap::new();
     for (name, reference) in files {
       *uses.entry(name.clone()).or_default() += 1;
@@ -258,7 +313,7 @@ impl<'a> Decoder<'a> {
         *uses.entry(reference.clone()).or_default() += 1;
       }
     }
-    Decoder { dir, refs: files.iter().cloned().collect(), uses, cache: HashMap::new() }
+    Decoder { dir, uses, cache: HashMap::new() }
   }
 
   fn release(&mut self, name: &str) {
@@ -275,15 +330,12 @@ impl<'a> Decoder<'a> {
     if let Some(c) = self.cache.get(name) {
       return Some(c.clone());
     }
-    let reference = self.refs.get(name)?.clone();
-    if depth > self.refs.len() {
+    if depth > self.uses.len() {
       return None;
     }
+    let (reference, frame) = read_archive(self.dir, name)?;
     let prefix = if reference.is_empty() { None } else { Some(self.columns(&reference, depth + 1)?) };
-    let packed = std::fs::read(self.dir.join(name)).ok()?;
-    let mut r = Reader { d: &packed, p: 4 };
-    r.text16()?;
-    let columns = std::rc::Rc::new(decompress(&packed[r.p..], prefix.as_deref().map(|v| v.as_slice()))?);
+    let columns = std::rc::Rc::new(decompress(&frame, prefix.as_deref().map(|v| v.as_slice()))?);
     if !reference.is_empty() {
       self.release(&reference);
     }
@@ -292,10 +344,71 @@ impl<'a> Decoder<'a> {
   }
 }
 
-/// Archive la base, compressée par rapport à l'archive de date la plus proche. Une base sans date, ou d'une date
-/// déjà archivée, n'est pas archivée.
-pub fn write(dir: &Path, snapshot: &[u8]) -> Result<(), String> {
+/// Arbres de références d'un dossier : indices de `files`, chaque référence avant les archives qui s'en servent.
+/// Chaque arbre se décode indépendamment des autres.
+fn chains(files: &[(String, String)]) -> Vec<Vec<usize>> {
+  let index: HashMap<&str, usize> = files.iter().enumerate().map(|(i, (n, _))| (n.as_str(), i)).collect();
+  let mut children: Vec<Vec<usize>> = vec![Vec::new(); files.len()];
+  let mut roots = Vec::new();
+  for (i, (_, reference)) in files.iter().enumerate() {
+    match index.get(reference.as_str()) {
+      Some(&p) => children[p].push(i),
+      None => roots.push(i),
+    }
+  }
+  roots
+    .into_iter()
+    .map(|root| {
+      let mut order = Vec::new();
+      let mut stack = vec![root];
+      while let Some(i) = stack.pop() {
+        order.push(i);
+        stack.extend(children[i].iter().rev());
+      }
+      order
+    })
+    .collect()
+}
+
+/// Nombre d'archives à décoder pour lire `name`.
+fn chain_depth(files: &[(String, String)], name: &str) -> usize {
+  let refs: HashMap<&str, &str> = files.iter().map(|(n, r)| (n.as_str(), r.as_str())).collect();
+  let mut depth = 0;
+  let mut next = name;
+  while !next.is_empty() && depth <= files.len() {
+    depth += 1;
+    next = refs.get(next).copied().unwrap_or("");
+  }
+  depth
+}
+
+fn pack(reference: &str, frame: &[u8]) -> Vec<u8> {
+  let mut out = ARCHIVE_MAGIC.to_vec();
+  out.extend_from_slice(&(reference.len() as u16).to_le_bytes());
+  out.extend_from_slice(reference.as_bytes());
+  out.extend_from_slice(frame);
+  out
+}
+
+/// Remplace `file` d'un coup : un lecteur voit l'ancien contenu ou le nouveau, jamais un fichier à moitié écrit.
+fn replace_file(file: &Path, data: &[u8]) -> Result<(), String> {
+  let tmp = file.with_extension("tmp");
+  let result = std::fs::write(&tmp, data).and_then(|()| std::fs::rename(&tmp, file));
+  if result.is_err() {
+    let _ = std::fs::remove_file(&tmp);
+  }
+  result.map_err(|e| e.to_string())
+}
+
+/// Archive la base, compressée par rapport à l'archive de date la plus proche, ou seule si la chaîne de celle-ci est
+/// déjà longue. Une base sans date, ou d'une date déjà archivée, n'est pas archivée ; rien non plus si le dossier a été
+/// vidé ou déplacé depuis `generation`.
+pub fn write(dir: &Path, snapshot: &[u8], generation: u64) -> Result<(), String> {
   let Some((day, year)) = header_date(snapshot) else { return Ok(()) };
+  let _lock = lock();
+  if self::generation(dir) != generation {
+    return Ok(());
+  }
   let name = archive_name(day, year);
   let file = dir.join(&name);
   if file.exists() {
@@ -310,23 +423,67 @@ pub fn write(dir: &Path, snapshot: &[u8]) -> Result<(), String> {
     y * 366 + d
   };
   let target = days(&name);
-  let reference = files.iter().map(|(n, _)| n.clone()).min_by_key(|n| (days(n) - target).abs());
-  let prefix = match &reference {
-    Some(r) => Decoder::new(dir, &files).columns(r, 0),
-    None => None,
-  };
+  let reference = files
+    .iter()
+    .map(|(n, _)| n.as_str())
+    .min_by_key(|n| (days(n) - target).abs())
+    .filter(|r| chain_depth(&files, r) < MAX_CHAIN);
+  let prefix = reference.and_then(|r| decode_one(dir, r));
   // référence illisible : archive autonome
-  let reference = if prefix.is_some() { reference.unwrap_or_default() } else { String::new() };
-  let frame = compress(&columns, prefix.as_deref().map(|v| v.as_slice()))?;
-  let mut out = ARCHIVE_MAGIC.to_vec();
-  out.extend_from_slice(&(reference.len() as u16).to_le_bytes());
-  out.extend_from_slice(reference.as_bytes());
-  out.extend_from_slice(&frame);
-  let tmp = file.with_extension("tmp");
-  std::fs::write(&tmp, out).map_err(|e| e.to_string())?;
-  std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+  let reference = reference.filter(|_| prefix.is_some()).unwrap_or_default();
+  let frame = compress(&columns, prefix.as_deref())?;
+  replace_file(&file, &pack(reference, &frame))
 }
 
+/// Réécrit une archive sans référence. Sa base décodée reste la même octet pour octet : celles qui la prennent pour
+/// référence restent lisibles. L'original est gardé au moindre doute.
+fn make_standalone(dir: &Path, name: &str, generation: u64) -> bool {
+  // décodage et compression hors du verrou, pour ne pas faire attendre les autres opérations
+  let Some(columns) = decode_one(dir, name) else { return false };
+  let Ok(frame) = compress(&columns, None) else { return false };
+  if decompress(&frame, None).as_ref() != Some(&columns) {
+    return false;
+  }
+  let _lock = lock();
+  let file = dir.join(name);
+  self::generation(dir) == generation && file.exists() && replace_file(&file, &pack("", &frame)).is_ok()
+}
+
+/// Raccourcit les chaînes de références trop longues (archives écrites avant `MAX_CHAIN`, ou ajoutées dans le
+/// désordre). Sans effet s'il n'y en a pas ; renvoie le nombre d'archives réécrites.
+pub fn compact(dir: &Path) -> usize {
+  static RUNNING: Mutex<()> = Mutex::new(());
+  let _running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+  let generation = generation(dir);
+  let files = archives(dir);
+  let mut depth: HashMap<&str, usize> = HashMap::new();
+  let mut rewritten = 0;
+  // de la racine vers les feuilles : une coupe raccourcit tout ce qui suit
+  for i in chains(&files).into_iter().flatten() {
+    let (name, reference) = &files[i];
+    let mut d = depth.get(reference.as_str()).map_or(1, |p| p + 1);
+    if d > MAX_CHAIN && make_standalone(dir, name, generation) {
+      rewritten += 1;
+      d = 1;
+    }
+    depth.insert(name, d);
+  }
+  rewritten
+}
+/// `compact` sur chaque dossier, en priorité basse (FM tourne souvent à côté).
+pub fn compact_in_background(dirs: Vec<PathBuf>) {
+  std::thread::spawn(move || {
+    #[cfg(windows)]
+    {
+      use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+      // sans effet en cas d'échec
+      let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+    for dir in dirs {
+      compact(&dir);
+    }
+  });
+}
 /// Nombre et taille des archives d'un club.
 pub fn info(dir: &Path) -> ArchiveInfo {
   let files = archives(dir);
@@ -336,26 +493,46 @@ pub fn info(dir: &Path) -> ArchiveInfo {
 
 /// Supprime les archives d'un club.
 pub fn clear(dir: &Path) -> Result<(), String> {
+  let _lock = lock();
+  invalidate(dir);
   if dir.exists() {
     std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
   }
   Ok(())
 }
 
-/// Fiches des joueurs cherchés dans chaque archive, de la plus ancienne à la plus récente.
+/// Fiches des joueurs cherchés dans chaque archive, de la plus ancienne à la plus récente. Les chaînes de références
+/// indépendantes sont décodées en parallèle.
 pub fn find(dir: &Path, queries: &[Query]) -> Vec<ArchivedPlayer> {
   let files = archives(dir);
-  let mut decoder = Decoder::new(dir, &files);
-  let mut out = Vec::new();
-  for (name, _) in &files {
-    if let Some(columns) = decoder.columns(name, 0) {
-      out.extend(scan(&columns, queries).unwrap_or_default());
-    }
-    decoder.release(name);
-  }
-  out
+  let mut chains = chains(&files);
+  chains.sort_by_key(|c| std::cmp::Reverse(c.len()));
+  let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(FIND_THREADS).min(chains.len());
+  let next = AtomicUsize::new(0);
+  let mut found: Vec<(usize, Vec<ArchivedPlayer>)> = std::thread::scope(|s| {
+    let handles: Vec<_> = (0..threads)
+      .map(|_| {
+        s.spawn(|| {
+          let mut done = Vec::new();
+          while let Some(chain) = chains.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let mut decoder = Decoder::new(dir, chain.iter().map(|&i| &files[i]));
+            for &i in chain {
+              let name = &files[i].0;
+              if let Some(columns) = decoder.columns(name, 0) {
+                done.push((i, scan(&columns, queries).unwrap_or_default()));
+              }
+              decoder.release(name);
+            }
+          }
+          done
+        })
+      })
+      .collect();
+    handles.into_iter().flat_map(|h| h.join().expect("lecture des archives")).collect()
+  });
+  found.sort_by_key(|(i, _)| *i);
+  found.into_iter().flat_map(|(_, players)| players).collect()
 }
-
 /// Recherche dans une base en colonnes ; renvoie les fiches trouvées au format ligne, avec leur format.
 fn scan(c: &[u8], queries: &[Query]) -> Option<Vec<ArchivedPlayer>> {
   let fixed_len = record_fixed(c)?;
@@ -480,7 +657,7 @@ mod tests {
     clear(&dir).unwrap();
     for f in std::env::var("FM_SCOUTS").unwrap().split(';') {
       let t = std::time::Instant::now();
-      write(&dir, &std::fs::read(f).unwrap()).unwrap();
+      write(&dir, &std::fs::read(f).unwrap(), generation(&dir)).unwrap();
       println!("{f} : {:?}, total {} octets", t.elapsed(), info(&dir).bytes);
     }
     let t = std::time::Instant::now();
@@ -494,13 +671,13 @@ mod tests {
   fn archives_and_finds_players() {
     let dir = std::env::temp_dir().join(format!("fm27-archive-test-{}", std::process::id()));
     clear(&dir).unwrap();
-    write(&dir, &snapshot(200, 2027, &[("Jean", 10, 2004, 1), ("Paul", 5, 2001, 0)])).unwrap();
+    write(&dir, &snapshot(200, 2027, &[("Jean", 10, 2004, 1), ("Paul", 5, 2001, 0)]), generation(&dir)).unwrap();
     // compressée par rapport à la précédente (au format suivant, avec les noms des championnats)
-    write(&dir, &snapshot_as(b"FMS9", 30, 2028, &[("Paul", 5, 2001, NONE), ("Jean", 10, 2004, 0)])).unwrap();
+    write(&dir, &snapshot_as(b"FMS9", 30, 2028, &[("Paul", 5, 2001, NONE), ("Jean", 10, 2004, 0)]), generation(&dir)).unwrap();
     // même date : gardée telle quelle (une autre archive peut s'y référer)
-    write(&dir, &snapshot(30, 2028, &[("Jean", 10, 2004, 1)])).unwrap();
+    write(&dir, &snapshot(30, 2028, &[("Jean", 10, 2004, 1)]), generation(&dir)).unwrap();
     // plus ancienne, ajoutée après coup
-    write(&dir, &snapshot(100, 2027, &[("Jean", 10, 2004, 0)])).unwrap();
+    write(&dir, &snapshot(100, 2027, &[("Jean", 10, 2004, 0)]), generation(&dir)).unwrap();
     assert_eq!(info(&dir).count, 3);
     let files = archives(&dir);
     assert_eq!(files[0], ("2027-100.fma".to_string(), "2027-200.fma".to_string()));
@@ -519,5 +696,128 @@ mod tests {
     assert_eq!((rec.len(), &rec[RECORD_FIXED + 1..]), (RECORD_FIXED + 5, &b"Jean"[..]));
     clear(&dir).unwrap();
     assert_eq!(info(&dir).count, 0);
+  }
+
+  fn test_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("fm27-archive-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+  }
+
+  /// Saison de `n` semaines ; le club de Jean change à chaque date.
+  fn week(day: u16) -> Vec<u8> {
+    snapshot(day, 2027, &[("Jean", 10, 2004, u32::from(day % 2)), ("Paul", 5, 2001, 0)])
+  }
+
+  /// Archives en une seule chaîne, comme avant `MAX_CHAIN`.
+  fn long_chain(dir: &Path, n: u16) {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut previous: Option<(String, Vec<u8>)> = None;
+    for day in 1..=n {
+      let columns = to_columns(&week(day)).unwrap();
+      let frame = compress(&columns, previous.as_ref().map(|(_, c)| c.as_slice())).unwrap();
+      let name = archive_name(day, 2027);
+      let reference = previous.as_ref().map_or("", |(n, _)| n);
+      std::fs::write(dir.join(&name), pack(reference, &frame)).unwrap();
+      previous = Some((name, columns));
+    }
+  }
+
+  fn max_depth(dir: &Path) -> usize {
+    let files = archives(dir);
+    files.iter().map(|(n, _)| chain_depth(&files, n)).max().unwrap_or(0)
+  }
+
+  fn jean_and_paul() -> [Query; 2] {
+    [Query { name: "Jean".into(), day: 10, year: 2004 }, Query { name: "Paul".into(), day: 5, year: 2001 }]
+  }
+
+  fn summary(found: Vec<ArchivedPlayer>) -> Vec<(usize, u16, u16, String, Vec<u8>)> {
+    found.into_iter().map(|a| (a.query, a.year, a.day, a.club, a.record)).collect()
+  }
+
+  #[test]
+  fn limits_chain_depth_and_finds_in_date_order() {
+    let dir = test_dir("depth");
+    for day in 1..=30 {
+      write(&dir, &week(day), generation(&dir)).unwrap();
+    }
+    assert_eq!(max_depth(&dir), MAX_CHAIN);
+    assert_eq!(chains(&archives(&dir)).len(), 4);
+    let got: Vec<(u16, usize)> = find(&dir, &jean_and_paul()).iter().map(|a| (a.day, a.query)).collect();
+    let expected: Vec<(u16, usize)> = (1..=30).flat_map(|d| [(d, 0), (d, 1)]).collect();
+    assert_eq!(got, expected);
+    clear(&dir).unwrap();
+  }
+
+  #[test]
+  fn compaction_keeps_every_database() {
+    let dir = test_dir("compact");
+    long_chain(&dir, 30);
+    assert_eq!(max_depth(&dir), 30);
+    let names: Vec<String> = archives(&dir).into_iter().map(|(n, _)| n).collect();
+    let decoded = |dir: &Path| names.iter().map(|n| decode_one(dir, n).unwrap()).collect::<Vec<_>>();
+    let (before, found) = (decoded(&dir), summary(find(&dir, &jean_and_paul())));
+    assert_eq!(compact(&dir), 3);
+    assert_eq!(max_depth(&dir), MAX_CHAIN);
+    assert_eq!(decoded(&dir), before);
+    assert_eq!(summary(find(&dir, &jean_and_paul())), found);
+    // déjà fait : rien à réécrire
+    assert_eq!(compact(&dir), 0);
+    assert!(std::fs::read_dir(&dir).unwrap().flatten().all(|e| e.path().extension().is_some_and(|x| x == "fma")));
+    clear(&dir).unwrap();
+  }
+
+  #[test]
+  fn cleared_folder_is_not_recreated() {
+    let dir = test_dir("cleared");
+    let before = generation(&dir);
+    clear(&dir).unwrap();
+    write(&dir, &week(1), before).unwrap();
+    assert!(!dir.exists());
+    write(&dir, &week(1), generation(&dir)).unwrap();
+    assert_eq!(info(&dir).count, 1);
+    clear(&dir).unwrap();
+  }
+
+  /// Sur une copie d'un vrai dossier d'archives (`FM_ARCHIVE_DIR`, **réécrit sur place**) : temps de `find` et taille
+  /// avant / après compaction, bases décodées identiques.
+  #[test]
+  #[ignore]
+  fn real_compaction() {
+    let dir = PathBuf::from(std::env::var("FM_ARCHIVE_DIR").unwrap());
+    let q = [Query { name: "Kylian Mbappé".into(), day: 354, year: 1998 }];
+    let names: Vec<String> = archives(&dir).into_iter().map(|(n, _)| n).collect();
+    let digest = || {
+      names
+        .iter()
+        .map(|n| {
+          use std::hash::{DefaultHasher, Hash, Hasher};
+          let mut h = DefaultHasher::new();
+          decode_one(&dir, n).expect("archive illisible").hash(&mut h);
+          h.finish()
+        })
+        .collect::<Vec<_>>()
+    };
+    let measure = |label: &str| {
+      let mut times = Vec::new();
+      let mut found = Vec::new();
+      for _ in 0..3 {
+        let t = std::time::Instant::now();
+        found = summary(find(&dir, &q));
+        times.push(t.elapsed().as_millis());
+      }
+      let i = info(&dir);
+      println!("{label} : find {times:?} ms ({} fiches), {} archives, {} octets, profondeur {}, {} chaînes",
+        found.len(), i.count, i.bytes, max_depth(&dir), chains(&archives(&dir)).len());
+      found
+    };
+    let before = measure("avant");
+    let columns = digest();
+    let t = std::time::Instant::now();
+    let n = compact(&dir);
+    println!("compaction : {n} archives réécrites en {:?}", t.elapsed());
+    assert!(measure("après") == before, "résultats différents");
+    assert!(digest() == columns, "bases différentes");
   }
 }

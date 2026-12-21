@@ -333,19 +333,47 @@ fn now_millis() -> u64 {
   std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-/// Relit la sauvegarde et enregistre tous ses joueurs comme base de scouting (par sauvegarde si `save_id` est donné),
-/// et les archive pour l'historique. Renvoie leur nombre.
+/// Écrit par fichier temporaire puis renommage : une écriture interrompue laisse l'ancien fichier intact.
+fn write_atomic(file: &std::path::Path, data: &[u8]) -> Result<(), String> {
+  static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+  let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+  let tmp = file.with_extension(format!("{n}.tmp"));
+  let result = std::fs::write(&tmp, data).and_then(|()| std::fs::rename(&tmp, file));
+  if result.is_err() {
+    let _ = std::fs::remove_file(&tmp);
+  }
+  result.map_err(|e| e.to_string())
+}
+
+/// Archive la base en arrière-plan (plusieurs secondes) puis signale la fin par `fm-archive-done`
+/// (avec le message d'erreur, ou null), et raccourcit les chaînes d'archives s'il le faut.
+fn archive_in_background(app: tauri::AppHandle, dir: std::path::PathBuf, snapshot: Vec<u8>, generation: u64) {
+  use tauri::Emitter;
+  std::thread::spawn(move || {
+    let error = scout_archive::write(&dir, &snapshot, generation).err();
+    if let Some(e) = &error {
+      log::error!("archive de scouting : {e}");
+    }
+    let _ = app.emit("fm-archive-done", error);
+    drop(snapshot);
+    scout_archive::compact_in_background(vec![dir]);
+  });
+}
+
+/// Relit la sauvegarde et enregistre tous ses joueurs comme base de scouting (par sauvegarde si `save_id` est donné) ;
+/// ils sont ensuite archivés en arrière-plan pour l'historique. Renvoie leur nombre.
 #[tauri::command]
 async fn fm_scout_refresh(app: tauri::AppHandle, path: String, save_id: Option<u32>, club_id: Option<u32>) -> Result<u32, String> {
   let file = scouting_file(&app, save_id)?;
-  let archive = archive_dir(&app, save_id, club_id)?;
+  // génération relevée avant la lecture : des archives vidées entre-temps ne sont pas recréées
+  let archive = archive_dir(&app, save_id, club_id)?.map(|dir| (scout_archive::generation(&dir), dir));
   tauri::async_runtime::spawn_blocking(move || {
     let save = fm_save::load(&path)?;
     let snapshot = save.scouting_snapshot(&path, now_millis());
-    std::fs::write(&file, &snapshot).map_err(|e| e.to_string())?;
+    write_atomic(&file, &snapshot)?;
     remember_scout_file(&file);
-    if let Some(dir) = archive {
-      scout_archive::write(&dir, &snapshot)?;
+    if let Some((generation, dir)) = archive {
+      archive_in_background(app, dir, snapshot, generation);
     }
     Ok(save.summary().total_players)
   })
@@ -359,9 +387,11 @@ async fn fm_scout_archive(app: tauri::AppHandle, path: String, save_id: Option<u
   let Some(dir) = archive_dir(&app, save_id, club_id)? else {
     return Err("sauvegarde ou club manquant".to_string());
   };
+  let generation = scout_archive::generation(&dir);
   tauri::async_runtime::spawn_blocking(move || {
     let save = fm_save::load(&path)?;
-    scout_archive::write(&dir, &save.scouting_snapshot(&path, now_millis()))?;
+    scout_archive::write(&dir, &save.scouting_snapshot(&path, now_millis()), generation)?;
+    scout_archive::compact_in_background(vec![dir]);
     Ok(save.summary().total_players)
   })
   .await
@@ -393,31 +423,37 @@ fn fm_scout_archive_info(app: tauri::AppHandle, save_id: Option<u32>, club_id: O
 
 /// Supprime les archives de la sauvegarde ou du club.
 #[tauri::command]
-fn fm_scout_archive_clear(app: tauri::AppHandle, save_id: Option<u32>, club_id: Option<u32>) -> Result<(), String> {
-  if let Some(dir) = archive_dir(&app, save_id, club_id)? {
-    scout_archive::clear(&dir)?;
-  }
-  Ok(())
+async fn fm_scout_archive_clear(app: tauri::AppHandle, save_id: Option<u32>, club_id: Option<u32>) -> Result<(), String> {
+  let Some(dir) = archive_dir(&app, save_id, club_id)? else { return Ok(()) };
+  // hors du fil de l'interface : une écriture d'archive en cours fait attendre
+  tauri::async_runtime::spawn_blocking(move || scout_archive::clear(&dir)).await.map_err(|e| e.to_string())?
 }
 
 /// Migre la base `scouting.bin` historique (si son chemin correspond) et les archives par club vers une sauvegarde.
 #[tauri::command]
-fn fm_scout_migrate(app: tauri::AppHandle, save_id: u32, save_path: String, club_ids: Vec<u32>) -> Result<(), String> {
-  let target_db = scouting_file(&app, Some(save_id))?;
-  let legacy_db = scouting_file(&app, None)?;
+async fn fm_scout_migrate(app: tauri::AppHandle, save_id: u32, save_path: String, club_ids: Vec<u32>) -> Result<(), String> {
+  tauri::async_runtime::spawn_blocking(move || migrate_scouting(&app, save_id, &save_path, club_ids))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn migrate_scouting(app: &tauri::AppHandle, save_id: u32, save_path: &str, club_ids: Vec<u32>) -> Result<(), String> {
+  let _lock = scout_archive::lock();
+  let target_db = scouting_file(app, Some(save_id))?;
+  let legacy_db = scouting_file(app, None)?;
   if !target_db.exists() && legacy_db.exists() {
     if let Ok(bytes) = std::fs::read(&legacy_db) {
-      if scouting_header_path(&bytes).is_some_and(|p| normalize_path(&p) == normalize_path(&save_path)) {
+      if scouting_header_path(&bytes).is_some_and(|p| normalize_path(&p) == normalize_path(save_path)) {
         let _ = std::fs::copy(&legacy_db, &target_db);
       }
     }
   }
-  if let Some(target_arch) = archive_dir(&app, Some(save_id), None)? {
+  if let Some(target_arch) = archive_dir(app, Some(save_id), None)? {
     if !target_arch.exists() {
       // S'il existe des archives historiques pour l'un des clubs migrés, on déplace le dossier le plus rempli.
       let mut best: Option<(u32, std::path::PathBuf)> = None;
       for cid in club_ids {
-        if let Ok(Some(old_dir)) = archive_dir(&app, None, Some(cid)) {
+        if let Ok(Some(old_dir)) = archive_dir(app, None, Some(cid)) {
           let info = scout_archive::info(&old_dir);
           if info.count > 0 && best.as_ref().is_none_or(|(c, _)| info.count > *c) {
             best = Some((info.count, old_dir));
@@ -428,6 +464,7 @@ fn fm_scout_migrate(app: tauri::AppHandle, save_id: u32, save_path: String, club
         if let Some(parent) = target_arch.parent() {
           let _ = std::fs::create_dir_all(parent);
         }
+        scout_archive::invalidate(&old_dir);
         let _ = std::fs::rename(&old_dir, &target_arch);
       }
     }
@@ -437,16 +474,19 @@ fn fm_scout_migrate(app: tauri::AppHandle, save_id: u32, save_path: String, club
 
 /// Supprime la base de scouting et les archives associées à une sauvegarde supprimée.
 #[tauri::command]
-fn fm_save_delete_data(app: tauri::AppHandle, save_id: u32) -> Result<(), String> {
+async fn fm_save_delete_data(app: tauri::AppHandle, save_id: u32) -> Result<(), String> {
   let db = scouting_file(&app, Some(save_id))?;
-  if db.exists() {
-    let _ = std::fs::remove_file(&db);
-  }
-  if let Some(dir) = archive_dir(&app, Some(save_id), None)? {
-    let _ = scout_archive::clear(&dir);
-    let _ = std::fs::remove_dir(&dir);
-  }
-  Ok(())
+  let dir = archive_dir(&app, Some(save_id), None)?;
+  tauri::async_runtime::spawn_blocking(move || {
+    if db.exists() {
+      let _ = std::fs::remove_file(&db);
+    }
+    if let Some(dir) = dir {
+      let _ = scout_archive::clear(&dir);
+    }
+  })
+  .await
+  .map_err(|e| e.to_string())
 }
 
 /// Base de scouting enregistrée pour la sauvegarde (vide si jamais créée).
@@ -542,36 +582,6 @@ async fn fm_scout_rate(app: tauri::AppHandle, request: scout_rating::Request, pa
   .map_err(|e| e.to_string())?
 }
 
-/// Informations sur le cache disque des frames décompressées (taille en octets, nombre de frames).
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FrameCacheInfo {
-  pub total_bytes: u64,
-  pub frame_count: usize,
-  pub max_bytes: u64,
-}
-
-/// Retourne la taille et le nombre de frames du cache de décompression.
-#[tauri::command]
-fn fm_frame_cache_info(app: tauri::AppHandle) -> Result<FrameCacheInfo, String> {
-  use tauri::Manager;
-  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("frame-cache");
-  let (total_bytes, frame_count) = fm_save::cache_info(&dir);
-  Ok(FrameCacheInfo {
-    total_bytes,
-    frame_count,
-    max_bytes: 2 * 1024 * 1024 * 1024,
-  })
-}
-
-/// Vide entièrement le cache disque des frames décompressées.
-#[tauri::command]
-fn fm_frame_cache_clear(app: tauri::AppHandle) -> Result<(), String> {
-  use tauri::Manager;
-  let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("frame-cache");
-  fm_save::clear_cache(&dir)
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   use tauri::Emitter;
@@ -599,8 +609,6 @@ pub fn run() {
       fm_scout_archive_clear,
       fm_scout_migrate,
       fm_save_delete_data,
-      fm_frame_cache_info,
-      fm_frame_cache_clear,
       fm_watch_save,
       fm_unwatch_save
     ])
@@ -635,12 +643,18 @@ pub fn run() {
     .plugin(tauri_plugin_fs::init())
     .setup(|app| {
       use tauri::Manager;
-      // Cache disque des frames zstd décompressées : entre deux sauvegardes FM, seule une
-      // minorité de frames change. Le cache évite de re-décompresser les frames identiques.
+      // Ménage et compaction des archives en arrière-plan : ne bloque ni ne fait échouer le démarrage.
       if let Ok(dir) = app.path().app_data_dir() {
-        let cache = dir.join("frame-cache");
-        let _ = std::fs::create_dir_all(&cache);
-        fm_save::set_decompress_cache_dir(cache);
+        std::thread::spawn(move || {
+          // reste de l'ancien cache disque des frames décompressées (~2 Go)
+          let _ = std::fs::remove_dir_all(dir.join("frame-cache"));
+          // laisse d'abord l'appli démarrer
+          std::thread::sleep(std::time::Duration::from_secs(20));
+          let folders = std::fs::read_dir(dir.join("scouting-history"))
+            .map(|it| it.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+            .unwrap_or_default();
+          scout_archive::compact_in_background(folders);
+        });
       }
       if cfg!(debug_assertions) {
         app.handle().plugin(
