@@ -82,9 +82,9 @@ Couverture de chaque poste d'une tactique sur les saisons à venir (fins de cont
 
 #### Moneyball
 
-![Moneyball — évaluation calculée dans un Web Worker](docs/screenshots/moneyball.png)
+![Moneyball — classement de tous les joueurs du jeu](docs/screenshots/moneyball.png)
 
-Calculé dans un **Web Worker** : l'interface reste fluide pendant l'évaluation.
+Calculé en Rust sur tous les cœurs (environ 100 ms pour toute la base) : l'interface reste fluide.
 
 ### Notes par rôle
 
@@ -100,20 +100,19 @@ Calculé dans un **Web Worker** : l'interface reste fluide pendant l'évaluation
 ![Tactique — un poste et un rôle par phase](docs/screenshots/tactic-with-ball.png)
 
 - **Avec ballon / sans ballon** : chaque poste a sa case et son rôle dans les deux phases (bouton pour recopier la phase avec ballon), et une vue **Les deux** (par défaut) affiche les deux terrains côte à côte. Le meilleur XI maximise la moyenne des deux notes.
-- **Demi-espaces** : en plus des 5 couloirs de FM, une carte peut se placer entre deux couloirs (poste axial de la ligne), tant qu'elle ne chevauche pas une voisine.
-- 8 formations prédéfinies, ou formation libre en **déplaçant les cartes de poste** sur la grille du terrain (6 lignes × 9 colonnes : 5 couloirs et 4 demi-espaces).
+- 8 formations prédéfinies, ou formation libre en **déplaçant les cartes de poste** sur la grille du terrain (6 lignes × 5 couloirs, comme dans FM).
 - Terrain **vide par défaut** : on place les joueurs à la main, ou avec **Combler les postes vides** (meilleurs joueurs disponibles sur les postes libres, sans toucher aux autres) et **Meilleur XI** (tout l'effectif remplacé par la meilleure composition). Affectation optimale par algorithme hongrois sur la moyenne des notes avec / sans ballon ; joueurs écartés et indisponibles respectés.
 - Choix du rôle d'un poste avec la **note du joueur placé pour chaque rôle**, triés de la meilleure à la moins bonne.
 - Glisser-déposer des joueurs : un remplaçant déposé sur un titulaire le **remplace** (le titulaire sort du XI sans chambouler les autres postes), deux titulaires s'échangent, mise à l'écart ; doublures par poste.
 - **Comparaison au survol** : en glissant un joueur sur un poste occupé, une fiche compare le titulaire et l'arrivant (notes avec / sans ballon, note globale, attributs clés du poste, écart).
 - Cartes colorées par ligne (sans photo) : note, nom, âge, nationalité, familiarité au poste, rôle avec recherche, verrou, première doublure.
 - Résumé de l'équipe : note du XI, notes par ligne, âge moyen, joueurs hors poste, postes vides.
-- **Grande vue** plein écran avec terrain horizontal.
+- **Grande vue** plein écran et visualiseur du bloc équipe dans chaque phase.
 
 ### Divers
 
 - Interface **anglais** (le français a été retiré en v0.25.0).
-- Fenêtre standard de 1500 de large (hauteur 950 à 1300) et **mode portrait 1080×1920** pour un écran vertical.
+- Fenêtre **librement redimensionnable** (à partir de 760×560), y compris sur un écran vertical ; position et taille retenues.
 - Sauvegarde / restauration en JSON, **équipe de démo** (vrais et faux joueurs) chargeable et retirable d'un clic.
 - **Équipes de test aléatoires** : un nouveau club réel (avec logo) et 27 joueurs tirés au sort, dont environ un tiers de vrais joueurs, pour comparer d'une équipe à l'autre.
 
@@ -148,8 +147,10 @@ npm run tauri dev      # appli en mode développement, rechargement à chaud
 | `npx tsc -b` | Vérification des types |
 | `npx oxlint` | Lint |
 | `npx tauri build` | Installateurs `.msi` et `.exe` (NSIS) dans `src-tauri/target/release/bundle/` |
+| `cargo test --lib` (dans `src-tauri`) | Tests Rust, dont la parité avec le calcul TypeScript |
+| `npm run parity:update` | Régénère les résultats attendus des tests de parité, après un changement voulu d'un calcul |
 | `bash scripts/benchmark.sh` | Mesure des performances (build, tests, lint, bundle) |
-| `bash scripts/check-parity.sh` | Tests de parité TS/Rust (nécessite `FM_SCOUT` et `FM_RATING_DIR`) |
+| `bash scripts/check-parity.sh` | Tests de parité TS/Rust sur une base réelle (nécessite `FM_SCOUT` et `FM_RATING_DIR`) |
 
 ## Données
 
@@ -174,11 +175,11 @@ src-tauri/     Application Rust : plugins, migrations SQL, commande transfermark
                lecture des sauvegardes FM27 (fm_save.rs), captures et OCR (fm_screen.rs),
                rating/scouting/moneyball multi-cœur (scout_rating.rs, scout_search.rs…)
 scripts/       benchmark.sh (mesure des performances), check-parity.sh (parité TS/Rust)
-docs/          Screenshots du README (docs/screenshots/)
+docs/          Architecture détaillée, format des sauvegardes, captures du README
 ```
 
 ## Versions
 
-Les versions sont marquées par des tags git annotés (`v0.1.0`, `v0.2.0`, …). Pousser un tag `vX.Y.Z` lance **GitHub Actions** (`.github/workflows/release.yml`) : vérifications, compilation des installateurs Windows et publication de la [release GitHub](https://github.com/Nattends/fm-manager/releases), avec pour titre et notes le message du tag.
+Les versions sont marquées par des tags git annotés (`v0.1.0`, `v0.2.0`, …). Chaque push sur `main` est vérifié par `ci.yml` (types, lint, tests, build, tests Rust). Pousser un tag `vX.Y.Z` lance **GitHub Actions** (`.github/workflows/release.yml`) : vérifications, compilation des installateurs Windows et publication de la [release GitHub](https://github.com/Nattends/fm-manager/releases), avec pour titre et notes le message du tag.
 
-L'appli installée **se met à jour toute seule** : au démarrage, elle vérifie la dernière release et propose de l'installer (Settings › Mises à jour pour vérifier à la main). Les mises à jour sont signées : la clé privée (`~/.tauri/fm27-manager.key`) est aussi enregistrée dans le secret `TAURI_SIGNING_PRIVATE_KEY` du dépôt.
+L'appli installée **se met à jour toute seule** : au démarrage, elle télécharge et installe la dernière release (désactivable) (Settings › Mises à jour pour vérifier à la main). Les mises à jour sont signées : la clé privée (`~/.tauri/fm27-manager.key`) est aussi enregistrée dans le secret `TAURI_SIGNING_PRIVATE_KEY` du dépôt.
