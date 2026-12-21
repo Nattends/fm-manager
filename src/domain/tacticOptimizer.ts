@@ -6,7 +6,7 @@ import { isAvailable, resolveRole } from './lineup'
 import { formationName, positionAt, type Cell } from './pitch'
 import type { Position } from './positions'
 import { rateRole } from './rating'
-import { hasPressingClash, roleIssues } from './roleIssues'
+import { roleIssues } from './roleIssues'
 import { roleFits, roleRule } from './roleRules'
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
@@ -113,6 +113,7 @@ const ROLE_TRAITS: Record<string, RoleTraits> = {
   'fm-playmaking-winger': t({ width: 'half_space', verticality: 'balanced', isPlaymaker: true, isCreator: true, footPref: 'inverted' }),
   'fm-wide-forward': t({ width: 'wide', verticality: 'attack', isBoxThreat: true, footPref: 'any' }),
   'fm-inside-forward': t({ width: 'half_space', verticality: 'attack', isBoxThreat: true, footPref: 'inverted' }),
+  'fm-wide-midfielder-oop': t({ width: 'wide' }),
   'fm-tracking-wide-midfielder': t({ width: 'wide', oopStyle: 'track' }),
   'fm-wide-outlet-wide-midfielder': t({ width: 'wide', oopStyle: 'outlet' }),
   'fm-tracking-winger': t({ width: 'wide', oopStyle: 'track' }),
@@ -546,10 +547,6 @@ export function analyzeTacticBalance(slots: TacticSlot[], players: Player[], rol
     const names = [...new Set(issues.map((i) => i.role.name))].join(', ')
     report.checks.unshift({ id: 'role_availability', status: 'issue', title: 'Unavailable roles', detail: `FM27 does not offer these roles in this shape: ${names}.` })
     report.score = Math.max(0, report.score - 8 * issues.length)
-  }
-  if (hasPressingClash(slots)) {
-    report.checks.unshift({ id: 'pressing_clash', status: 'warn', title: 'Pressing overlap', detail: 'A Pressing Defensive Midfielder and a Pressing Central Midfielder both leave the block: keep one presser and let the other line screen.' })
-    report.score = Math.max(0, report.score - 8)
   }
   return report
 }

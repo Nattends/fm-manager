@@ -221,7 +221,7 @@ export function TacticPage() {
       if (!overId.startsWith(CELL_PREFIX)) return
       const [ph, row, col] = overId.slice(CELL_PREFIX.length).split(':')
       if (ph !== data.phase) return
-      updateView(data.phase, moveSlot(views[data.phase], data.slotId, Number(row), Number(col), roles))
+      updateView(data.phase, moveSlot(views[data.phase], data.slotId, Number(row), Number(col), roles, data.phase))
     } else if (overId === BENCH_ID) {
       if (starterIds.has(data.playerId)) apply(benchPlayer(lineup, draft.excludedPlayerIds, data.playerId))
     } else if (overId.startsWith(SLOT_PREFIX)) {

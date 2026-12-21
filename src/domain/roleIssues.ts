@@ -46,9 +46,3 @@ export function fixRoles(slots: TacticSlot[], players: Player[], roles: RoleDefi
   }
   return next
 }
-
-/** Pressing Defensive Midfielder et Pressing Central Midfielder ensemble sans ballon. */
-export function hasPressingClash(slots: TacticSlot[]): boolean {
-  const ids = new Set(slots.map((s) => s.oop.roleId))
-  return ids.has('fm-pressing-defensive-midfielder') && ids.has('fm-pressing-central-midfielder')
-}

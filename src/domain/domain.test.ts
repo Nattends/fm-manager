@@ -184,7 +184,7 @@ describe('grille et formations', () => {
     const b = moveSlot(slots, 'amc', 3, 2, DEFAULT_ROLES)
     expect(b.find((s) => s.slotId === 'amc')!.roleId).toBe('fm-defensive-midfielder')
     // Sans ballon, le rôle de remplacement est un rôle sans ballon.
-    const oop = moveSlot(phaseSlots(slots, 'oop'), 'amc', 3, 2, DEFAULT_ROLES)
+    const oop = moveSlot(phaseSlots(slots, 'oop'), 'amc', 3, 2, DEFAULT_ROLES, 'oop')
     expect(oop.find((s) => s.slotId === 'amc')!.roleId).toBe('fm-screening-defensive-midfielder')
   })
 
@@ -451,7 +451,7 @@ describe('phases avec et sans ballon', () => {
     const slots = defaultTacticSlots(f)
     const view = phaseSlots(slots, 'oop')
     const { row, col } = mrCell(view)
-    return mergePhase(slots, 'oop', moveSlot(view, amr().slotId, row, col, DEFAULT_ROLES))
+    return mergePhase(slots, 'oop', moveSlot(view, amr().slotId, row, col, DEFAULT_ROLES, 'oop'))
   }
 
   it('par défaut, sans ballon : mêmes cases, rôles sans ballon du poste', () => {
@@ -480,7 +480,7 @@ describe('phases avec et sans ballon', () => {
     // un déplacement sans ballon déplace aussi la case avec ballon
     const view = phaseSlots(pinned, 'oop')
     const { row, col } = mrCell(view)
-    const moved = pinnedOne(mergePhase(pinned, 'oop', moveSlot(view, id, row, col, DEFAULT_ROLES)))
+    const moved = pinnedOne(mergePhase(pinned, 'oop', moveSlot(view, id, row, col, DEFAULT_ROLES, 'oop')))
     expect([moved.row, moved.col, moved.oop.row, moved.oop.col]).toEqual([row, col, row, col])
     // et inversement
     const ipView = phaseSlots(pinned, 'ip')

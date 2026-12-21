@@ -7,7 +7,7 @@ import { formationName, isFieldCell, narrowCells, positionAt } from './pitch'
 import type { Position } from './positions'
 import type { AttributeKey } from './attributes'
 import { rateRole, roleWeights, type RoleRating } from './rating'
-import { roleRule } from './roleRules'
+import { isFmRole, roleFits, roleRule } from './roleRules'
 import { sanitizePlayerInstructions } from './tacticInstructions'
 import type { Phase, Player, RoleDefinition, SlotShape, TacticSlot } from './types'
 
@@ -74,7 +74,7 @@ function followCell(s: TacticSlot, from: Phase, roles: RoleDefinition[]): Tactic
   if (!position) return s
   const other: Phase = from === 'ip' ? 'oop' : 'ip'
   const role = resolveRole(dst.roleId, roles, position, other)
-  const roleId = role.id === dst.roleId && role.positions.includes(position) ? dst.roleId : defaultRoleFor(position, other)
+  const roleId = role.id === dst.roleId && role.positions.includes(position) && (!isFmRole(role) || roleFits(role, position, other)) ? dst.roleId : defaultRoleFor(position, other)
   const next: SlotShape = { row: src.row, col: src.col, roleId }
   return from === 'ip' ? { ...s, oop: next } : { ...s, ...next }
 }
@@ -183,9 +183,9 @@ export function layoutName(slots: TacticSlot[]): { presetId: string; shape: stri
 /**
  * Déplace une carte de poste vers une case. Si la case est occupée, les deux cartes
  * échangent leur place. Un rôle qui n'existe pas au nouveau poste, ou que FM27 n'y propose pas dans la
- * nouvelle forme (`roleRule`), est remplacé par le rôle par défaut de ce poste.
+ * nouvelle forme (`roleRule`), est remplacé par le rôle par défaut de ce poste. `phase` : celle de la vue `slots`.
  */
-export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: number, roles: RoleDefinition[]): TacticSlot[] {
+export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: number, roles: RoleDefinition[], phase: Phase = 'ip'): TacticSlot[] {
   const moving = slots.find((s) => s.slotId === slotId)
   if (!moving || !isFieldCell(moving.row, moving.col) || !canPlace(slots, slotId, row, col)) return slots
   if (moving.row === row && moving.col === col) return slots
@@ -199,8 +199,8 @@ export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: 
   const relocate = (s: TacticSlot, r: number, c: number): TacticSlot => {
     const position = positionAt(r, c)!
     const role = resolveRole(s.roleId, roles, position)
-    const keepRole = role.id === s.roleId && role.positions.includes(position) && !roleRule(role, { row: r, col: c }, cells, role.phase ?? 'ip')
-    const nextRoleId = keepRole ? s.roleId : defaultRoleFor(position, role.phase ?? 'ip')
+    const keepRole = role.id === s.roleId && role.positions.includes(position) && !roleRule(role, { row: r, col: c }, cells, phase)
+    const nextRoleId = keepRole ? s.roleId : defaultRoleFor(position, phase)
     const oopPos = positionAt(s.oop.row, s.oop.col) ?? position
     const instructions = s.instructions
       ? sanitizePlayerInstructions(s.instructions, {
@@ -211,7 +211,6 @@ export function moveSlot(slots: TacticSlot[], slotId: string, row: number, col: 
       })
       : undefined
     const nextInst = instructions && instructions.length ? { instructions } : { instructions: undefined }
-    // rôle remplacé par le rôle par défaut du poste, dans la même phase (avec / sans ballon)
     return { ...s, row: r, col: c, roleId: nextRoleId, ...nextInst }
   }
 

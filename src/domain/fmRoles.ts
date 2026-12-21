@@ -4,7 +4,8 @@ import type { Phase, RoleDefinition } from './types'
 
 // Fichier généré depuis la page « FM26: Important Attributes for Every Role » (sortitoutsi), même système de rôles que FM27.
 // Poids : 5 = attributs physiques communs à la ligne (comme les rôles FM24), 3 = attribut clé, 1 = préféré ; les attributs
-// « inutiles » ne sont pas comptés. Postes d'Advanced Playmaker et Channel Midfielder complétés pour FM27 (MC et AMC). Les rôles sans ballon n'ont que leurs attributs clés.
+// « inutiles » ne sont pas comptés. Postes d'Advanced Playmaker et Channel Midfielder complétés pour FM27 (MC et AMC). Les rôles sans ballon n'ont que leurs attributs clés,
+// sauf ceux qui existent aussi avec ballon (`BOTH_PHASES` de roleRules.ts).
 
 /** Préfixe des identifiants des rôles FM (les rôles créés par l'utilisateur n'en ont pas). */
 export const FM_ROLE_PREFIX = 'fm-'
@@ -56,6 +57,8 @@ export const FM_ROLES: RoleDefinition[] = [
   fm('screening-central-midfielder', 'Screening Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, concentration: 3, marking: 3, positioning: 3 }),
   fm('wide-covering-central-midfielder', 'Wide Covering Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3 }),
   fm('wide-midfielder', 'Wide Midfielder', 'ip', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, crossing: 3, passing: 3, teamwork: 3, technique: 3, agility: 1, anticipation: 1, composure: 1, dribbling: 1, firstTouch: 1, offTheBall: 1, vision: 1 }),
+  // attributs lus dans FM27 : différents du rôle avec ballon du même nom
+  fm('wide-midfielder-oop', 'Wide Midfielder (without ball)', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, decisions: 3, firstTouch: 3, passing: 3, tackling: 3, teamwork: 3, agility: 1, anticipation: 1, composure: 1, concentration: 1, crossing: 1, dribbling: 1, offTheBall: 1, positioning: 1, technique: 1, vision: 1 }),
   fm('tracking-wide-midfielder', 'Tracking Wide Midfielder', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, marking: 3 }),
   fm('wide-outlet-wide-midfielder', 'Wide Outlet Wide Midfielder', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3, offTheBall: 3 }),
   fm('inside-winger', 'Inside Winger', 'ip', 'ML MR AML AMR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, agility: 3, composure: 3, dribbling: 3, firstTouch: 3, teamwork: 3, technique: 3, anticipation: 1, balance: 1, crossing: 1, flair: 1, longShots: 1, offTheBall: 1, passing: 1, vision: 1 }),

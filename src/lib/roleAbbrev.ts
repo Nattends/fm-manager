@@ -36,7 +36,7 @@ export function useRoleAbbrevs(): Record<string, string> {
   )
 }
 
-/** Initiales en majuscules : « Ball-Playing Defender » → « BPD ». */
+/** Initiales en majuscules : « Ball-Playing Defender » → « BPD » (sans ce qui est entre parenthèses). */
 export function roleInitials(name: string): string {
-  return name.split(/[\s\-/]+/).filter(Boolean).map((w) => w[0]).join('').toUpperCase()
+  return name.replace(/\(.*\)/, '').split(/[\s\-/]+/).filter(Boolean).map((w) => w[0]).join('').toUpperCase()
 }

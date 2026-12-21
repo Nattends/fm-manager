@@ -1,3 +1,4 @@
+import { FM_ROLES } from './fmRoles'
 import { cellCenter, positionAt } from './pitch'
 import type { Position } from './positions'
 import {
@@ -108,7 +109,7 @@ export interface RoleProfile {
 }
 
 /**
- * Profils tactiques de tous les rôles FM26/27 (68 rôles issus de `fmRoles.ts`).
+ * Profils tactiques de tous les rôles FM26/27 (69 rôles issus de `fmRoles.ts`).
  * Permet de simuler fidèlement les rotations IP/OOP (half-back, latéral inversé, faux 9, sweeper keeper…).
  */
 export const ROLE_PROFILES: Record<string, RoleProfile> = {
@@ -176,6 +177,7 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-wide-forward': { dyDef: -4, dyMid: -8, dyAtt: -10, dxOutDef: -1, dxOutMid: -3, dxOutAtt: -5 },
   'fm-inside-forward': { dyDef: -2, dyMid: -6, dyAtt: -9, dxOutDef: -6, dxOutMid: -14, dxOutAtt: -18 },
   // Milieux excentrés & ailiers (OOP)
+  'fm-wide-midfielder-oop': {},
   'fm-tracking-wide-midfielder': { dyDef: 12, dyMid: 10, dyAtt: 7, dxOutDef: 1, farSideDxOut: -3, pressBias: -1 },
   'fm-wide-outlet-wide-midfielder': { dyDef: -14, dyMid: -12, dyAtt: -8, dxOutDef: 7, dxOutMid: 7, dxOutAtt: 6, pressBias: -9 },
   'fm-tracking-winger': { dyDef: 15, dyMid: 12, dyAtt: 8, dxOutDef: 1, farSideDxOut: -3, pressBias: 0 },
@@ -203,6 +205,14 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-tracking-centre-forward': { dyDef: 11, dyMid: 9, dyAtt: 5, pressBias: 5 },
   'fm-central-outlet-centre-forward': { dyDef: -9, dyMid: -8, dyAtt: -5, dxOutDef: -6, dxOutMid: -5, pressBias: -10 },
   'fm-splitting-outlet-centre-forward': { dyDef: -9, dyMid: -8, dyAtt: -5, channelPull: 0.85, pressBias: -10 },
+}
+
+const OOP_ROLES = new Set(FM_ROLES.filter((r) => r.phase === 'oop').map((r) => r.id))
+
+/** Profil d'un rôle dans une phase : un rôle avec ballon utilisé sans ballon tient simplement sa place. */
+function profileOf(roleId: string, phase: Phase): RoleProfile {
+  if (phase === 'oop' && !OOP_ROLES.has(roleId)) return roleId === 'fm-goalkeeper' ? { gkSweepFactor: 0.5, ballPullX: 0.08 } : {}
+  return ROLE_PROFILES[roleId] ?? {}
 }
 
 const MENTALITY_SHIFT: Record<Mentality, number> = {
@@ -364,7 +374,7 @@ export function computeDynamicPositions(
       x: base.x,
       y: base.y,
       instructions: slot.instructions ?? [],
-      profile: ROLE_PROFILES[shape.roleId] ?? {},
+      profile: profileOf(shape.roleId, phase),
       isPressing: false,
       isBallHolder: false,
     }
