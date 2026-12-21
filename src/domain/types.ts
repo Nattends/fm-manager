@@ -37,6 +37,8 @@ export interface Player {
   avgRating?: number | null
   /** Matchs notés de la saison. */
   ratedMatches?: number | null
+  /** Minutes jouées de la saison (lues dans la sauvegarde), null / absentes si inconnues. */
+  minutes?: number | null
   /** Capacité actuelle / potentielle (1-200) lue dans la sauvegarde, null / absente si inconnue. */
   ca?: number | null
   pa?: number | null

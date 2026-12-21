@@ -50,6 +50,8 @@ export interface SavePlayer {
   avgRating: number | null
   /** Matchs notés de la saison. */
   ratedMatches: number
+  /** Minutes jouées de la saison, 0 / absent si inconnu. */
+  minutes?: number
   /** Capacité actuelle / potentielle (1-200), null ou absente si illisible. */
   ca?: number | null
   pa?: number | null
@@ -184,6 +186,8 @@ export interface SaveFields {
   value: number | null
   avgRating: number | null
   ratedMatches: number | null
+  /** Minutes jouées de la saison, null si inconnu. */
+  minutes: number | null
   ca: number | null
   pa: number | null
   onLoan: boolean
@@ -224,6 +228,7 @@ export function saveFields(p: SavePlayer, today: GameDate): SaveFields {
     value: valueEuros(p.value),
     avgRating: roundRating(p.avgRating),
     ratedMatches: p.avgRating === null ? null : p.ratedMatches,
+    minutes: p.minutes && p.minutes > 0 ? p.minutes : null,
     ca: p.ca ?? null,
     pa: p.pa ?? null,
     onLoan: p.onLoan,
@@ -273,6 +278,7 @@ export function planSaveImport(players: SavePlayer[], existing: Player[], club: 
         // statistiques de la saison : la sauvegarde fait foi (null = pas encore de match noté)
         avgRating: f.avgRating,
         ratedMatches: f.ratedMatches,
+        minutes: f.minutes,
         ca: f.ca ?? found.ca ?? null,
         pa: f.pa ?? found.pa ?? null,
         onLoan: f.onLoan,

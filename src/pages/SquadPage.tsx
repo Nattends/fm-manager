@@ -56,9 +56,9 @@ function loadIncludeLoaned(): boolean {
 }
 const ALL = 'all'
 const STATUSES: PlayerStatus[] = ['key', 'rotation', 'prospect', 'for_sale', 'unavailable']
-const BASE_COLUMNS = ['age', 'nationality', 'club', 'positions', 'status', 'ca', 'pa', 'bestRole', 'avgRating', 'contract', 'value', 'wage'] as const
+const BASE_COLUMNS = ['age', 'nationality', 'club', 'positions', 'status', 'ca', 'pa', 'bestRole', 'avgRating', 'minutes', 'contract', 'value', 'wage'] as const
 /** Colonnes alignées à droite (nombres). */
-const NUMERIC = new Set<string>(['age', 'ca', 'pa', 'avgRating', 'value', 'wage', ...ATTRIBUTE_GROUP_IDS.flatMap((g) => attributesOf(g))])
+const NUMERIC = new Set<string>(['age', 'ca', 'pa', 'avgRating', 'minutes', 'value', 'wage', ...ATTRIBUTE_GROUP_IDS.flatMap((g) => attributesOf(g))])
 
 const col = createColumnHelper<Row>()
 
@@ -242,6 +242,13 @@ export function SquadPage({ view }: { view: SquadView }) {
       id: 'avgRating', header: t.squad.col.avgRating, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => <AvgRating value={c.row.original.player.avgRating} matches={c.row.original.player.ratedMatches} />,
     }),
+    col.accessor((r) => r.player.minutes ?? undefined, {
+      id: 'minutes', header: t.squad.col.minutes, sortDescFirst: true, sortUndefined: 'last', sortingFn: 'basic',
+      cell: (c) => {
+        const v = c.row.original.player.minutes
+        return <span className="tabular-nums">{v ? v.toLocaleString(lang) : '–'}</span>
+      },
+    }),
     col.accessor((r) => r.player.contractEnd || undefined, {
       id: 'contract', header: t.squad.col.contract, sortUndefined: 'last', sortingFn: 'basic',
       cell: (c) => date(c.getValue() ?? null),
@@ -292,6 +299,14 @@ export function SquadPage({ view }: { view: SquadView }) {
   }
   const setGroup = (g: AttributeGroup, visible: boolean) =>
     table.setColumnVisibility((v) => ({ ...v, ...Object.fromEntries(attributesOf(g).map((a) => [a, visible])) }))
+  // colonnes masquées proposées à la réaffichage dans le menu clic droit des en-têtes
+  // (sous-menus par groupe d'attributs, comme le menu « Columns »)
+  const hiddenColumns = table.getAllLeafColumns()
+    .filter((c) => !c.getIsVisible())
+    .map((c) => {
+      const g = ATTRIBUTE_GROUP_IDS.find((gr) => attributesOf(gr).includes(c.id as AttributeKey))
+      return { id: c.id, label: String(c.columnDef.header ?? c.id), group: g ? t.attributeGroups[g] : undefined }
+    })
 
   return (
     <div className="flex h-full flex-col">
@@ -408,6 +423,9 @@ export function SquadPage({ view }: { view: SquadView }) {
                     const sorted = h.column.getIsSorted()
                     return (
                       <ReorderableTh key={h.id} columnId={h.column.id} colWidths={colWidths} onClick={h.column.getToggleSortingHandler()} title={t.columns.hint}
+                        onHide={table.getVisibleLeafColumns().length > 1 ? () => h.column.toggleVisibility(false) : undefined}
+                        hiddenColumns={hiddenColumns}
+                        onShow={(id) => table.getColumn(id)?.toggleVisibility(true)}
                         className={cn(
                           'h-9 border-b border-border px-3 text-[10.5px] font-semibold tracking-wider whitespace-nowrap text-[#738496] uppercase',
                           NUMERIC.has(h.column.id) ? 'text-right' : 'text-left',

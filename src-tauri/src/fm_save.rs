@@ -71,6 +71,8 @@ pub struct SavePlayer {
   pub avg_rating: Option<f32>,
   /// Matchs notés de la saison.
   pub rated_matches: u32,
+  /// Minutes jouées de la saison (toutes compétitions officielles), 0 si inconnu.
+  pub minutes: u32,
   /// Capacité actuelle / potentielle (1-200), None si illisible.
   pub ca: Option<u8>,
   pub pa: Option<u8>,
@@ -1583,6 +1585,7 @@ impl ParsedSave {
     // joueur prêté au club : son contrat de prêt (fin du prêt, part du salaire payée)
     let contract = p.contract_with(contract_team, self.game_date).or_else(|| p.owner_contract());
     let (avg_rating, rated_matches) = self.season_rating(p);
+    let minutes = self.stats.get(&p.id).map_or(0, |s| u32::from(s.minutes));
     SavePlayer {
       name: p.name.clone(),
       first_name: p.first_name.clone(),
@@ -1596,6 +1599,7 @@ impl ParsedSave {
       value: p.value,
       avg_rating,
       rated_matches,
+      minutes,
       ca: (p.ca > 0).then_some(p.ca),
       pa: (p.pa > 0).then_some(p.pa),
       on_loan,

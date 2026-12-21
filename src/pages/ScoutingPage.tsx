@@ -28,10 +28,11 @@ import { RoleSelect } from '@/components/RoleSelect'
 import { Ability, AbilityMinSelect, AvgRating, RatingBadge } from '@/components/ui'
 import { loadScouting, peekScouting, refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
-import { isoDate, type GameDate } from '@/domain/fmSave'
+import { ageAt, isoDate, type GameDate } from '@/domain/fmSave'
+import { nationalityLabel } from '@/domain/nationalities'
 import { POSITIONS, type Position } from '@/domain/positions'
 import {
-  clubName, defaultDescending, parseValueFilter, parseWageFilter, playedPositions, scoutAsPlayer, scoutFoot, scoutKey, scoutToday,
+  clubName, defaultDescending, parseValueFilter, parseWageFilter, playedPositions, scoutAsPlayer, scoutFoot, scoutKey, scoutSuggestions, scoutToday,
   type ScoutDb, type ScoutPlayer, type ScoutRow, type ScoutSort,
 } from '@/domain/scouting'
 import { clubLeague, leagueLabel } from '@/domain/leagues'
@@ -80,6 +81,86 @@ function RangeInputs({ label, title, min, max, onMin, onMax }: {
       <Input className="h-8 w-16" inputMode="decimal" placeholder={t.scouting.min} value={min} onChange={(e) => onMin(e.target.value)} />
       <span className="text-xs text-muted-foreground">–</span>
       <Input className="h-8 w-16" inputMode="decimal" placeholder={t.scouting.max} value={max} onChange={(e) => onMax(e.target.value)} />
+    </div>
+  )
+}
+
+/** Nombre de suggestions affichées sous le champ de recherche. */
+const SUGGESTIONS_LIMIT = 8
+
+/**
+ * Champ de recherche par nom avec suggestions (nationalité, âge, club) dès 2 lettres ; un clic
+ * ou Entrée sur une suggestion ouvre la fiche du joueur (`onPick`), Échap ferme la liste.
+ */
+function PlayerSearchInput({ db, today, value, onChange, onPick }: {
+  db: ScoutDb
+  today: GameDate
+  value: string
+  onChange: (v: string) => void
+  onPick: (p: ScoutPlayer) => void
+}) {
+  const { t, lang } = useI18n()
+  const [focused, setFocused] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [active, setActive] = useState(0)
+  // différé pour garder la saisie fluide : la suggestion parcourt toute la base
+  const query = useDeferredValue(value)
+  const suggestions = useMemo(() => scoutSuggestions(db, query, SUGGESTIONS_LIMIT), [db, query])
+  const open = focused && !dismissed && value.trim().length >= 2
+  const current = suggestions.length ? Math.min(active, suggestions.length - 1) : 0
+  const pick = (p: ScoutPlayer) => {
+    onPick(p)
+    setDismissed(true)
+  }
+
+  return (
+    <div className="relative">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input className="h-8 w-44 pl-8 sm:w-52" placeholder={t.scouting.search} value={value}
+        onChange={(e) => { onChange(e.target.value); setDismissed(false); setActive(0) }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onKeyDown={(e) => {
+          if (!open) return
+          if (e.key === 'Escape') { setDismissed(true); return }
+          if (suggestions.length === 0) return
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            setActive((a) => (Math.min(a, suggestions.length - 1) + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length)
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            pick(suggestions[current])
+          }
+        }} />
+      {open && (
+        <div className="absolute top-full left-0 z-50 mt-1 w-72 overflow-hidden rounded-md border border-border bg-popover shadow-lg">
+          {suggestions.length === 0 ? (
+            <p className="px-3 py-2 text-xs text-muted-foreground">{t.scouting.noSuggestion}</p>
+          ) : suggestions.map((p, i) => {
+            const club = clubName(db, p.club)
+            const owner = clubName(db, p.owner)
+            const meta = [
+              p.nationality ? nationalityLabel(p.nationality, lang) : '',
+              t.player.ageValue(ageAt(p.birth, today)),
+              club || t.scouting.free,
+              owner ? t.scouting.loanFrom(owner) : '',
+            ].filter(Boolean).join(' · ')
+            return (
+              <button type="button" key={p.index}
+                onMouseDown={(e) => { e.preventDefault(); pick(p) }}
+                onMouseEnter={() => setActive(i)}
+                className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-colors',
+                  i === current ? 'bg-secondary' : 'hover:bg-secondary/50')}>
+                {p.nationality ? <Flag code={p.nationality} /> : <span className="w-4 shrink-0" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">{p.name}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">{meta}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -332,6 +413,9 @@ export function ScoutingPage() {
   const fixedTable = colWidths.tableProps(visible)
   const toggleColumn = (id: string, show: boolean) =>
     setLayout((l) => ({ ...l, hidden: show ? l.hidden.filter((x) => x !== id) : [...l.hidden, id] }))
+  const hiddenColumns = layout.hidden.map((id) => ({
+    id, label: columnDefs[id as ScoutColumn].label, group: isSeasonStat(id) ? t.scouting.statColumns : undefined,
+  }))
 
   return (
     <div className="flex h-full flex-col">
@@ -368,10 +452,7 @@ export function ScoutingPage() {
             </DropdownMenu>
           </div>
         )}>
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-8 w-44 pl-8 sm:w-52" placeholder={t.scouting.search} value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
+        <PlayerSearchInput db={db} today={today} value={search} onChange={setSearch} onPick={setSelected} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="h-8 w-40 justify-between font-normal sm:w-44">
@@ -441,6 +522,9 @@ export function ScoutingPage() {
                     const down = isPos ? positionsSort === 'desc' : key !== null && (desc ?? defaultDescending(key))
                     return (
                       <ReorderableTh key={id} columnId={id} colWidths={colWidths} onClick={isPos ? sortByPositions : key ? () => sortBy(key) : undefined}
+                        onHide={id !== 'name' && visible.length > 1 ? () => toggleColumn(id, false) : undefined}
+                        hiddenColumns={hiddenColumns}
+                        onShow={(h) => toggleColumn(h, true)}
                         title={[def.title, t.columns.hint].filter(Boolean).join(' — ')}
                         className={cn(
                           'h-9 border-b border-border px-2.5 py-2 whitespace-nowrap',

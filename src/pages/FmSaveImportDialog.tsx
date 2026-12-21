@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import { LoanBadge, PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { refreshScouting, savePlayers, saveStamp, scanSave } from '@/data/fmSave'
@@ -18,6 +19,8 @@ import type { Position } from '@/domain/positions'
 import { normalizeSavePath } from '@/domain/saves'
 import { recordSaveImport, type ImportedPlayer } from '@/lib/history'
 import { lastSavePath, setSaveStamp } from '@/lib/saveLink'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -81,9 +84,13 @@ function mainPositions(p: SavePlayer) {
     .slice(0, 3)
 }
 
-type SortKey = 'state' | 'name' | 'age' | 'positions' | 'foot' | 'contractEnd' | 'wage' | 'loan'
+type SortKey = 'state' | 'name' | 'age' | 'positions' | 'foot' | 'contractEnd' | 'wage' | 'minutes' | 'loan'
 
-const DESC_BY_DEFAULT: ReadonlySet<SortKey> = new Set(['age', 'wage'])
+const DESC_BY_DEFAULT: ReadonlySet<SortKey> = new Set(['age', 'wage', 'minutes'])
+
+const WIDTHS_KEY = 'fmSaveImport.columnWidths'
+const HIDDEN_KEY = 'fmSaveImport.hiddenColumns'
+const COLUMNS: readonly SortKey[] = ['state', 'name', 'age', 'positions', 'foot', 'contractEnd', 'wage', 'minutes', 'loan']
 
 /** Compare deux valeurs en plaçant toujours les valeurs nulles ou vides en dernier. */
 function compareNullable(a: string | number | null | undefined, b: string | number | null | undefined, desc: boolean): number {
@@ -109,6 +116,9 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
   const [applying, setApplying] = useState(false)
   const [sort, setSort] = useState<SortKey | null>(null)
   const [desc, setDesc] = useState(false)
+  const colWidths = useColumnWidths(WIDTHS_KEY)
+  const fixedTable = colWidths.tableProps(COLUMNS)
+  const { hidden, toggle, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, COLUMNS)
 
   const pick = async () => {
     const picked = await open({
@@ -170,6 +180,7 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
         case 'foot': return t.foot[p.foot] || null
         case 'contractEnd': return p.contractEnd || null
         case 'wage': return p.wage ?? null
+        case 'minutes': return p.minutes ?? null
         case 'loan': return p.onLoan ? (p.club || t.player.onLoan) : null
       }
     }
@@ -184,20 +195,31 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const labelOf = (id: string): string => ({
+    state: t.squad.col.status, name: t.fmImport.nameCol, age: t.squad.col.age, positions: t.squad.col.positions,
+    foot: t.player.foot, contractEnd: t.player.contractEnd, wage: t.player.wage, minutes: t.squad.col.minutes, loan: t.player.onLoan,
+  })[id as SortKey]
+  const hiddenColumns = hiddenList(labelOf)
+  const shownCount = COLUMNS.length - hidden.length
   const th = (key: SortKey, label: string, right = false) => {
     const active = sort === key
     return (
-      <th onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
-        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-[#DEE4EA]', right && 'text-right', active && 'text-[#85B8FF]')}>
+      <ReorderableTh columnId={key} colWidths={colWidths} resizeOnly
+        onHide={shownCount > 1 ? () => toggle(key, false) : undefined}
+        hiddenColumns={hiddenColumns}
+        onShow={(id) => toggle(id, true)}
+        onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
+        className={cn('cursor-pointer px-2 py-1.5 select-none hover:text-[#DEE4EA]', right && 'text-right', active && 'text-[#85B8FF]', isHidden(key) && 'hidden')}>
         <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
           {label}
           {active && (desc
             ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
             : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
         </span>
-      </th>
+      </ReorderableTh>
     )
   }
+  const cellWidth = (id: SortKey) => cn(colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', isHidden(id) && 'hidden')
 
   const apply = async () => {
     setApplying(true)
@@ -269,7 +291,7 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
           {plan.actions.length > 0 && (
             <>
               <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full text-[13px]">
+                <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
                   <thead className="bg-[#161A1D] text-left text-xs text-[#9FADBC]">
                     <tr>
                       {th('state', t.squad.col.status)}
@@ -279,6 +301,7 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
                       {th('foot', t.player.foot)}
                       {th('contractEnd', t.player.contractEnd)}
                       {th('wage', t.player.wage, true)}
+                      {th('minutes', t.squad.col.minutes, true)}
                       {th('loan', t.player.onLoan)}
                     </tr>
                   </thead>
@@ -287,27 +310,28 @@ export function FmSaveImportDialog({ onClose }: { onClose: () => void }) {
                       const p = a.player
                       return (
                         <tr key={origIdx} className="odd:bg-secondary/20">
-                          <td className="px-2 py-1">
+                          <td className={cn('px-2 py-1', cellWidth('state'))}>
                             <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium',
                               a.kind === 'create' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-sky-500/15 text-sky-300')}>
                               {t.fmImport.state[a.kind]}
                             </span>
                           </td>
-                          <td className="px-2 py-1 font-medium">
+                          <td className={cn('px-2 py-1 font-medium', cellWidth('name'))}>
                             <span className="inline-flex items-center gap-1.5">
                               {p.nationality && <Flag code={p.nationality} />}{a.source.name}
                             </span>
                           </td>
-                          <td className="px-2 py-1 tabular-nums">{p.age}</td>
-                          <td className="px-2 py-1">
+                          <td className={cn('px-2 py-1 tabular-nums', cellWidth('age'))}>{p.age}</td>
+                          <td className={cn('px-2 py-1', cellWidth('positions'))}>
                             <span className="inline-flex gap-1">
                               {positions.map((x) => <PositionChip key={x.pos} position={x.pos} familiarity={x.v} />)}
                             </span>
                           </td>
-                          <td className="px-2 py-1">{t.foot[p.foot]}</td>
-                          <td className="px-2 py-1 tabular-nums">{p.contractEnd ?? '–'}</td>
-                          <td className="px-2 py-1 text-right tabular-nums">{p.wage?.toLocaleString(lang) ?? '–'}</td>
-                          <td className="px-2 py-1">{p.onLoan && <LoanBadge club={p.club} />}</td>
+                          <td className={cn('px-2 py-1', cellWidth('foot'))}>{t.foot[p.foot]}</td>
+                          <td className={cn('px-2 py-1 tabular-nums', cellWidth('contractEnd'))}>{p.contractEnd ?? '–'}</td>
+                          <td className={cn('px-2 py-1 text-right tabular-nums', cellWidth('wage'))}>{p.wage?.toLocaleString(lang) ?? '–'}</td>
+                          <td className={cn('px-2 py-1 text-right tabular-nums', cellWidth('minutes'))}>{p.minutes ? p.minutes.toLocaleString(lang) : '–'}</td>
+                          <td className={cn('px-2 py-1', cellWidth('loan'))}>{p.onLoan && <LoanBadge club={p.club} />}</td>
                         </tr>
                       )
                     })}

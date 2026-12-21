@@ -3,13 +3,23 @@ import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import {
   OUTPUT_GROUP_OF, OUTPUT_LOWER_BETTER, OUTPUT_PCT_STATS, primaryPosition, statValue,
   type MoneyballModel, type MoneyballParams, type MoneyballRow, type OutputStat,
 } from '@/domain/moneyball'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { CRITERIA, criterionHelp, type CriteriaSortKey, type OutputStatSortKey, type SlotTextFn } from '../types'
 import { Signed } from './Signed'
 import { VersusMean } from './VersusMean'
+
+const CRITERIA_WIDTHS_KEY = 'moneyball.breakdown.criteria.columnWidths'
+const STATS_WIDTHS_KEY = 'moneyball.breakdown.stats.columnWidths'
+const CRITERIA_HIDDEN_KEY = 'moneyball.breakdown.criteria.hiddenColumns'
+const STATS_HIDDEN_KEY = 'moneyball.breakdown.stats.hiddenColumns'
+const CRITERIA_COLUMNS = ['label', 'raw', 'weight', 'weighted'] as const
+const STATS_COLUMNS = ['label', 'per90', 'zscore', 'mean'] as const
 
 /** Détail du score d'un joueur : chaque critère, son poids et sa part du score. */
 export function Breakdown({ row, model, params, slotText, clubLine, leagueLine, onClose }: {
@@ -27,6 +37,20 @@ export function Breakdown({ row, model, params, slotText, clubLine, leagueLine, 
   const { t, lang } = useI18n()
   const [critSort, setCritSort] = useState<{ key: CriteriaSortKey; desc: boolean } | null>(null)
   const [statSort, setStatSort] = useState<{ key: OutputStatSortKey; desc: boolean } | null>(null)
+  const critColWidths = useColumnWidths(CRITERIA_WIDTHS_KEY)
+  const statColWidths = useColumnWidths(STATS_WIDTHS_KEY)
+  const critFixedTable = critColWidths.tableProps(CRITERIA_COLUMNS)
+  const statFixedTable = statColWidths.tableProps(STATS_COLUMNS)
+  const critHidden = useHiddenColumns(CRITERIA_HIDDEN_KEY, CRITERIA_COLUMNS)
+  const statHidden = useHiddenColumns(STATS_HIDDEN_KEY, STATS_COLUMNS)
+  const critCellWidth = (id: string) => cn(critColWidths.widthOf(id) && 'overflow-hidden text-ellipsis', critHidden.isHidden(id) && 'hidden')
+  const statCellWidth = (id: string) => cn(statColWidths.widthOf(id) && 'overflow-hidden text-ellipsis', statHidden.isHidden(id) && 'hidden')
+  const critLabelOf = (id: string): string => (({ label: t.fmImport.nameCol, raw: '±', weight: t.moneyball.weights, weighted: 'Σ' }) as Record<string, string>)[id] ?? id
+  const statLabelOf = (id: string): string => (({ label: t.moneyball.statCol, per90: t.moneyball.per90, zscore: t.leagues.col.gap, mean: t.moneyball.groupMean }) as Record<string, string>)[id] ?? id
+  const critHiddenColumns = critHidden.hiddenList(critLabelOf)
+  const statHiddenColumns = statHidden.hiddenList(statLabelOf)
+  const critShownCount = CRITERIA_COLUMNS.length - critHidden.hidden.length
+  const statShownCount = STATS_COLUMNS.length - statHidden.hidden.length
   const weights = params.weights
   const p = row.player
   const pos = primaryPosition(p)
@@ -107,34 +131,46 @@ export function Breakdown({ row, model, params, slotText, clubLine, leagueLine, 
       {/* volet large (fenêtre verticale) : critères et stats côte à côte plutôt qu'étirés sur toute la largeur */}
       <div className="grid grid-cols-1 items-start gap-4 @[42rem]:grid-cols-2">
         <div className="space-y-2 rounded-lg border border-border bg-[#161A1D] px-3 py-2">
-          <table className="w-full text-xs">
+          <table {...critFixedTable} className={cn('w-full text-xs', critFixedTable.className)}>
             <thead>
               <tr className="text-[#738496]">
-                <th onClick={() => toggleCrit('label')}
-                  className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'label' && 'text-[#85B8FF]')}>
+                <ReorderableTh columnId="label" colWidths={critColWidths} resizeOnly onClick={() => toggleCrit('label')}
+                  onHide={critShownCount > 1 ? () => critHidden.toggle('label', false) : undefined}
+                  hiddenColumns={critHiddenColumns}
+                  onShow={(id) => critHidden.toggle(id, true)}
+                  className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'label' && 'text-[#85B8FF]', critHidden.isHidden('label') && 'hidden')}>
                   <span className="inline-flex items-center gap-1">{t.fmImport.nameCol}{sortIcon(critSort?.key === 'label', critSort?.desc ?? false)}</span>
-                </th>
-                <th onClick={() => toggleCrit('raw')} title={t.moneyball.weightsHint}
-                  className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'raw' && 'text-[#85B8FF]')}>
+                </ReorderableTh>
+                <ReorderableTh columnId="raw" colWidths={critColWidths} resizeOnly onClick={() => toggleCrit('raw')} title={t.moneyball.weightsHint}
+                  onHide={critShownCount > 1 ? () => critHidden.toggle('raw', false) : undefined}
+                  hiddenColumns={critHiddenColumns}
+                  onShow={(id) => critHidden.toggle(id, true)}
+                  className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'raw' && 'text-[#85B8FF]', critHidden.isHidden('raw') && 'hidden')}>
                   <span className="inline-flex flex-row-reverse items-center gap-1">±{sortIcon(critSort?.key === 'raw', critSort?.desc ?? false)}</span>
-                </th>
-                <th onClick={() => toggleCrit('weight')}
-                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weight' && 'text-[#85B8FF]')}>
+                </ReorderableTh>
+                <ReorderableTh columnId="weight" colWidths={critColWidths} resizeOnly onClick={() => toggleCrit('weight')}
+                  onHide={critShownCount > 1 ? () => critHidden.toggle('weight', false) : undefined}
+                  hiddenColumns={critHiddenColumns}
+                  onShow={(id) => critHidden.toggle(id, true)}
+                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weight' && 'text-[#85B8FF]', critHidden.isHidden('weight') && 'hidden')}>
                   <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.weights}{sortIcon(critSort?.key === 'weight', critSort?.desc ?? false)}</span>
-                </th>
-                <th onClick={() => toggleCrit('weighted')} title={t.moneyball.help.score}
-                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weighted' && 'text-[#85B8FF]')}>
+                </ReorderableTh>
+                <ReorderableTh columnId="weighted" colWidths={critColWidths} resizeOnly onClick={() => toggleCrit('weighted')} title={t.moneyball.help.score}
+                  onHide={critShownCount > 1 ? () => critHidden.toggle('weighted', false) : undefined}
+                  hiddenColumns={critHiddenColumns}
+                  onShow={(id) => critHidden.toggle(id, true)}
+                  className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', critSort?.key === 'weighted' && 'text-[#85B8FF]', critHidden.isHidden('weighted') && 'hidden')}>
                   <span className="inline-flex flex-row-reverse items-center gap-1">Σ{sortIcon(critSort?.key === 'weighted', critSort?.desc ?? false)}</span>
-                </th>
+                </ReorderableTh>
               </tr>
             </thead>
             <tbody>
               {sortedCriteria.map((c) => (
                 <tr key={c} title={criterionHelp(t, c, params)} className="border-t border-border/70 hover:bg-[#2C333A]/50">
-                  <td className="py-1.5 text-foreground/85">{t.moneyball.col[c]}</td>
-                  <td className="py-1.5 text-right"><Signed value={row[c]} /></td>
-                  <td className="py-1.5 pl-2 text-right text-[#738496] tabular-nums">×{weights[c]}</td>
-                  <td className="py-1.5 pl-2 text-right font-medium"><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
+                  <td className={cn('py-1.5 text-foreground/85', critCellWidth('label'))}>{t.moneyball.col[c]}</td>
+                  <td className={cn('py-1.5 text-right', critCellWidth('raw'))}><Signed value={row[c]} /></td>
+                  <td className={cn('py-1.5 pl-2 text-right text-[#738496] tabular-nums', critCellWidth('weight'))}>×{weights[c]}</td>
+                  <td className={cn('py-1.5 pl-2 text-right font-medium', critCellWidth('weighted'))}><Signed value={row[c] === null ? null : row[c]! * weights[c]} /></td>
                 </tr>
               ))}
             </tbody>
@@ -150,28 +186,40 @@ export function Breakdown({ row, model, params, slotText, clubLine, leagueLine, 
         </div>
         {p.stats && (
           <div className="rounded-lg border border-border bg-[#161A1D] px-3 py-2">
-            <table className="w-full text-xs" title={criterionHelp(t, 'perf', params)}>
+            <table {...statFixedTable} className={cn('w-full text-xs', statFixedTable.className)} title={criterionHelp(t, 'perf', params)}>
               <thead>
                 <tr className="text-[#738496]">
-                  <th onClick={() => toggleStat('label')}
-                    className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'label' && 'text-[#85B8FF]')}>
+                  <ReorderableTh columnId="label" colWidths={statColWidths} resizeOnly onClick={() => toggleStat('label')}
+                    onHide={statShownCount > 1 ? () => statHidden.toggle('label', false) : undefined}
+                    hiddenColumns={statHiddenColumns}
+                    onShow={(id) => statHidden.toggle(id, true)}
+                    className={cn('cursor-pointer py-1 text-left font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'label' && 'text-[#85B8FF]', statHidden.isHidden('label') && 'hidden')}>
                     <span className="inline-flex items-center gap-1">
                       <span>{t.moneyball.season(p.stats.minutes.toLocaleString(lang))} · {p.stats.goals} {t.moneyball.stat.goals.toLowerCase()}, {p.stats.assists} {t.moneyball.stat.assists.toLowerCase()}</span>
                       {sortIcon(statSort?.key === 'label', statSort?.desc ?? false)}
                     </span>
-                  </th>
-                  <th onClick={() => toggleStat('per90')}
-                    className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'per90' && 'text-[#85B8FF]')}>
+                  </ReorderableTh>
+                  <ReorderableTh columnId="per90" colWidths={statColWidths} resizeOnly onClick={() => toggleStat('per90')}
+                    onHide={statShownCount > 1 ? () => statHidden.toggle('per90', false) : undefined}
+                    hiddenColumns={statHiddenColumns}
+                    onShow={(id) => statHidden.toggle(id, true)}
+                    className={cn('cursor-pointer py-1 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'per90' && 'text-[#85B8FF]', statHidden.isHidden('per90') && 'hidden')}>
                     <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.per90}{sortIcon(statSort?.key === 'per90', statSort?.desc ?? false)}</span>
-                  </th>
-                  <th onClick={() => toggleStat('zscore')} title={t.leagues.col.gap}
-                    className={cn('w-16 cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'zscore' && 'text-[#85B8FF]')}>
+                  </ReorderableTh>
+                  <ReorderableTh columnId="zscore" colWidths={statColWidths} resizeOnly onClick={() => toggleStat('zscore')} title={t.leagues.col.gap}
+                    onHide={statShownCount > 1 ? () => statHidden.toggle('zscore', false) : undefined}
+                    hiddenColumns={statHiddenColumns}
+                    onShow={(id) => statHidden.toggle(id, true)}
+                    className={cn('w-16 cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'zscore' && 'text-[#85B8FF]', statHidden.isHidden('zscore') && 'hidden')}>
                     <span className="inline-flex flex-row-reverse items-center gap-1">{t.leagues.col.gap}{sortIcon(statSort?.key === 'zscore', statSort?.desc ?? false)}</span>
-                  </th>
-                  <th onClick={() => toggleStat('mean')}
-                    className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'mean' && 'text-[#85B8FF]')}>
+                  </ReorderableTh>
+                  <ReorderableTh columnId="mean" colWidths={statColWidths} resizeOnly onClick={() => toggleStat('mean')}
+                    onHide={statShownCount > 1 ? () => statHidden.toggle('mean', false) : undefined}
+                    hiddenColumns={statHiddenColumns}
+                    onShow={(id) => statHidden.toggle(id, true)}
+                    className={cn('cursor-pointer py-1 pl-2 text-right font-medium transition-colors hover:text-[#DEE4EA]', statSort?.key === 'mean' && 'text-[#85B8FF]', statHidden.isHidden('mean') && 'hidden')}>
                     <span className="inline-flex flex-row-reverse items-center gap-1">{t.moneyball.groupMean}{sortIcon(statSort?.key === 'mean', statSort?.desc ?? false)}</span>
-                  </th>
+                  </ReorderableTh>
                 </tr>
               </thead>
               <tbody>
@@ -180,10 +228,10 @@ export function Breakdown({ row, model, params, slotText, clubLine, leagueLine, 
                   const mean = norms?.get(stat)?.mean
                   return (
                     <tr key={stat} className="border-t border-border/70 hover:bg-[#2C333A]/50">
-                      <td className="py-1.5 text-foreground/85">{t.moneyball.stat[stat]}</td>
-                      <td className="py-1.5 text-right text-foreground tabular-nums">{fmt(stat, v)}</td>
-                      <td className="py-1.5 pl-2"><VersusMean value={v} mean={mean} lowerBetter={OUTPUT_LOWER_BETTER.includes(stat)} /></td>
-                      <td className="py-1.5 pl-2 text-right text-[#738496] tabular-nums">{fmt(stat, mean)}</td>
+                      <td className={cn('py-1.5 text-foreground/85', statCellWidth('label'))}>{t.moneyball.stat[stat]}</td>
+                      <td className={cn('py-1.5 text-right text-foreground tabular-nums', statCellWidth('per90'))}>{fmt(stat, v)}</td>
+                      <td className={cn('py-1.5 pl-2', statCellWidth('zscore'))}><VersusMean value={v} mean={mean} lowerBetter={OUTPUT_LOWER_BETTER.includes(stat)} /></td>
+                      <td className={cn('py-1.5 pl-2 text-right text-[#738496] tabular-nums', statCellWidth('mean'))}>{fmt(stat, mean)}</td>
                     </tr>
                   )
                 })}

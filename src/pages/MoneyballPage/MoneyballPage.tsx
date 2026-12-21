@@ -37,7 +37,7 @@ import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from '../CompareDialog'
 import {
-  ALL_SLOTS, CRITERIA, COLUMNS_KEY, HIDDEN_COLUMNS, LIMIT, MONEYBALL_COLUMNS, WIDTHS_KEY,
+  ALL_SLOTS, CRITERIA, COLUMNS_KEY, HIDDEN_COLUMNS, LEGACY_COLUMNS_KEY, LIMIT, MONEYBALL_COLUMNS, WIDTHS_KEY,
   criterionHelp, isLocalSort,
   type LocalMoneyballSort,
 } from './types'
@@ -79,7 +79,16 @@ export function MoneyballPage() {
   const [comparing, setComparing] = useState<Player | null>(null)
   const shortlist = useShortlist()
   const valueText = useValueFormat()
-  const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, MONEYBALL_COLUMNS, HIDDEN_COLUMNS))
+  const [layout, setLayout] = useState(() => {
+    // migration v2 → v3 : la colonne minutes devient visible par défaut
+    try {
+      if (!localStorage.getItem(COLUMNS_KEY) && localStorage.getItem(LEGACY_COLUMNS_KEY)) {
+        const legacy = loadColumnLayout(LEGACY_COLUMNS_KEY, MONEYBALL_COLUMNS, HIDDEN_COLUMNS)
+        return { order: legacy.order, hidden: legacy.hidden.filter((id) => id !== 'minutes') }
+      }
+    } catch { /* stockage indisponible */ }
+    return loadColumnLayout(COLUMNS_KEY, MONEYBALL_COLUMNS, HIDDEN_COLUMNS)
+  })
   const colWidths = useColumnWidths(WIDTHS_KEY)
   useEffect(() => saveColumnLayout(COLUMNS_KEY, layout), [layout])
   const [filtersOpen, toggleFilters] = useFilterBar()
@@ -256,6 +265,7 @@ export function MoneyballPage() {
   const fixedTable = colWidths.tableProps(columns.map((c) => c.id))
   const toggleColumn = (id: string, show: boolean) =>
     setLayout((l) => ({ ...l, hidden: show ? l.hidden.filter((x) => x !== id) : [...l.hidden, id] }))
+  const hiddenColumns = layout.hidden.map((id) => ({ id, label: defOf(id).label }))
 
   return (
     <div className="flex h-full flex-col">
@@ -373,6 +383,9 @@ export function MoneyballPage() {
                         const onClick = localKey ? () => sortByLocal(localKey) : c.sort ? () => sortBy(c.sort!) : undefined
                         return (
                           <ReorderableTh key={c.id} columnId={c.id} colWidths={colWidths} onClick={onClick}
+                            onHide={c.id !== 'name' && columns.length > 1 ? () => toggleColumn(c.id, false) : undefined}
+                            hiddenColumns={hiddenColumns}
+                            onShow={(id) => toggleColumn(id, true)}
                             title={[c.title, t.columns.hint].filter(Boolean).join(' — ')}
                             className={cn(
                               'h-9 border-b border-border px-2.5 py-2 align-bottom leading-tight whitespace-nowrap',

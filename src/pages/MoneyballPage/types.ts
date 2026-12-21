@@ -5,7 +5,9 @@ export const LIMIT = 200
 export const ALL_SLOTS = 'all'
 export const CRITERIA = ['gain', 'surplus', 'perf', 'contract', 'tier'] as const
 
-export const COLUMNS_KEY = 'moneyball.columns.v2'
+export const COLUMNS_KEY = 'moneyball.columns.v3'
+/** Ancienne clé (v2), migrée une fois : la colonne minutes y devient visible par défaut. */
+export const LEGACY_COLUMNS_KEY = 'moneyball.columns.v2'
 export const WIDTHS_KEY = 'moneyball.columnWidths'
 
 export const MONEYBALL_COLUMNS = [
@@ -15,7 +17,7 @@ export const MONEYBALL_COLUMNS = [
 export type MoneyballColumn = (typeof MONEYBALL_COLUMNS)[number]
 
 export const HIDDEN_COLUMNS: MoneyballColumn[] = [
-  'position', 'clubLevel', 'leagueLevel', 'rating', 'avgRating', 'minutes', 'goals', 'assists', 'xg90', 'xa90', 'value', 'contractEnd',
+  'position', 'clubLevel', 'leagueLevel', 'rating', 'avgRating', 'goals', 'assists', 'xg90', 'xa90', 'value', 'contractEnd',
 ]
 
 /** Colonnes triées localement sur les lignes affichées (absentes de `MoneyballSort` côté Rust). */

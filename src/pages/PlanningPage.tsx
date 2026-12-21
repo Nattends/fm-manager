@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { LoanBadge, PositionChip } from '@/components/chips'
 import { EmptyState, PageHeader, SectionTitle } from '@/components/layout'
 import { Flag } from '@/components/Nationality'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import { RISK_STYLES, scoreColor } from '@/components/styles'
 import { peekScouting } from '@/data/fmSave'
 import { todayGameDate } from '@/domain/fmSave'
@@ -13,17 +14,25 @@ import { historyDates } from '@/domain/history'
 import { contractTable, DEFAULT_PLAN, gameDateOf, seasonsFrom, squadPlan, type PlanOptions, type PlanSlot, type Risk } from '@/domain/planning'
 import { bestRole } from '@/domain/rating'
 import { compareNullable, toggleSort, type SortState } from '@/domain/tableSort'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { PlayerSheet } from './PlayerSheet'
 
 const OPTIONS_KEY = 'planning.options'
+const MATRIX_WIDTHS_KEY = 'planning.matrix.columnWidths'
+const CONTRACT_WIDTHS_KEY = 'planning.contracts.columnWidths'
+const MATRIX_HIDDEN_KEY = 'planning.matrix.hiddenColumns'
+const CONTRACT_HIDDEN_KEY = 'planning.contracts.hiddenColumns'
 
 type MatrixSortKey = 'position' | `season:${number}`
-type ContractSortKey = 'name' | 'age' | 'contractEnd' | 'lastSeason' | 'starts' | 'bestRating'
+type ContractSortKey = 'name' | 'age' | 'contractEnd' | 'lastSeason' | 'starts' | 'bestRating' | 'minutes'
+
+const CONTRACT_COLUMNS: readonly ContractSortKey[] = ['name', 'age', 'contractEnd', 'lastSeason', 'starts', 'bestRating', 'minutes']
 
 const RISK_ORDER: Record<Risk, number> = { gap: 0, thin: 1, ok: 2 }
-const CONTRACT_DESC_BY_DEFAULT: ReadonlySet<ContractSortKey> = new Set(['age', 'starts', 'bestRating'])
+const CONTRACT_DESC_BY_DEFAULT: ReadonlySet<ContractSortKey> = new Set(['age', 'starts', 'bestRating', 'minutes'])
 
 function matrixDefaultDesc(): boolean {
   return false
@@ -72,6 +81,8 @@ export function PlanningPage() {
   const [openId, setOpenId] = useState<number | null>(null)
   const [matrixSort, setMatrixSort] = useState<SortState<MatrixSortKey>>({ key: 'position', desc: false })
   const [contractSort, setContractSort] = useState<SortState<ContractSortKey>>({ key: 'contractEnd', desc: false })
+  const matrixColWidths = useColumnWidths(MATRIX_WIDTHS_KEY)
+  const contractColWidths = useColumnWidths(CONTRACT_WIDTHS_KEY)
   useEffect(() => {
     try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(opts)) } catch { /* ignoré */ }
   }, [opts])
@@ -82,6 +93,11 @@ export function PlanningPage() {
     return last ? gameDateOf(last) : peekScouting(saveId)?.gameDate ?? todayGameDate()
   }, [history, saveId])
   const seasons = useMemo(() => seasonsFrom(today, opts.seasons), [today, opts.seasons])
+  const matrixColumns = ['position', ...seasons.map((s) => `season:${s.index}`)]
+  const matrixFixedTable = matrixColWidths.tableProps(matrixColumns)
+  const contractFixedTable = contractColWidths.tableProps(CONTRACT_COLUMNS)
+  const matrixHidden = useHiddenColumns(MATRIX_HIDDEN_KEY, matrixColumns)
+  const contractHidden = useHiddenColumns(CONTRACT_HIDDEN_KEY, CONTRACT_COLUMNS)
   const plan = useMemo(() => (tactic ? squadPlan(tactic.slots, players, roles, today, opts) : []), [tactic, players, roles, today, opts])
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const contracts = useMemo(() => contractTable(players, plan, today, opts.seasons), [players, plan, today, opts.seasons])
@@ -110,6 +126,7 @@ export function PlanningPage() {
         case 'lastSeason': return entry.row.leaves
         case 'starts': return entry.row.starts.length
         case 'bestRating': return entry.best?.rating.rated ? entry.best.rating.score : null
+        case 'minutes': return entry.row.player.minutes ?? null
       }
     }
     return rows.sort((a, b) => {
@@ -123,16 +140,32 @@ export function PlanningPage() {
     })
   }, [contracts, bestRoles, contractSort, lang])
 
+  const matrixLabelOf = (id: string): string => (id === 'position' ? t.planning.position : seasons[Number(id.slice('season:'.length))]?.label ?? id)
+  const matrixHiddenColumns = matrixHidden.hiddenList(matrixLabelOf)
+  const matrixShownCount = matrixColumns.length - matrixHidden.hidden.length
+  const contractLabelOf = (id: string): string => ({
+    name: t.fmImport.nameCol, age: t.squad.col.age, contractEnd: t.planning.contractEnd,
+    lastSeason: t.planning.lastSeason, starts: t.planning.starts, bestRating: t.planning.bestRating, minutes: t.squad.col.minutes,
+  })[id as ContractSortKey]
+  const contractHiddenColumns = contractHidden.hiddenList(contractLabelOf)
+  const contractShownCount = CONTRACT_COLUMNS.length - contractHidden.hidden.length
   const matrixTh = (content: ReactNode, key: MatrixSortKey) => {
     const active = matrixSort.key === key
     return (
-      <th
+      <ReorderableTh
         key={key}
+        columnId={key}
+        colWidths={matrixColWidths}
+        resizeOnly
+        onHide={matrixShownCount > 1 ? () => matrixHidden.toggle(key, false) : undefined}
+        hiddenColumns={matrixHiddenColumns}
+        onShow={(id) => matrixHidden.toggle(id, true)}
         aria-sort={active ? (matrixSort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setMatrixSort((cur) => toggleSort(cur, key, matrixDefaultDesc))}
         className={cn(
           'cursor-pointer rounded-sm bg-[#161A1D] px-2 py-1.5 select-none hover:text-[#DEE4EA]',
           active && 'text-[#85B8FF]',
+          matrixHidden.isHidden(key) && 'hidden',
         )}
       >
         <span className="inline-flex items-center gap-1">
@@ -141,20 +174,27 @@ export function PlanningPage() {
             ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
             : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
         </span>
-      </th>
+      </ReorderableTh>
     )
   }
 
   const contractTh = (label: string, key: ContractSortKey, opts?: { right?: boolean }) => {
     const active = contractSort.key === key
     return (
-      <th
+      <ReorderableTh
+        columnId={key}
+        colWidths={contractColWidths}
+        resizeOnly
+        onHide={contractShownCount > 1 ? () => contractHidden.toggle(key, false) : undefined}
+        hiddenColumns={contractHiddenColumns}
+        onShow={(id) => contractHidden.toggle(id, true)}
         aria-sort={active ? (contractSort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setContractSort((cur) => toggleSort(cur, key, contractDefaultDesc))}
         className={cn(
           'cursor-pointer bg-[#161A1D] px-2.5 py-2 select-none hover:text-[#DEE4EA]',
           opts?.right ? 'text-right' : 'text-left',
           active && 'text-[#85B8FF]',
+          contractHidden.isHidden(key) && 'hidden',
         )}
       >
         <span className={cn('inline-flex items-center gap-1', opts?.right && 'flex-row-reverse')}>
@@ -163,9 +203,11 @@ export function PlanningPage() {
             ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
             : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
         </span>
-      </th>
+      </ReorderableTh>
     )
   }
+  const matrixCellWidth = (id: MatrixSortKey) => cn(matrixColWidths.widthOf(id) && 'overflow-hidden text-ellipsis', matrixHidden.isHidden(id) && 'hidden')
+  const contractCellWidth = (id: ContractSortKey) => cn(contractColWidths.widthOf(id) && 'overflow-hidden text-ellipsis', contractHidden.isHidden(id) && 'hidden')
 
   if (!tactic) {
     return <div className="flex h-full flex-col"><PageHeader title={t.planning.title} /><EmptyState message={t.planning.noTactic} /></div>
@@ -201,7 +243,7 @@ export function PlanningPage() {
 
       <div className="min-h-0 flex-1 space-y-6 overflow-auto p-4 xl:p-5">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[44rem] border-separate border-spacing-1 text-[13px]">
+          <table {...matrixFixedTable} className={cn('w-full min-w-[44rem] border-separate border-spacing-1 text-[13px]', matrixFixedTable.className)}>
             <thead className="text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
               <tr>
                 {matrixTh(t.planning.position, 'position')}
@@ -217,7 +259,7 @@ export function PlanningPage() {
             <tbody>
               {sortedPlan.map((slot) => (
                 <tr key={slot.slotId}>
-                  <td className="w-52 rounded-md bg-secondary/25 px-2 py-1.5 align-top">
+                  <td className={cn('w-52 rounded-md bg-secondary/25 px-2 py-1.5 align-top', matrixCellWidth('position'))}>
                     <div className="flex items-center gap-1.5">
                       <PositionChip position={slot.position} />
                       <span className="truncate text-xs text-slate-300">{roleName(slot.ipRole)}</span>
@@ -229,7 +271,7 @@ export function PlanningPage() {
                     )}
                   </td>
                   {slot.seasons.map((cell, i) => (
-                    <td key={i} className={cn('rounded-md px-2 py-1.5 align-top ring-1', RISK_STYLES[cell.risk])} title={t.planning.riskTitle[cell.risk]}>
+                    <td key={i} className={cn('rounded-md px-2 py-1.5 align-top ring-1', RISK_STYLES[cell.risk], matrixCellWidth(`season:${i}`))} title={t.planning.riskTitle[cell.risk]}>
                       <div className="text-[11px] font-semibold uppercase">{t.planning.risk[cell.risk]}</div>
                       <ul className="mt-0.5 space-y-0.5">
                         {cell.players.slice(0, 3).map((c) => (
@@ -253,7 +295,7 @@ export function PlanningPage() {
 
         <div>
           <SectionTitle>{t.planning.contracts}</SectionTitle>
-          <table className="w-full text-[13px]">
+          <table {...contractFixedTable} className={cn('w-full text-[13px]', contractFixedTable.className)}>
             <thead className="bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase">
               <tr className="border-b border-[#38414A]">
                 {contractTh(t.fmImport.nameCol, 'name')}
@@ -262,6 +304,7 @@ export function PlanningPage() {
                 {contractTh(t.planning.lastSeason, 'lastSeason')}
                 {contractTh(t.planning.starts, 'starts')}
                 {contractTh(t.planning.bestRating, 'bestRating', { right: true })}
+                {contractTh(t.squad.col.minutes, 'minutes', { right: true })}
               </tr>
             </thead>
             <tbody>
@@ -270,19 +313,20 @@ export function PlanningPage() {
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenId(r.player.id) } }}
                   className="cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65">
-                  <td className="px-2.5 py-1.5 font-medium">
+                  <td className={cn('px-2.5 py-1.5 font-medium', contractCellWidth('name'))}>
                     <span className="inline-flex items-center gap-1.5">
                       {r.player.nationality && <Flag code={r.player.nationality} />}{r.player.name}
                       {r.player.onLoan && <LoanBadge club={r.player.club} />}
                     </span>
                   </td>
-                  <td className={cn('px-2.5 py-1.5 text-right tabular-nums', r.player.age >= opts.declineAge && 'text-rose-300')}>{r.player.age}</td>
-                  <td className="px-2.5 py-1.5 tabular-nums text-slate-300">{r.player.contractEnd ? date(r.player.contractEnd) : t.planning.unknown}</td>
-                  <td className={cn('px-2.5 py-1.5', r.leaves === 0 && 'font-semibold text-rose-300', r.leaves === 1 && 'text-amber-300')}>
+                  <td className={cn('px-2.5 py-1.5 text-right tabular-nums', r.player.age >= opts.declineAge && 'text-rose-300', contractCellWidth('age'))}>{r.player.age}</td>
+                  <td className={cn('px-2.5 py-1.5 tabular-nums text-slate-300', contractCellWidth('contractEnd'))}>{r.player.contractEnd ? date(r.player.contractEnd) : t.planning.unknown}</td>
+                  <td className={cn('px-2.5 py-1.5', r.leaves === 0 && 'font-semibold text-rose-300', r.leaves === 1 && 'text-amber-300', contractCellWidth('lastSeason'))}>
                     {r.leaves === null ? (r.player.contractEnd ? t.planning.beyond : '–') : seasons[r.leaves]?.label}
                   </td>
-                  <td className="px-2.5 py-1.5 text-xs text-slate-300">{r.starts.map((id) => slotName.get(id)).join(', ') || '–'}</td>
-                  <td className="px-2.5 py-1.5 text-right tabular-nums">{best?.rating.rated ? best.rating.score.toFixed(0) : '–'}</td>
+                  <td className={cn('px-2.5 py-1.5 text-xs text-slate-300', contractCellWidth('starts'))}>{r.starts.map((id) => slotName.get(id)).join(', ') || '–'}</td>
+                  <td className={cn('px-2.5 py-1.5 text-right tabular-nums', contractCellWidth('bestRating'))}>{best?.rating.rated ? best.rating.score.toFixed(0) : '–'}</td>
+                  <td className={cn('px-2.5 py-1.5 text-right tabular-nums', contractCellWidth('minutes'))}>{r.player.minutes ? r.player.minutes.toLocaleString(lang) : '–'}</td>
                 </tr>
               ))}
             </tbody>

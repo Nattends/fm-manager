@@ -22,12 +22,14 @@ import type { Player, RoleDefinition } from '@/domain/types'
 import { useShortlist } from '@/lib/shortlist'
 import { roleInitials, useRoleAbbrevs } from '@/lib/roleAbbrev'
 import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useValueFormat } from '@/lib/useValueFormat'
 import { useI18n } from '@/i18n'
 import { CompareDialog } from './CompareDialog'
 
 const WIDTHS_KEY = 'leagues.clubSquad.columnWidths'
+const HIDDEN_KEY = 'leagues.clubSquad.hiddenColumns'
 const COLUMNS: readonly ClubSquadSort[] = ['name', 'age', 'line', 'rating', 'ca', 'pa', 'value', 'avgRating', 'wage', 'contract', 'minutes']
 
 /** Colonnes masquées dans un volet étroit : affichées à partir de cette largeur du volet (requêtes de conteneur). */
@@ -60,6 +62,7 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
   const abbrevs = useRoleAbbrevs()
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const fixedTable = colWidths.tableProps(COLUMNS)
+  const { hidden, toggle, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, COLUMNS)
   const today = useMemo(() => scoutToday(db), [db])
   const ages = useMemo(() => scoutAges(db, today), [db, today])
   const rows = useMemo(() => clubSquad(db.players, club, scores, best), [db, club, scores, best])
@@ -81,11 +84,23 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
     if (key === sort) setDesc(!down)
     else { setSort(key); setDesc(null) }
   }
-  const cellWidth = (id: ClubSquadSort) => colWidths.widthOf(id) && 'overflow-hidden text-ellipsis'
+  const cellWidth = (id: ClubSquadSort) => cn(colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', isHidden(id) && 'hidden')
+  const labelOf = (id: string): string => (({
+    name: t.leagues.squad.col.name, age: t.squad.col.age, line: t.leagues.squad.col.positions, rating: t.leagues.squad.col.rating,
+    ca: t.squad.col.ca, pa: t.squad.col.pa, value: t.scouting.value, avgRating: t.rating.avgShort, wage: t.player.wage,
+    contract: t.player.contractEnd, minutes: t.leagues.squad.col.minutes,
+  }) as Record<string, string>)[id]
+  const hiddenColumns = hiddenList(labelOf)
+  const shownCount = COLUMNS.length - hidden.length
   const th = (label: string, key: ClubSquadSort, opts: { right?: boolean; title?: string; className?: string } = {}) => (
     <ReorderableTh columnId={key} colWidths={colWidths} resizeOnly title={opts.title} onClick={() => sortBy(key)}
+      onHide={shownCount > 1 ? () => toggle(key, false) : undefined}
+      hiddenColumns={hiddenColumns}
+      onShow={(id) => toggle(id, true)}
       className={cn('cursor-pointer px-2 py-1.5 font-semibold select-none transition-colors hover:text-[#DEE4EA]',
-        opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]', opts.className)}>
+        opts.right ? 'text-right' : 'text-left', key === sort && 'text-[#85B8FF]',
+        // « hidden » remplace la classe responsive : sinon @[..]:table-cell réafficherait la colonne sur un volet large
+        isHidden(key) ? 'hidden' : opts.className)}>
       <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
         {label}
         {key === sort && (down ? <ArrowDownIcon className="size-3 text-[#579DFF]" /> : <ArrowUpIcon className="size-3 text-[#579DFF]" />)}
@@ -209,13 +224,13 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
                           </span>
                         )}
                       </td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.ca, cellWidth('ca'))}><Ability value={p.ca} kind="ca" className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.ca, cellWidth('pa'))}><Ability value={p.pa} kind="pa" className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.value, cellWidth('value'))}>{valueText(p.value)}</td>
-                      <td className={cn('px-2 py-1 text-right', WIDE.avg, cellWidth('avgRating'))}><AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-xs" /></td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.wage, cellWidth('wage'))}>{p.wage !== null ? money(p.wage) : '–'}</td>
-                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', WIDE.contract, cellWidth('contract'))}>{p.contractEnd ? isoDate(p.contractEnd) : '–'}</td>
-                      <td className={cn('py-1 pr-4 pl-2 text-right tabular-nums text-slate-300', WIDE.minutes, cellWidth('minutes'))}>{p.stats?.minutes ? p.stats.minutes.toLocaleString(lang) : '–'}</td>
+                      <td className={cn('px-2 py-1 text-right', isHidden('ca') ? 'hidden' : WIDE.ca, cellWidth('ca'))}><Ability value={p.ca} kind="ca" className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right', isHidden('pa') ? 'hidden' : WIDE.ca, cellWidth('pa'))}><Ability value={p.pa} kind="pa" className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', isHidden('value') ? 'hidden' : WIDE.value, cellWidth('value'))}>{valueText(p.value)}</td>
+                      <td className={cn('px-2 py-1 text-right', isHidden('avgRating') ? 'hidden' : WIDE.avg, cellWidth('avgRating'))}><AvgRating value={p.avgRating} matches={p.ratedMatches} className="text-xs" /></td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', isHidden('wage') ? 'hidden' : WIDE.wage, cellWidth('wage'))}>{p.wage !== null ? money(p.wage) : '–'}</td>
+                      <td className={cn('px-2 py-1 text-right tabular-nums text-slate-300', isHidden('contract') ? 'hidden' : WIDE.contract, cellWidth('contract'))}>{p.contractEnd ? isoDate(p.contractEnd) : '–'}</td>
+                      <td className={cn('py-1 pr-4 pl-2 text-right tabular-nums text-slate-300', isHidden('minutes') ? 'hidden' : WIDE.minutes, cellWidth('minutes'))}>{p.stats?.minutes ? p.stats.minutes.toLocaleString(lang) : '–'}</td>
                     </tr>
                   </Fragment>
                 )

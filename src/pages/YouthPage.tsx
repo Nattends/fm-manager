@@ -11,6 +11,7 @@ import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { PositionChip } from '@/components/chips'
 import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import { Ability, AvgRating, RatingBadge } from '@/components/ui'
 import { saveYouth, scanSave } from '@/data/fmSave'
 import { FM_NATIONS, pickSaveClub, saveFields, todayGameDate, youthTeamLabels, type GameDate, type YouthPlayer } from '@/domain/fmSave'
@@ -20,6 +21,8 @@ import { SCOUT_PLAYS_AT } from '@/domain/scouting'
 import { compareNullable, toggleSort, type SortState } from '@/domain/tableSort'
 import type { Player } from '@/domain/types'
 import { clearYouthCache, getCachedYouth, setCachedYouth } from '@/lib/moneyballCache'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
@@ -33,9 +36,13 @@ interface YouthRow {
   best: ReturnType<typeof rolesForPlayer>[number] | null
 }
 
-type YouthSortKey = 'name' | 'team' | 'age' | 'positions' | 'contractEnd' | 'ca' | 'pa' | 'avgRating' | 'rating'
+type YouthSortKey = 'name' | 'team' | 'age' | 'positions' | 'contractEnd' | 'ca' | 'pa' | 'avgRating' | 'minutes' | 'rating'
 
-const YOUTH_DESC_BY_DEFAULT: ReadonlySet<YouthSortKey> = new Set(['ca', 'pa', 'avgRating', 'rating'])
+const YOUTH_DESC_BY_DEFAULT: ReadonlySet<YouthSortKey> = new Set(['ca', 'pa', 'avgRating', 'minutes', 'rating'])
+
+const WIDTHS_KEY = 'youth.columnWidths'
+const HIDDEN_KEY = 'youth.hiddenColumns'
+const COLUMNS: readonly YouthSortKey[] = ['name', 'team', 'age', 'positions', 'contractEnd', 'ca', 'pa', 'avgRating', 'minutes', 'rating']
 
 function youthDefaultDesc(key: YouthSortKey): boolean {
   return YOUTH_DESC_BY_DEFAULT.has(key)
@@ -83,6 +90,9 @@ export function YouthPage() {
   const [selected, setSelected] = useState<Player | null>(null)
   const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
   const [comparing, setComparing] = useState<Player | null>(null)
+  const colWidths = useColumnWidths(WIDTHS_KEY)
+  const fixedTable = colWidths.tableProps(COLUMNS)
+  const { hidden, toggle, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, COLUMNS)
 
   const [reloads, setReloads] = useState(0)
   useEffect(() => {
@@ -138,6 +148,7 @@ export function YouthPage() {
         case 'ca': return r.player.ca ?? null
         case 'pa': return r.player.pa ?? null
         case 'avgRating': return r.player.avgRating ?? null
+        case 'minutes': return r.player.minutes ?? null
         case 'rating': return r.best?.rating.rated ? r.best.rating.score : null
       }
     }
@@ -156,10 +167,19 @@ export function YouthPage() {
     )
   }
 
+  const labelOf = (id: string): string => ({
+    name: t.fmImport.nameCol, team: t.youth.team, age: t.squad.col.age, positions: t.squad.col.positions,
+    contractEnd: t.player.contractEnd, ca: t.squad.col.ca, pa: t.squad.col.pa, avgRating: t.rating.avgShort, minutes: t.squad.col.minutes, rating: t.scouting.bestRating,
+  })[id as YouthSortKey]
+  const hiddenColumns = hiddenList(labelOf)
+  const shownCount = COLUMNS.length - hidden.length
   const th = (label: string, key: YouthSortKey, opts: { right?: boolean; title?: string } = {}) => {
     const active = sort.key === key
     return (
-      <th
+      <ReorderableTh columnId={key} colWidths={colWidths} resizeOnly
+        onHide={shownCount > 1 ? () => toggle(key, false) : undefined}
+        hiddenColumns={hiddenColumns}
+        onShow={(id) => toggle(id, true)}
         title={opts.title}
         aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}
         onClick={() => setSort((cur) => toggleSort(cur, key, youthDefaultDesc))}
@@ -167,6 +187,7 @@ export function YouthPage() {
           'cursor-pointer bg-[#161A1D] px-2.5 py-2 select-none hover:text-[#DEE4EA]',
           opts.right ? 'text-right' : 'text-left',
           active && 'text-[#85B8FF]',
+          isHidden(key) && 'hidden',
         )}
       >
         <span className={cn('inline-flex items-center gap-1', opts.right && 'flex-row-reverse')}>
@@ -175,9 +196,10 @@ export function YouthPage() {
             ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
             : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
         </span>
-      </th>
+      </ReorderableTh>
     )
   }
+  const cellWidth = (id: YouthSortKey) => cn(colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', isHidden(id) && 'hidden')
 
   return (
     <div className="flex h-full flex-col">
@@ -201,7 +223,7 @@ export function YouthPage() {
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col xl:flex-row">
           <div className="min-w-0 flex-1 overflow-auto">
-            <table className="w-full text-[13px]">
+            <table {...fixedTable} className={cn('w-full text-[13px]', fixedTable.className)}>
               <thead className="sticky top-0 z-10 bg-[#161A1D] text-left text-[10.5px] font-semibold tracking-wider text-[#738496] uppercase shadow-[0_1px_0_0_#38414A]">
                 <tr className="border-b border-[#38414A]">
                   {th(t.fmImport.nameCol, 'name')}
@@ -212,6 +234,7 @@ export function YouthPage() {
                   {th(t.squad.col.ca, 'ca', { right: true, title: t.player.ca })}
                   {th(t.squad.col.pa, 'pa', { right: true, title: t.player.pa })}
                   {th(t.rating.avgShort, 'avgRating', { right: true })}
+                  {th(t.squad.col.minutes, 'minutes', { right: true })}
                   {th(t.scouting.bestRating, 'rating', { right: true })}
                 </tr>
               </thead>
@@ -221,19 +244,20 @@ export function YouthPage() {
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(p) } }}
                     className={cn('cursor-pointer border-b border-[#38414A]/50 transition-colors hover:bg-[#2C333A]/65', selected?.id === p.id && 'bg-[#1C2B41]/60 shadow-[inset_3px_0_0_#579DFF]')}>
-                    <td className="px-2.5 py-1.5 font-medium">
+                    <td className={cn('px-2.5 py-1.5 font-medium', cellWidth('name'))}>
                       <span className="inline-flex items-center gap-1.5">{p.nationality && <Flag code={p.nationality} />}{p.name}</span>
                     </td>
-                    <td className="px-2.5 py-1.5 text-slate-300">{label}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{p.age}</td>
-                    <td className="px-2.5 py-1.5">
+                    <td className={cn('px-2.5 py-1.5 text-slate-300', cellWidth('team'))}>{label}</td>
+                    <td className={cn('px-2.5 py-1.5 text-right tabular-nums', cellWidth('age'))}>{p.age}</td>
+                    <td className={cn('px-2.5 py-1.5', cellWidth('positions'))}>
                       <span className="inline-flex gap-1">{playedPositions(p).map(([pos, v]) => <PositionChip key={pos} position={pos} familiarity={v} />)}</span>
                     </td>
-                    <td className="px-2.5 py-1.5 tabular-nums text-slate-300">{p.contractEnd ?? '–'}</td>
-                    <td className="px-2.5 py-1.5 text-right"><Ability value={p.ca} kind="ca" className="text-xs" /></td>
-                    <td className="px-2.5 py-1.5 text-right"><Ability value={p.pa} kind="pa" className="text-xs" /></td>
-                    <td className="px-2.5 py-1.5 text-right"><AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} className="text-xs" /></td>
-                    <td className="px-2.5 py-1.5">
+                    <td className={cn('px-2.5 py-1.5 tabular-nums text-slate-300', cellWidth('contractEnd'))}>{p.contractEnd ?? '–'}</td>
+                    <td className={cn('px-2.5 py-1.5 text-right', cellWidth('ca'))}><Ability value={p.ca} kind="ca" className="text-xs" /></td>
+                    <td className={cn('px-2.5 py-1.5 text-right', cellWidth('pa'))}><Ability value={p.pa} kind="pa" className="text-xs" /></td>
+                    <td className={cn('px-2.5 py-1.5 text-right', cellWidth('avgRating'))}><AvgRating value={p.avgRating ?? null} matches={p.ratedMatches ?? 0} className="text-xs" /></td>
+                    <td className={cn('px-2.5 py-1.5 text-right tabular-nums', cellWidth('minutes'))}>{p.minutes ? p.minutes.toLocaleString(lang) : '–'}</td>
+                    <td className={cn('px-2.5 py-1.5', cellWidth('rating'))}>
                       {best && (
                         <span className="flex items-center justify-end gap-2">
                           <span className="max-w-40 truncate text-[11px] text-muted-foreground">{roleName(best.role)}</span>

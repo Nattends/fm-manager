@@ -54,3 +54,16 @@ export function loadColumnOrder(key: string, defaults: readonly string[]): strin
 export function saveColumnOrder(key: string, order: readonly string[]): void {
   try { localStorage.setItem(key, JSON.stringify(order)) } catch { /* ignoré */ }
 }
+
+/** Colonnes masquées (identifiants), limitées aux colonnes qui existent encore. */
+export function loadHiddenColumns(key: string, defaults: readonly string[]): string[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (Array.isArray(raw)) return defaults.filter((id) => raw.includes(id))
+  } catch { /* stockage indisponible ou contenu illisible */ }
+  return []
+}
+
+export function saveHiddenColumns(key: string, hidden: readonly string[]): void {
+  try { localStorage.setItem(key, JSON.stringify(hidden)) } catch { /* ignoré */ }
+}

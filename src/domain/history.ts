@@ -48,7 +48,7 @@ export function snapshotFromSave(p: SavePlayer, today: GameDate, club = ''): Sna
   const f = saveFields(p, today)
   return {
     age: f.age, attributes: f.attributes, positions: f.positions, ca: f.ca, pa: f.pa, value: f.value, wage: f.wage,
-    avgRating: f.avgRating, ratedMatches: f.ratedMatches, club: f.onLoan ? f.club : club, minutes: null, goals: null, assists: null,
+    avgRating: f.avgRating, ratedMatches: f.ratedMatches, club: f.onLoan ? f.club : club, minutes: f.minutes, goals: null, assists: null,
   }
 }
 

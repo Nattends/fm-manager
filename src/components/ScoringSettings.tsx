@@ -8,10 +8,13 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/layout'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import {
   DEFAULT_MONEYBALL_PARAMS, OUTPUT_GROUPS, OUTPUT_STATS, type FeeParams, type MoneyballParams, type MoneyballWeights, type OutputGroup, type OutputStat,
 } from '@/domain/moneyball'
 import { DEFAULT_RATING_PARAMS } from '@/domain/rating'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useI18n } from '@/i18n'
 
 const fmt = (v: number) => String(Math.round(v * 1000) / 1000)
@@ -180,12 +183,23 @@ export function RatingParamsPanel() {
 /** Critères du score Moneyball, dans l'ordre d'affichage. */
 const CRITERIA = ['gain', 'surplus', 'perf', 'contract', 'tier'] as const
 
+/** Matrice des poids de rendement : colonne des groupes + une colonne par stat. */
+const OUTPUT_WIDTHS_KEY = 'scoring.outputWeights.columnWidths'
+const OUTPUT_HIDDEN_KEY = 'scoring.outputWeights.hiddenColumns'
+
 /** Réglages du Moneyball : poids, gain, marché, rendement, championnat, contrat, niveau des clubs et mode réaliste. */
 export function MoneyballParamsPanel() {
   const { t } = useI18n()
   const p = useMoneyballSettings()
   const d = DEFAULT_MONEYBALL_PARAMS
   const s = t.scoring.moneyball
+  const colWidths = useColumnWidths(OUTPUT_WIDTHS_KEY)
+  const fixedTable = colWidths.tableProps(['group', ...OUTPUT_STATS])
+  const { toggle, isHidden, hiddenList } = useHiddenColumns(OUTPUT_HIDDEN_KEY, OUTPUT_STATS)
+  const cellWidth = (id: string) => cn(colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', isHidden(id) && 'hidden')
+  // la colonne des groupes reste toujours visible : elle sert d'ancre pour rouvrir le menu
+  const labelOf = (id: string): string => t.moneyball.stat[id as OutputStat]
+  const hiddenColumns = hiddenList(labelOf)
   const set = (patch: Partial<MoneyballParams>) => setMoneyballSettings({ ...p, ...patch })
   /** Champ d'un réglage numérique de premier niveau. */
   const num = (key: 'minGain' | 'depthShare' | 'outputMinMinutes' | 'outputPriorMinutes' | 'outputPointsPerSd' | 'outputCap'
@@ -247,19 +261,28 @@ export function MoneyballParamsPanel() {
           <div className="text-sm text-slate-200">{s.outputWeights}</div>
           <p className="mt-0.5 mb-2 text-xs leading-relaxed text-muted-foreground">{s.outputWeightsHelp}</p>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table {...fixedTable} className={cn('w-full text-xs', fixedTable.className)}>
               <thead>
                 <tr className="text-muted-foreground">
-                  <th />
-                  {OUTPUT_STATS.map((stat) => <th key={stat} className="px-1 pb-1 text-left font-normal">{t.moneyball.stat[stat]}</th>)}
+                  <ReorderableTh columnId="group" colWidths={colWidths} resizeOnly
+                    hiddenColumns={hiddenColumns} onShow={(id) => toggle(id, true)} />
+                  {OUTPUT_STATS.map((stat) => (
+                    <ReorderableTh key={stat} columnId={stat} colWidths={colWidths} resizeOnly
+                      onHide={() => toggle(stat, false)}
+                      hiddenColumns={hiddenColumns}
+                      onShow={(id) => toggle(id, true)}
+                      className={cn('px-1 pb-1 text-left font-normal', isHidden(stat) && 'hidden')}>
+                      {t.moneyball.stat[stat]}
+                    </ReorderableTh>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {OUTPUT_GROUPS.map((g) => (
                   <tr key={g}>
-                    <td className="pr-2 whitespace-nowrap text-slate-300">{s.groups[g]}</td>
+                    <td className={cn('pr-2 whitespace-nowrap text-slate-300', cellWidth('group'))}>{s.groups[g]}</td>
                     {OUTPUT_STATS.map((stat) => (
-                      <td key={stat} className="px-1 py-0.5">
+                      <td key={stat} className={cn('px-1 py-0.5', cellWidth(stat))}>
                         <NumberField value={p.outputWeights[g][stat]} def={d.outputWeights[g][stat]} placeholder="–" className="h-7 w-14"
                           onChange={(v) => statWeight(g, stat, v)} />
                       </td>

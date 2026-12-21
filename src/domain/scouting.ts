@@ -448,6 +448,29 @@ export function scoutAges(db: ScoutDb, today: GameDate): Int16Array {
 }
 
 /**
+ * Suggestions de la recherche par nom : joueurs dont le nom contient chaque mot de la recherche
+ * (sans accents ni casse, comme `matchesSearch`), ceux dont le nom commence par la recherche d'abord,
+ * puis par ordre alphabétique, `limit` au plus.
+ */
+export function scoutSuggestions(db: ScoutDb, query: string, limit = 8): ScoutPlayer[] {
+  const q = normalizeText(query)
+  if (!q) return []
+  const words = q.split(' ')
+  const names = normalizedNames(db)
+  const starts: ScoutPlayer[] = []
+  const contains: ScoutPlayer[] = []
+  for (const p of db.players) {
+    const name = names[p.index]
+    if (!words.every((w) => name.includes(w))) continue
+    (name.startsWith(q) ? starts : contains).push(p)
+  }
+  const byName = (a: ScoutPlayer, b: ScoutPlayer) => a.name.localeCompare(b.name)
+  starts.sort(byName)
+  contains.sort(byName)
+  return [...starts, ...contains].slice(0, limit)
+}
+
+/**
  * Retrouve un joueur de l'effectif dans la base : identité d'historique d'abord, puis nom normalisé,
  * nationalité et âge. En cas de plusieurs candidats identiques, null plutôt que d'afficher les stats d'un autre.
  */

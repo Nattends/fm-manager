@@ -2,10 +2,13 @@ import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
 import { useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { SectionTitle } from '@/components/layout'
+import { ReorderableTh } from '@/components/ReorderableColumns'
 import { Ability, AvgRating } from '@/components/ui'
 import { dayIndex, nearestIndex, niceTicks } from '@/domain/chart'
 import { progressOf, snapshotRating, type HistoryEntry } from '@/domain/history'
 import type { RoleDefinition } from '@/domain/types'
+import { useColumnWidths } from '@/lib/useColumnWidths'
+import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useElementWidth } from '@/lib/useElementWidth'
 import { useI18n } from '@/i18n'
 
@@ -21,7 +24,11 @@ export function Delta({ value, digits = 0, className }: { value: number | null; 
 }
 
 type SeriesKey = 'ca' | 'pa' | 'rating' | 'value'
-type SortKey = 'date' | 'age' | 'ca' | 'pa' | 'rating' | 'avgRating' | 'value' | 'wage' | 'club'
+type SortKey = 'date' | 'age' | 'ca' | 'pa' | 'rating' | 'avgRating' | 'minutes' | 'value' | 'wage' | 'club'
+
+const WIDTHS_KEY = 'history.columnWidths'
+const HIDDEN_KEY = 'history.hiddenColumns'
+const COLUMNS: readonly SortKey[] = ['date', 'age', 'ca', 'pa', 'rating', 'avgRating', 'minutes', 'value', 'wage', 'club']
 interface Row { e: HistoryEntry; rating: number }
 interface IndexedRow extends Row { origIdx: number }
 
@@ -45,6 +52,7 @@ const SORT_VALUE: Record<SortKey, (r: IndexedRow) => string | number | null> = {
   pa: (r) => r.e.data.pa,
   rating: (r) => (r.rating > 0 ? r.rating : null),
   avgRating: (r) => r.e.data.avgRating,
+  minutes: (r) => r.e.data.minutes,
   value: (r) => r.e.data.value,
   wage: (r) => r.e.data.wage,
   club: (r) => r.e.data.club || null,
@@ -228,13 +236,18 @@ function TipRow({ swatch, label, children }: { swatch?: string; label: string; c
 
 /** Historique d'un joueur : courbes, instantanés et attributs qui ont changé depuis le premier. */
 export function HistoryPanel({ history, roles, compact = false }: { history: HistoryEntry[]; roles: RoleDefinition[]; compact?: boolean }) {
-  const { t, money, date } = useI18n()
+  const { t, money, date, lang } = useI18n()
   const rows = useMemo(() => history.map((e) => ({ e, rating: snapshotRating(e.data, roles) })), [history, roles])
   const indexed = useMemo(() => rows.map((row, origIdx) => ({ ...row, origIdx })), [rows])
   const progress = useMemo(() => progressOf(history, roles), [history, roles])
   const [hover, setHover] = useState<number | null>(null)
   const [sort, setSort] = useState<SortKey>('date')
   const [desc, setDesc] = useState(true)
+  const colWidths = useColumnWidths(WIDTHS_KEY)
+  // en mode compact, les colonnes wage et club ne sont pas affichées
+  const renderedColumns = compact ? COLUMNS.filter((c) => c !== 'wage' && c !== 'club') : COLUMNS
+  const fixedTable = colWidths.tableProps(renderedColumns)
+  const { toggle, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, renderedColumns)
 
   // En mode compact, seules les 4 dernières dates chronologiques sont affichées (le graphique garde tout l'historique).
   const shown = useMemo(() => {
@@ -251,20 +264,31 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
     }
   }
 
+  const labelOf = (id: string): string => ({
+    date: t.history.date, age: t.squad.col.age, ca: t.squad.col.ca, pa: t.squad.col.pa, rating: t.history.bestRating,
+    avgRating: t.rating.avg, minutes: t.squad.col.minutes, value: t.player.value, wage: t.player.wage, club: t.squad.col.club,
+  })[id as SortKey]
+  const hiddenColumns = hiddenList(labelOf)
+  const shownCount = renderedColumns.filter((c) => !isHidden(c)).length
   const th = (key: SortKey, label: string, right = true, className?: string) => {
     const active = sort === key
     return (
-      <th onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
-        className={cn('cursor-pointer py-1 select-none hover:text-[#DEE4EA]', right ? 'pr-2 text-right' : 'pr-2', active && 'text-[#85B8FF]', className)}>
+      <ReorderableTh columnId={key} colWidths={colWidths} resizeOnly
+        onHide={shownCount > 1 ? () => toggle(key, false) : undefined}
+        hiddenColumns={hiddenColumns}
+        onShow={(id) => toggle(id, true)}
+        onClick={() => sortBy(key)} aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
+        className={cn('cursor-pointer py-1 select-none hover:text-[#DEE4EA]', right ? 'pr-2 text-right' : 'pr-2', active && 'text-[#85B8FF]', className, isHidden(key) && 'hidden')}>
         <span className={cn('inline-flex items-center gap-1 font-normal', right && 'flex-row-reverse')}>
           {label}
           {active && (desc
             ? <ArrowDownIcon className="size-3 shrink-0 text-[#579DFF]" />
             : <ArrowUpIcon className="size-3 shrink-0 text-[#579DFF]" />)}
         </span>
-      </th>
+      </ReorderableTh>
     )
   }
+  const cellWidth = (id: SortKey) => cn(colWidths.widthOf(id) && 'overflow-hidden text-ellipsis', isHidden(id) && 'hidden')
 
   if (!history.length) return <p className="text-sm text-muted-foreground">{t.history.empty}</p>
   return (
@@ -291,7 +315,7 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs" onPointerLeave={() => setHover(null)}>
+        <table {...fixedTable} className={cn('w-full text-xs', fixedTable.className)} onPointerLeave={() => setHover(null)}>
           <thead className="text-left text-[11px] text-muted-foreground">
             <tr>
               {th('date', t.history.date, false, 'pl-1')}
@@ -300,6 +324,7 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
               {th('pa', t.squad.col.pa)}
               {th('rating', t.history.bestRating)}
               {th('avgRating', t.rating.avg)}
+              {th('minutes', t.squad.col.minutes)}
               {th('value', t.player.value)}
               {!compact && th('wage', t.player.wage)}
               {!compact && th('club', t.squad.col.club, false, 'pr-0')}
@@ -311,18 +336,19 @@ export function HistoryPanel({ history, roles, compact = false }: { history: His
               return (
                 <tr key={e.gameDate} onPointerEnter={() => setHover(origIdx)}
                   className={cn('border-t border-border/50 transition-colors', hover === origIdx && 'bg-secondary/60')}>
-                  <td className="py-1 pr-2 pl-1 text-slate-300">{date(e.gameDate)}</td>
-                  <td className="py-1 pr-2 text-right tabular-nums">{e.data.age || '–'}</td>
-                  <td className="py-1 pr-2 text-right"><Ability value={e.data.ca} kind="ca" className="text-[11px]" /></td>
-                  <td className="py-1 pr-2 text-right"><Ability value={e.data.pa} kind="pa" className="text-[11px]" /></td>
-                  <td className="py-1 pr-2 text-right tabular-nums">
+                  <td className={cn('py-1 pr-2 pl-1 text-slate-300', cellWidth('date'))}>{date(e.gameDate)}</td>
+                  <td className={cn('py-1 pr-2 text-right tabular-nums', cellWidth('age'))}>{e.data.age || '–'}</td>
+                  <td className={cn('py-1 pr-2 text-right', cellWidth('ca'))}><Ability value={e.data.ca} kind="ca" className="text-[11px]" /></td>
+                  <td className={cn('py-1 pr-2 text-right', cellWidth('pa'))}><Ability value={e.data.pa} kind="pa" className="text-[11px]" /></td>
+                  <td className={cn('py-1 pr-2 text-right tabular-nums', cellWidth('rating'))}>
                     {rating ? rating.toFixed(0) : '–'}
                     {prev && <Delta value={rating - prev.rating} digits={1} className="ml-1 text-[10px]" />}
                   </td>
-                  <td className="py-1 pr-2 text-right"><AvgRating value={e.data.avgRating} matches={e.data.ratedMatches} className="text-[11px]" /></td>
-                  <td className="py-1 pr-2 text-right tabular-nums">{money(e.data.value)}</td>
-                  {!compact && <td className="py-1 pr-2 text-right tabular-nums">{money(e.data.wage)}</td>}
-                  {!compact && <td className="max-w-40 truncate py-1 text-slate-400">{e.data.club || '–'}</td>}
+                  <td className={cn('py-1 pr-2 text-right', cellWidth('avgRating'))}><AvgRating value={e.data.avgRating} matches={e.data.ratedMatches} className="text-[11px]" /></td>
+                  <td className={cn('py-1 pr-2 text-right tabular-nums', cellWidth('minutes'))}>{e.data.minutes ? e.data.minutes.toLocaleString(lang) : '–'}</td>
+                  <td className={cn('py-1 pr-2 text-right tabular-nums', cellWidth('value'))}>{money(e.data.value)}</td>
+                  {!compact && <td className={cn('py-1 pr-2 text-right tabular-nums', cellWidth('wage'))}>{money(e.data.wage)}</td>}
+                  {!compact && <td className={cn('max-w-40 truncate py-1 text-slate-400', cellWidth('club'))}>{e.data.club || '–'}</td>}
                 </tr>
               )
             })}

@@ -124,6 +124,8 @@ export const en = {
     resetWidth: 'Reset column width',
     resetWidths: 'Reset all column widths',
     reset: 'Reset columns',
+    hideColumn: 'Hide column',
+    showColumn: 'Show column',
   },
   clubs: {
     title: 'My clubs',
@@ -196,7 +198,7 @@ export const en = {
     hideAll: 'Hide all',
     col: {
       name: 'Name', age: 'Age', nationality: 'Nat.', club: 'Club', positions: 'Positions', status: 'Status',
-      ca: 'CA', pa: 'PA', bestRole: 'Best role', avgRating: 'Avg rating', contract: 'Contract', value: 'Value', wage: 'Wage',
+      ca: 'CA', pa: 'PA', bestRole: 'Best role', avgRating: 'Avg rating', minutes: 'Minutes', contract: 'Contract', value: 'Value', wage: 'Wage',
     },
   },
   player: {
@@ -629,6 +631,7 @@ export const en = {
     summary: (players: number, withAttrs: number) => `${players} players read, ${withAttrs} with detailed attributes`,
     club: 'Club read from the game',
     nameCol: 'Name',
+    warningsCol: 'Warnings',
     state: { create: 'New', update: 'Updated' },
     warn: {
       noAttributes: 'No attribute row matches: capture the right part of the table',
@@ -802,6 +805,7 @@ export const en = {
     emptyAction: 'Read a save',
     reading: 'Reading the save…',
     search: 'Search a player…',
+    noSuggestion: 'No player matches this name.',
     role: 'Role',
     noRole: 'No role',
     allNations: 'All nationalities',
@@ -976,6 +980,7 @@ export const en = {
     noStarter: 'No starter at this position.',
     season: (minutes: string) => `Season · ${minutes} min`,
     per90: 'per 90',
+    statCol: 'Stat',
     groupMean: 'position avg.',
     versusMean: (gap: string) => `${gap} vs the position average`,
     stat: { goals: 'Goals', assists: 'Assists', xg: 'xG', xa: 'xA', shotsOnTarget: 'Shots on target', dribbles: 'Dribbles', tacklesWon: 'Tackles won', passes: 'Passes', passPct: 'Pass completion',

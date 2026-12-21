@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SAVE_VALUES, todayGameDate } from './fmSave'
 import {
   bestScores, bestScoresPayload, cachedBestScores, decodeScoutRecord, decodeScouting, defaultDescending, parseScoutKey, parseValueFilter,
-  parseWageFilter, partsPayload, rateScout, scoutAsPlayer, scoutKey, scoutRater, searchAllowed, searchFromRust, searchRequest, searchScouts,
+  parseWageFilter, partsPayload, rateScout, scoutAsPlayer, scoutKey, scoutRater, scoutSuggestions, searchAllowed, searchFromRust, searchRequest, searchScouts,
   setBestScores, textClasses, type ScoutFilters,
 } from './scouting'
 import type { RoleDefinition } from './types'
@@ -390,5 +390,33 @@ describe('filtres de salaire et de valeur', () => {
     expect(parseValueFilter('500k')).toBe(500_000)
     expect(parseValueFilter('1.5m')).toBe(1_500_000)
     expect(parseValueFilter('20000000')).toBe(20_000_000)
+  })
+})
+
+describe('suggestions de recherche', () => {
+  const db = decodeScouting(bytes)!
+  const names = (query: string, limit?: number) => scoutSuggestions(db, query, limit).map((p) => p.name)
+
+  it('ignore les accents et la casse', () => {
+    expect(names('oskar')).toEqual(['Orri Óskarsson'])
+    expect(names('OSKARSSON')).toEqual(['Orri Óskarsson'])
+  })
+
+  it('exige chaque mot de la recherche, dans n’importe quel ordre', () => {
+    expect(names('oyarzabal mikel')).toEqual(['Mikel Oyarzábal'])
+    expect(names('libre agent')).toEqual(['Agent Libre'])
+    expect(names('mikel zubeldia')).toEqual([])
+  })
+
+  it('met les préfixes d’abord, puis l’ordre alphabétique, et limite', () => {
+    expect(names('a')).toEqual(['Agent Libre', 'Igor Zubeldia', 'Javi López', 'Mikel Oyarzábal', 'Orri Óskarsson'])
+    expect(names('a', 2)).toEqual(['Agent Libre', 'Igor Zubeldia'])
+    expect(names('o', 3)).toEqual(['Orri Óskarsson', 'Igor Zubeldia', 'Javi López'])
+  })
+
+  it('renvoie rien sans recherche ou sans correspondance', () => {
+    expect(names('')).toEqual([])
+    expect(names('   ')).toEqual([])
+    expect(names('zzz')).toEqual([])
   })
 })
