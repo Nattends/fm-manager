@@ -11,6 +11,8 @@ import { changeAttrThreshold, resetAttrThresholds, useAttrThresholds } from '@/l
 import { LOGO_STYLES, setLogoStyle, useLogoStyle } from '@/lib/logoStyle'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { DbCopiesPanel } from '@/components/DbCopiesPanel'
+import { copyDbBeforeImport } from '@/lib/dbCopies'
 import { SavesList } from '@/components/SavesList'
 import { saveFileName } from '@/domain/saves'
 import { lastSavePath, setAutoRefresh } from '@/lib/saveLink'
@@ -27,6 +29,7 @@ import { ATTR_TIER_COLORS, attrColor } from '@/components/styles'
 import { offerUpdate } from '@/components/updateToast'
 import { MoneyballParamsPanel, RatingParamsPanel } from '@/components/ScoringSettings'
 import { PageHeader, Panel } from '@/components/layout'
+import { validateBackup } from '@/data/backup'
 import type { Backup } from '@/data/dataSource'
 import { INVALID_BACKUP } from '@/data/manualSource'
 import { demoSquad, isDemoPlayer } from '@/domain/demoSquad'
@@ -205,8 +208,10 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
       const path = await open({ multiple: false, filters: [{ name: 'JSON', extensions: ['json'] }] })
       if (!path) return
       const backup = JSON.parse(await readTextFile(path)) as Backup
+      validateBackup(backup)
       const summary = t.settings.summary(backup.players?.length ?? 0, backup.tactics?.length ?? 0)
       if (!(await askConfirm(t.settings.importConfirm(summary)))) return
+      await copyDbBeforeImport()
       await importAll(backup)
       toast.success(t.settings.importDone(summary))
     } catch (e) {
@@ -384,6 +389,8 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
               <Button variant="outline" onClick={doImport}><UploadIcon />{t.settings.import}</Button>
             </div>
           </Panel>
+
+          <DbCopiesPanel busy={refreshing} />
 
           <Panel title={t.settings.demo} className="md:col-span-2">
             <p className="mb-4 text-[13px] leading-relaxed text-muted-foreground">{t.settings.demoText}</p>

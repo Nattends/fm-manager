@@ -1,15 +1,19 @@
 import { Loader2Icon, MenuIcon, RefreshCwIcon } from 'lucide-react'
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppNavigationContext, type AppNavigation } from '@/lib/appNavigation'
 import { useLogoStatus } from '@/lib/clubLogos'
+import { formatDateTime, takeRestored } from '@/lib/dbCopies'
 import { useSaveRefresh } from '@/lib/useSaveRefresh'
 import { useSaveWatch } from '@/lib/useSaveWatch'
 import { useNavigationHistory } from '@/lib/useNavigationHistory'
 import { cn } from '@/lib/utils'
 import { autoUpdateEnabled, checkForUpdate } from '@/lib/updates'
 import { restoreWindow, trackWindow, useSidebarMode } from '@/lib/windowMode'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { DbCopiesPanel } from '@/components/DbCopiesPanel'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { AppSidebar } from '@/components/AppSidebar'
 import { ClubSwitcher } from '@/components/ClubSwitcher'
 import { autoInstallUpdate, offerUpdate } from '@/components/updateToast'
@@ -68,7 +72,7 @@ export default function App() {
   const { loading, error, photoSearching, activeClub, activeSave } = useStore()
   const logos = useLogoStatus()
   const logoBulk = logos.bulk?.running ? logos.bulk : null
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const { page, pendingClubSquad, navigate: setPage, requestClubSquad, clearClubSquadRequest } = useNavigationHistory(loadPage)
   const sidebarMode = useSidebarMode()
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(loadSidebarCollapsed)
@@ -107,6 +111,12 @@ export default function App() {
       })
       .catch((e) => console.warn('Recherche de mise à jour impossible', e))
   }, [t])
+
+  // Après la restauration d'une copie, l'appli a été relancée : confirmation.
+  useEffect(() => {
+    const at = takeRestored()
+    if (at !== null) toast.success(t.dbCopies.restored(formatDateTime(at, lang)))
+  }, [t, lang])
 
   // Rafraîchissement rapide : la page est remontée ensuite (scouting et jeunes relisent leurs données).
   const { refreshing, refresh } = useSaveRefresh()
@@ -247,7 +257,11 @@ export default function App() {
 
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             {error ? (
-              <div className="p-6 text-rose-400">{t.common.loadError(error)}</div>
+              <div className="mx-auto h-full max-w-3xl space-y-4 overflow-y-auto p-6">
+                <p className="text-danger-text">{t.common.loadError(error)}</p>
+                {/* base illisible : les réglages sont inaccessibles, la restauration se fait d'ici */}
+                <DbCopiesPanel busy={false} />
+              </div>
             ) : loading ? (
               <div className="flex items-center gap-2 p-6 text-muted-foreground">
                 <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
@@ -260,7 +274,7 @@ export default function App() {
                     <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
                   </div>
                 }>
-                  <Fragment key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</Fragment>
+                  <ErrorBoundary key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</ErrorBoundary>
                 </Suspense>
               </AppNavigationContext.Provider>
             )}

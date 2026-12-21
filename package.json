@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "parity:update": "vitest run src/domain/parity --mode parity-update",
+    "test:ui": "npm run build && vitest run --config vitest.ui.config.ts",
+    "parity:update": "vitest run src/domain/parity src/data/manualSource.test.ts --mode parity-update",
     "tauri": "tauri",
     "preview": "vite preview"
   },
@@ -42,6 +43,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.88.0",
+    "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0",
     "shadcn": "^4.24.1",
     "tailwindcss": "^4.3.3",

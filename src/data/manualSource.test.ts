@@ -1,54 +1,11 @@
-import fs from 'node:fs'
-import path from 'node:path'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import type { NewPlayer } from '../domain/types'
 import type { Backup } from './dataSource'
-import { INVALID_BACKUP, ManualSource, type SqlDb } from './manualSource'
-import type { SqlParam, Statement, StatementResult } from './statements'
-
-const MIGRATIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/migrations')
-
-/** Base en mémoire avec les vraies migrations ; même liaison des paramètres et même transaction que `db.rs`. */
-function memoryDb() {
-  const raw = new DatabaseSync(':memory:')
-  for (const file of fs.readdirSync(MIGRATIONS).sort()) raw.exec(fs.readFileSync(path.join(MIGRATIONS, file), 'utf8'))
-  raw.exec('PRAGMA foreign_keys = ON')
-
-  const bind = (v: unknown): SQLInputValue => (Number.isInteger(v) ? BigInt(v as number) : (v as SQLInputValue))
-  const run = (sql: string, params: unknown[], results: StatementResult[] = []) => {
-    const values = params.map((v) => bind(typeof v === 'object' && v !== null ? results[(v as { $ref: number }).$ref].lastInsertId : v))
-    const statement = raw.prepare(sql)
-    const done = values.length ? statement.run(Object.fromEntries(values.map((v, i) => [`$${i + 1}`, v]))) : statement.run()
-    return { lastInsertId: Number(done.lastInsertRowid), rowsAffected: Number(done.changes) }
-  }
-  const transactions: Statement[][] = []
-  const db: SqlDb = {
-    async select<T>(sql: string, params: unknown[] = []) {
-      const statement = raw.prepare(sql)
-      const rows = params.length
-        ? statement.all(Object.fromEntries(params.map((v, i) => [`$${i + 1}`, bind(v)])))
-        : statement.all()
-      return rows as T
-    },
-    execute: async (sql, params: unknown[] = []) => run(sql, params),
-    async transaction(statements) {
-      transactions.push(statements)
-      raw.exec('BEGIN IMMEDIATE')
-      try {
-        const results: StatementResult[] = []
-        for (const s of statements) results.push(run(s.sql, (s.params ?? []) as SqlParam[], results))
-        raw.exec('COMMIT')
-        return results
-      } catch (e) {
-        raw.exec('ROLLBACK')
-        throw e
-      }
-    },
-  }
-  return { raw, db, transactions, source: new ManualSource(async () => db) }
-}
+import { INVALID_BACKUP } from './manualSource'
+import { memoryDb } from './memoryDb'
 
 const player = (name: string, extra: Partial<NewPlayer> = {}): NewPlayer => ({
   name, age: 24, nationality: 'fr', club: '', onLoan: false, foot: 'right', positions: { DC: 20 }, caStars: 3, paStars: 3.5,
@@ -227,5 +184,43 @@ describe('cachePhotos', () => {
     await source.cachePhotos([{ key: 'a', photo: 'new' }, { key: 'b', photo: null }])
     expect(await source.getCachedPhoto('a')).toBe('kept')
     expect(await source.getCachedPhoto('b')).toBeNull()
+  })
+})
+
+/** Contenu de toutes les tables, sans les dates d'écriture ; même requête dans le test Rust. */
+function dump(raw: DatabaseSync): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]
+  for (const { name } of tables) {
+    const columns = (raw.prepare(`SELECT name FROM pragma_table_info('${name}') WHERE name NOT LIKE '%\\_at' ESCAPE '\\'`).all() as { name: string }[]).map((c) => c.name)
+    const rows = raw.prepare(`SELECT json_array(${columns.join(', ')}) AS r FROM ${name} ORDER BY 1`).all() as { r: string }[]
+    out[name] = rows.map((x) => x.r)
+  }
+  return out
+}
+
+/**
+ * Écritures réelles de l'application (effectif, tactiques, historique, restauration complète, suppressions) et contenu
+ * final attendu, rejoués par `db.rs` (`replays_the_app_writes`) dans une vraie base : TypeScript et Rust sont ainsi
+ * testés de bout en bout. Après un changement voulu : `npm run parity:update`.
+ */
+describe('parité avec Rust', () => {
+  const file = join(process.cwd(), 'src-tauri', 'tests', 'fixtures', 'db', 'writes.json')
+
+  it('produit exactement les écritures enregistrées', async () => {
+    const { source, raw, writes, a } = await filled()
+    await source.importAll(await roundTrip(await source.exportAll()))
+    const [first, second] = await source.listPlayers()
+    await source.savePlayers([player('Alpha renamed', { ...first, name: 'Alpha renamed', attributes: { pace: 3 } }), player('Third', { clubId: second.clubId, wage: null })])
+    await source.deletePlayers([second.id])
+    await source.cachePhotos([{ key: 'k', photo: null }, { key: 'l', photo: 'data:,' }])
+    expect(first.id).not.toBe(a.id)
+    const text = `${JSON.stringify({ writes, expected: dump(raw) }, null, 1)}\n`
+    if (import.meta.env.MODE === 'parity-update') {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text)
+    }
+    expect(existsSync(file), 'fichier absent : npm run parity:update').toBe(true)
+    expect(text === readFileSync(file, 'utf8'), 'écritures différentes : npm run parity:update, puis cargo test').toBe(true)
   })
 })

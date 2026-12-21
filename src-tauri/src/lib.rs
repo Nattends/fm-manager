@@ -1,4 +1,5 @@
 mod db;
+mod db_copies;
 mod fm_save;
 mod fm_screen;
 mod scout_archive;
@@ -17,6 +18,11 @@ fn lf(sql: &'static str) -> &'static str {
   } else {
     sql
   }
+}
+
+/// Dernière version du schéma connue de cette appli.
+fn last_migration() -> i64 {
+  migrations().iter().map(|m| m.version).max().unwrap_or(0)
 }
 
 fn migrations() -> Vec<Migration> {
@@ -612,7 +618,10 @@ pub fn run() {
       fm_save_delete_data,
       fm_watch_save,
       fm_unwatch_save,
-      db::db_transaction
+      db::db_transaction,
+      db_copies::db_copies,
+      db_copies::db_copy_before_import,
+      db_copies::db_copy_restore
     ])
     .plugin(
       tauri_plugin_global_shortcut::Builder::new()
@@ -636,6 +645,8 @@ pub fn run() {
     // Mises à jour depuis les releases GitHub (signées), puis redémarrage de l'appli.
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_process::init())
+    // Copie de la base, avant que tauri-plugin-sql ne l'ouvre et ne la migre.
+    .plugin(db_copies::init())
     .plugin(
       tauri_plugin_sql::Builder::default()
         .add_migrations("sqlite:fm27.db", migrations())

@@ -1,0 +1,476 @@
+{
+ "writes": [
+  [
+   {
+    "sql": "INSERT INTO saves (name, path) VALUES ($1, $2)",
+    "params": [
+     "Career",
+     "C:/a.fm"
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT INTO clubs (name, save_id, save_club_id) VALUES ($1, $2, $3)",
+    "params": [
+     "Second",
+     1,
+     77
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars, contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, club_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
+    "params": [
+     "Alpha",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     1000,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     null,
+     1
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3), ($1, $4, $5)",
+    "params": [
+     {
+      "$ref": 0
+     },
+     "pace",
+     14,
+     "passing",
+     11
+    ]
+   },
+   {
+    "sql": "INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars, contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, club_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
+    "params": [
+     "Bravo",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     1000,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     "",
+     2
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3), ($1, $4, $5)",
+    "params": [
+     {
+      "$ref": 2
+     },
+     "pace",
+     14,
+     "passing",
+     11
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "UPDATE players SET photo = $1, photo_lookup = $2 WHERE id = $3",
+    "params": [
+     "data:image/png;base64,AAAA",
+     "Alpha",
+     1
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT INTO tactics (name, formation, slots, excluded, notes, instructions, club_id, grid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    "params": [
+     "T",
+     "4-3-3",
+     "[{\"slotId\":\"gk\",\"row\":5,\"col\":2,\"roleId\":\"r\",\"oop\":{\"row\":5,\"col\":2,\"roleId\":\"r\"},\"lockedPlayerId\":2}]",
+     "[1]",
+     "n",
+     "{\"team\":{\"mentality\":\"balanced\",\"passingDirectness\":\"standard\",\"tempo\":\"standard\",\"attackingWidth\":\"standard\",\"attackingTransition\":\"standard\",\"creativeFreedom\":\"balanced\",\"timeWasting\":\"standard\",\"playForSetPieces\":\"balanced\",\"patience\":\"standard\",\"shotsFromDistance\":\"balanced\",\"crossing\":\"balanced\",\"finalThirdDribbling\":\"balanced\",\"supportingRuns\":\"balanced\",\"progressionDribbling\":\"balanced\",\"progressThrough\":\"balanced\",\"passReception\":\"balanced\",\"buildUpStrategy\":\"balanced\",\"goalKicks\":\"mixed\",\"gkSpeed\":\"balanced\",\"gkDistribution\":\"balanced\",\"lineOfEngagement\":\"mid_block\",\"defensiveLine\":\"standard\",\"defensiveLineAction\":\"balanced\",\"triggerPress\":\"standard\",\"inTransitionLost\":\"balanced\",\"tackling\":\"balanced\",\"preventShortGk\":false,\"highPressTrap\":\"balanced\",\"midBlockTrap\":\"balanced\",\"stopCrosses\":\"balanced\"}}",
+     2,
+     5
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT INTO player_history (club_id, subject, game_date, player_id, data) VALUES ($1, $2, $3, $4, $5)\n          ON CONFLICT(club_id, subject, game_date) DO UPDATE SET player_id = COALESCE(excluded.player_id, player_id),\n            data = excluded.data, taken_at = datetime('now')",
+    "params": [
+     2,
+     "s",
+     "2027-01-01",
+     2,
+     "{\"age\":20,\"attributes\":{\"pace\":10},\"positions\":{\"DC\":20},\"ca\":null,\"pa\":null,\"value\":5,\"wage\":null,\"avgRating\":null,\"ratedMatches\":null,\"club\":\"\",\"minutes\":null,\"goals\":null,\"assists\":null}"
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT OR IGNORE INTO shortlist (club_id, scout_key) VALUES ($1, $2)",
+    "params": [
+     2,
+     "x|2000"
+    ]
+   },
+   {
+    "sql": "INSERT OR IGNORE INTO shortlist (club_id, scout_key) VALUES ($1, $2)",
+    "params": [
+     2,
+     "y|2001"
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT INTO settings (key, value) VALUES ('roles', $1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    "params": [
+     "[{\"id\":\"custom\",\"name\":\"Custom\",\"positions\":[\"DC\"],\"weights\":{\"pace\":3}}]"
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "DELETE FROM player_attributes"
+   },
+   {
+    "sql": "DELETE FROM players"
+   },
+   {
+    "sql": "DELETE FROM tactics"
+   },
+   {
+    "sql": "DELETE FROM player_history"
+   },
+   {
+    "sql": "DELETE FROM shortlist"
+   },
+   {
+    "sql": "DELETE FROM clubs"
+   },
+   {
+    "sql": "DELETE FROM saves"
+   },
+   {
+    "sql": "INSERT INTO saves (id, name, path) VALUES ($1, $2, $3)",
+    "params": [
+     2,
+     "Career",
+     "C:/a.fm"
+    ]
+   },
+   {
+    "sql": "INSERT INTO clubs (id, name, save_id, save_club_id) VALUES ($1, $2, $3, $4)",
+    "params": [
+     3,
+     "My club",
+     null,
+     null
+    ]
+   },
+   {
+    "sql": "INSERT INTO clubs (id, name, save_id, save_club_id) VALUES ($1, $2, $3, $4)",
+    "params": [
+     4,
+     "Second",
+     2,
+     77
+    ]
+   },
+   {
+    "sql": "INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars, contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, id, club_id, photo, photo_lookup) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)",
+    "params": [
+     "Alpha",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     1000,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     null,
+     3,
+     3,
+     "data:image/png;base64,AAAA",
+     "Alpha"
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3), ($1, $4, $5)",
+    "params": [
+     3,
+     "pace",
+     14,
+     "passing",
+     11
+    ]
+   },
+   {
+    "sql": "INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars, contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, id, club_id, photo, photo_lookup) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)",
+    "params": [
+     "Bravo",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     1000,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     "",
+     4,
+     4,
+     null,
+     null
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3), ($1, $4, $5)",
+    "params": [
+     4,
+     "pace",
+     14,
+     "passing",
+     11
+    ]
+   },
+   {
+    "sql": "INSERT INTO tactics (name, formation, slots, excluded, notes, instructions, club_id, grid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    "params": [
+     "T",
+     "4-3-3",
+     "[{\"slotId\":\"gk\",\"row\":5,\"col\":2,\"roleId\":\"r\",\"oop\":{\"row\":5,\"col\":2,\"roleId\":\"r\"},\"lockedPlayerId\":4}]",
+     "[3]",
+     "n",
+     "{\"team\":{\"mentality\":\"balanced\",\"passingDirectness\":\"standard\",\"tempo\":\"standard\",\"attackingWidth\":\"standard\",\"attackingTransition\":\"standard\",\"creativeFreedom\":\"balanced\",\"timeWasting\":\"standard\",\"playForSetPieces\":\"balanced\",\"patience\":\"standard\",\"shotsFromDistance\":\"balanced\",\"crossing\":\"balanced\",\"finalThirdDribbling\":\"balanced\",\"supportingRuns\":\"balanced\",\"progressionDribbling\":\"balanced\",\"progressThrough\":\"balanced\",\"passReception\":\"balanced\",\"buildUpStrategy\":\"balanced\",\"goalKicks\":\"mixed\",\"gkSpeed\":\"balanced\",\"gkDistribution\":\"balanced\",\"lineOfEngagement\":\"mid_block\",\"defensiveLine\":\"standard\",\"defensiveLineAction\":\"balanced\",\"triggerPress\":\"standard\",\"inTransitionLost\":\"balanced\",\"tackling\":\"balanced\",\"preventShortGk\":false,\"highPressTrap\":\"balanced\",\"midBlockTrap\":\"balanced\",\"stopCrosses\":\"balanced\"}}",
+     4,
+     5
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_history (club_id, subject, game_date, player_id, data) VALUES ($1, $2, $3, $4, $5)\n          ON CONFLICT(club_id, subject, game_date) DO UPDATE SET player_id = COALESCE(excluded.player_id, player_id),\n            data = excluded.data, taken_at = datetime('now')",
+    "params": [
+     4,
+     "s",
+     "2027-01-01",
+     4,
+     "{\"age\":20,\"attributes\":{\"pace\":10},\"positions\":{\"DC\":20},\"ca\":null,\"pa\":null,\"value\":5,\"wage\":null,\"avgRating\":null,\"ratedMatches\":null,\"club\":\"\",\"minutes\":null,\"goals\":null,\"assists\":null}"
+    ]
+   },
+   {
+    "sql": "INSERT OR IGNORE INTO shortlist (club_id, scout_key) VALUES ($1, $2)",
+    "params": [
+     4,
+     "x|2000"
+    ]
+   },
+   {
+    "sql": "INSERT OR IGNORE INTO shortlist (club_id, scout_key) VALUES ($1, $2)",
+    "params": [
+     4,
+     "y|2001"
+    ]
+   },
+   {
+    "sql": "DELETE FROM settings WHERE key = 'roles'"
+   },
+   {
+    "sql": "INSERT INTO settings (key, value) VALUES ($1, $2)",
+    "params": [
+     "roles",
+     "[{\"id\":\"custom\",\"name\":\"Custom\",\"positions\":[\"DC\"],\"weights\":{\"pace\":3}}]"
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "UPDATE players SET name = $1, age = $2, nationality = $3, foot = $4, positions = $5, ca_stars = $6, pa_stars = $7, contract_end = $8, wage = $9, value = $10, status = $11, notes = $12, club = $13, on_loan = $14, avg_rating = $15, rated_matches = $16, ca = $17, pa = $18, contract_owner = $19, updated_at = datetime('now')\n              WHERE id = $20",
+    "params": [
+     "Alpha renamed",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     1000,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     null,
+     3
+    ]
+   },
+   {
+    "sql": "DELETE FROM player_attributes WHERE player_id = $1",
+    "params": [
+     3
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3)",
+    "params": [
+     3,
+     "pace",
+     3
+    ]
+   },
+   {
+    "sql": "INSERT INTO players (name, age, nationality, foot, positions, ca_stars, pa_stars, contract_end, wage, value, status, notes, club, on_loan, avg_rating, rated_matches, ca, pa, contract_owner, club_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)",
+    "params": [
+     "Third",
+     24,
+     "fr",
+     "right",
+     "{\"DC\":20}",
+     3,
+     3.5,
+     "2029-06-30",
+     null,
+     null,
+     "rotation",
+     "",
+     "",
+     0,
+     7.12,
+     12,
+     120,
+     150,
+     null,
+     4
+    ]
+   },
+   {
+    "sql": "INSERT INTO player_attributes (player_id, attr, value) VALUES ($1, $2, $3), ($1, $4, $5)",
+    "params": [
+     {
+      "$ref": 3
+     },
+     "pace",
+     14,
+     "passing",
+     11
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "DELETE FROM player_attributes WHERE player_id IN ($1)",
+    "params": [
+     4
+    ]
+   },
+   {
+    "sql": "DELETE FROM players WHERE id IN ($1)",
+    "params": [
+     4
+    ]
+   }
+  ],
+  [
+   {
+    "sql": "INSERT OR IGNORE INTO photo_cache (key, photo) VALUES ($1, $2)",
+    "params": [
+     "k",
+     null
+    ]
+   },
+   {
+    "sql": "INSERT OR IGNORE INTO photo_cache (key, photo) VALUES ($1, $2)",
+    "params": [
+     "l",
+     "data:,"
+    ]
+   }
+  ]
+ ],
+ "expected": {
+  "club_logo_cache": [],
+  "clubs": [
+   "[3,\"My club\",null,null]",
+   "[4,\"Second\",2,77]"
+  ],
+  "photo_cache": [
+   "[\"k\",null]",
+   "[\"l\",\"data:,\"]"
+  ],
+  "player_attributes": [
+   "[3,\"pace\",3]",
+   "[5,\"pace\",14]",
+   "[5,\"passing\",11]"
+  ],
+  "player_history": [
+   "[4,\"s\",\"2027-01-01\",4,\"{\\\"age\\\":20,\\\"attributes\\\":{\\\"pace\\\":10},\\\"positions\\\":{\\\"DC\\\":20},\\\"ca\\\":null,\\\"pa\\\":null,\\\"value\\\":5,\\\"wage\\\":null,\\\"avgRating\\\":null,\\\"ratedMatches\\\":null,\\\"club\\\":\\\"\\\",\\\"minutes\\\":null,\\\"goals\\\":null,\\\"assists\\\":null}\"]"
+  ],
+  "players": [
+   "[3,\"Alpha renamed\",24,\"fr\",\"right\",\"{\\\"DC\\\":20}\",3.0,3.5,\"2029-06-30\",1000,null,\"rotation\",\"\",\"data:image/png;base64,AAAA\",\"Alpha\",\"\",0,3,7.12,12,120,150,null]",
+   "[5,\"Third\",24,\"fr\",\"right\",\"{\\\"DC\\\":20}\",3.0,3.5,\"2029-06-30\",null,null,\"rotation\",\"\",null,null,\"\",0,4,7.12,12,120,150,null]"
+  ],
+  "saves": [
+   "[2,\"Career\",\"C:/a.fm\"]"
+  ],
+  "settings": [
+   "[\"roles\",\"[{\\\"id\\\":\\\"custom\\\",\\\"name\\\":\\\"Custom\\\",\\\"positions\\\":[\\\"DC\\\"],\\\"weights\\\":{\\\"pace\\\":3}}]\"]"
+  ],
+  "shortlist": [
+   "[4,\"x|2000\"]",
+   "[4,\"y|2001\"]"
+  ],
+  "tactics": [
+   "[2,\"T\",\"4-3-3\",\"[{\\\"slotId\\\":\\\"gk\\\",\\\"row\\\":5,\\\"col\\\":2,\\\"roleId\\\":\\\"r\\\",\\\"oop\\\":{\\\"row\\\":5,\\\"col\\\":2,\\\"roleId\\\":\\\"r\\\"},\\\"lockedPlayerId\\\":4}]\",\"n\",\"[3]\",4,5,\"{\\\"team\\\":{\\\"mentality\\\":\\\"balanced\\\",\\\"passingDirectness\\\":\\\"standard\\\",\\\"tempo\\\":\\\"standard\\\",\\\"attackingWidth\\\":\\\"standard\\\",\\\"attackingTransition\\\":\\\"standard\\\",\\\"creativeFreedom\\\":\\\"balanced\\\",\\\"timeWasting\\\":\\\"standard\\\",\\\"playForSetPieces\\\":\\\"balanced\\\",\\\"patience\\\":\\\"standard\\\",\\\"shotsFromDistance\\\":\\\"balanced\\\",\\\"crossing\\\":\\\"balanced\\\",\\\"finalThirdDribbling\\\":\\\"balanced\\\",\\\"supportingRuns\\\":\\\"balanced\\\",\\\"progressionDribbling\\\":\\\"balanced\\\",\\\"progressThrough\\\":\\\"balanced\\\",\\\"passReception\\\":\\\"balanced\\\",\\\"buildUpStrategy\\\":\\\"balanced\\\",\\\"goalKicks\\\":\\\"mixed\\\",\\\"gkSpeed\\\":\\\"balanced\\\",\\\"gkDistribution\\\":\\\"balanced\\\",\\\"lineOfEngagement\\\":\\\"mid_block\\\",\\\"defensiveLine\\\":\\\"standard\\\",\\\"defensiveLineAction\\\":\\\"balanced\\\",\\\"triggerPress\\\":\\\"standard\\\",\\\"inTransitionLost\\\":\\\"balanced\\\",\\\"tackling\\\":\\\"balanced\\\",\\\"preventShortGk\\\":false,\\\"highPressTrap\\\":\\\"balanced\\\",\\\"midBlockTrap\\\":\\\"balanced\\\",\\\"stopCrosses\\\":\\\"balanced\\\"}}\"]"
+  ]
+ }
+}

@@ -691,6 +691,24 @@ export const en = {
     upToDate: (v: string) => `You have the latest version (${v})`,
     failed: (e: string) => `Update failed: ${e}`,
   },
+  crash: {
+    title: 'This page could not be displayed',
+    text: 'The rest of the app still works and your data is safe. Try again, open another page, or reload the app.',
+    retry: 'Try again',
+    reload: 'Reload the app',
+  },
+  dbCopies: {
+    title: 'Automatic copies',
+    text: 'Your data (squads, tactics, notes, shortlist, history) is copied when the app starts, at most twice a day, and before each update of the app. The last 5 copies are kept, plus the last 2 made before a restore or an import. Display settings and the scouting database are not included.',
+    empty: 'No copy yet: the first one is made at the next start.',
+    reasons: { start: 'App start', update: 'New version', restore: 'Before a restore', import: 'Before an import' } as Record<string, string>,
+    size: (mb: string) => `${mb} MB`,
+    restore: 'Restore',
+    confirm: (date: string) => `Replace all your current data with the copy from ${date}? The current data is copied first, then the app restarts.`,
+    restored: (date: string) => `Copy from ${date} restored.`,
+    failed: (e: string) => `Restore failed, your current data is unchanged: ${e}`,
+    startFailed: (e: string) => `The copy at startup failed: ${e}`,
+  },
   settings: {
     backup: 'Backup',
     backupText: (players: number, tactics: number) =>

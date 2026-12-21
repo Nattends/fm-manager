@@ -146,6 +146,7 @@ npm run tauri dev      # appli en mode développement, rechargement à chaud
 | `npx vitest run` | Tests du domaine (notes, composition, rôles, photos, démo) |
 | `npx tsc -b` | Vérification des types |
 | `npx oxlint` | Lint |
+| `npm run test:ui` | Tests d'interface : ouvre chaque page dans Chrome sans fenêtre (données inventées) |
 | `npx tauri build` | Installateurs `.msi` et `.exe` (NSIS) dans `src-tauri/target/release/bundle/` |
 | `cargo test --lib` (dans `src-tauri`) | Tests Rust, dont la parité avec le calcul TypeScript |
 | `npm run parity:update` | Régénère les résultats attendus des tests de parité, après un changement voulu d'un calcul |
@@ -155,6 +156,7 @@ npm run tauri dev      # appli en mode développement, rechargement à chaud
 ## Données
 
 - Base SQLite locale : `%APPDATA%\com.fm27.manager\fm27.db` (migrations dans `src-tauri/migrations/`).
+- Copies automatiques de la base dans `db-backups/` (au démarrage et à chaque nouvelle version, les 5 dernières), à restaurer depuis Settings › Data.
 - Rien n'est envoyé ailleurs, sauf les recherches de photos et de logos sur transfermarkt.com (nom du joueur ou du club).
 
 ## Structure

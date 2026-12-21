@@ -5,4 +5,4 @@
 *.icns binary
 
 # Fichiers des tests de parité TS / Rust, comparés octet par octet
-src-tauri/tests/fixtures/parity/** -text
+src-tauri/tests/fixtures/** -text

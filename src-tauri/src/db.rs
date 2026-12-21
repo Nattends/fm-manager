@@ -9,7 +9,7 @@ use sqlx::{Pool, Sqlite};
 use tauri_plugin_sql::{DbInstances, DbPool};
 
 /// Même identifiant que côté front (`manualSource.ts`) et que les migrations.
-const DB_URL: &str = "sqlite:fm27.db";
+pub(crate) const DB_URL: &str = "sqlite:fm27.db";
 
 #[derive(Deserialize)]
 pub struct Statement {
@@ -144,6 +144,56 @@ mod tests {
         let res = run(&pool, vec![statement("DELETE FROM p", json!([])), failing]).await;
         assert!(res.is_err());
         assert_eq!(count(&pool, "p").await, 1);
+      }
+    });
+  }
+
+  /// Rejoue les écritures réelles du front (`src/data/manualSource.test.ts`) sur les vraies migrations, et compare tout
+  /// le contenu de la base à celui obtenu en TypeScript.
+  #[test]
+  fn replays_the_app_writes() {
+    #[derive(Deserialize)]
+    struct Fixture {
+      writes: Vec<Vec<Statement>>,
+      expected: std::collections::BTreeMap<String, Vec<String>>,
+    }
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/db/writes.json");
+    let fixture: Fixture = serde_json::from_slice(&std::fs::read(file).expect("npm run parity:update")).unwrap();
+    with_db("app-writes", async |pool| {
+      for table in ["a", "p"] {
+        sqlx::query(&format!("DROP TABLE {table}")).execute(&pool).await.unwrap();
+      }
+      for migration in crate::migrations() {
+        sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+      }
+      for (i, statements) in fixture.writes.into_iter().enumerate() {
+        run(&pool, statements).await.unwrap_or_else(|e| panic!("écriture {i} : {e}"));
+      }
+      let names: Vec<String> = sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+      assert_eq!(names, fixture.expected.keys().cloned().collect::<Vec<_>>());
+      for (table, expected) in &fixture.expected {
+        let columns: Vec<String> =
+          sqlx::query(&format!("SELECT name FROM pragma_table_info('{table}') WHERE name NOT LIKE '%\\_at' ESCAPE '\\'"))
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        let rows: Vec<String> = sqlx::query(&format!("SELECT json_array({}) FROM {table} ORDER BY 1", columns.join(", ")))
+          .fetch_all(&pool)
+          .await
+          .unwrap()
+          .iter()
+          .map(|r| r.get(0))
+          .collect();
+        assert_eq!(&rows, expected, "table {table}");
       }
     });
   }

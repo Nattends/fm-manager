@@ -1,5 +1,6 @@
 # Vérifie chaque push sur main (et les PR) : types, lint, tests (dont la parité TS/Rust sur une base synthétique),
-# build de production de l'interface (erreurs Tailwind / lightningcss que tsc ne voit pas) et tests Rust.
+# build de production de l'interface (erreurs Tailwind / lightningcss que tsc ne voit pas), tests d'interface sur ce
+# build et tests Rust.
 name: CI
 
 on:
@@ -42,7 +43,10 @@ jobs:
       - run: npx tsc -b
       - run: npx oxlint
       - run: npx vitest run
-      - run: npm run build
+
+      # construit l'interface puis ouvre chaque page dans Chrome (déjà installé sur les machines de GitHub)
+      - name: Build et tests d'interface
+        run: npm run test:ui
 
       - name: Tests Rust
         run: cargo test --lib
