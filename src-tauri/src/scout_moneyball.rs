@@ -4,7 +4,8 @@
 //! `evaluateMoneyball`) : mêmes opérations dans le même ordre, `Math.round` reproduit par `js_round`, notes et niveaux
 //! stockés en f32 comme les `Float32Array` du front. Le classement (poids, tri, limite) reste côté front
 //! (`rankMoneyball`, comparaisons de textes selon la langue). Toute modification du calcul TypeScript doit être
-//! reportée ici ; le test ignoré `matches_typescript` compare les deux sur une base réelle.
+//! reportée ici : `scout_parity.rs` compare les deux sur une base synthétique (`cargo test`), le test ignoré
+//! `matches_typescript` sur une base réelle.
 
 use crate::scout_rating::{best_scores, js_round, part_tenths, GameDate, Matrix, Part, Player, Request};
 use serde::{Deserialize, Serialize};
@@ -1140,8 +1141,14 @@ fn evaluate_player(
   debug_assert_eq!(ROW_FIELDS, 17);
 }
 
+/// Parité TS / Rust sur une base synthétique (tests automatiques).
+#[cfg(test)]
+#[path = "scout_parity.rs"]
+mod parity;
+
 #[cfg(test)]
 mod tests {
+  use super::parity;
   use super::*;
 
   /// Mêmes résultats que le calcul TypeScript : `FM_SCOUT` = base, `FM_RATING_DIR` = dossier des fichiers écrits
@@ -1150,55 +1157,18 @@ mod tests {
   #[ignore]
   fn matches_typescript() {
     #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Expected {
-      request: ModelRequest,
-      by_group: Vec<(String, Curve)>,
-      by_line: Vec<(String, Curve)>,
-      norms: Vec<(String, Vec<(String, f64, f64)>)>,
-      fits: Vec<(String, serde_json::Value)>,
-      scores: Vec<f64>,
-      club_levels: Vec<Option<f64>>,
-      league_levels: Vec<Option<f64>>,
-    }
-    #[derive(Deserialize)]
     struct EvalFile {
       request: EvalRequest,
       rows: Vec<Option<f64>>,
     }
     let dir = std::path::PathBuf::from(std::env::var("FM_RATING_DIR").expect("FM_RATING_DIR"));
     let m = crate::scout_rating::matrix(&std::fs::read(std::env::var("FM_SCOUT").expect("FM_SCOUT")).unwrap()).unwrap();
-    let e: Expected = serde_json::from_slice(&std::fs::read(dir.join("model.json")).unwrap()).unwrap();
+    let file: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("model.json")).unwrap()).unwrap();
+    let request: ModelRequest = serde_json::from_value(file["request"].clone()).unwrap();
     let start = std::time::Instant::now();
-    let model = build_model(&m, &e.request).unwrap();
+    let model = build_model(&m, &request).unwrap();
     println!("modèle en {:?}", start.elapsed());
-    let v = model.view();
-    fn same<T: PartialEq + std::fmt::Debug>(what: &str, got: &[T], expected: &[T]) {
-      assert_eq!(got.len(), expected.len(), "{what} : longueur");
-      let diffs: Vec<usize> = (0..got.len()).filter(|&i| got[i] != expected[i]).collect();
-      if let Some(&i) = diffs.first() {
-        panic!("{what} : {} écarts, le premier en {i} : {:?} au lieu de {:?}", diffs.len(), got[i], expected[i]);
-      }
-    }
-    same("notes", &v.scores, &e.scores);
-    same("niveaux des clubs", &v.club_levels, &e.club_levels);
-    same("niveaux des championnats", &v.league_levels, &e.league_levels);
-    let mut by_group = v.by_group.clone();
-    by_group.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut expected_groups = e.by_group.clone();
-    expected_groups.sort_by(|a, b| a.0.cmp(&b.0));
-    for ((k, got), (ek, expected)) in by_group.iter().zip(&expected_groups) {
-      assert_eq!(k, ek);
-      same(&format!("courbe {k}"), got, expected);
-    }
-    assert_eq!(by_group, expected_groups, "courbes de marché par tranche");
-    let mut by_line = v.by_line.clone();
-    by_line.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut expected_lines = e.by_line.clone();
-    expected_lines.sort_by(|a, b| a.0.cmp(&b.0));
-    assert_eq!(by_line, expected_lines, "courbes de marché par ligne");
-    assert_eq!(v.norms, e.norms, "normes du rendement");
-    assert_eq!(serde_json::to_value(&v.fits).unwrap(), serde_json::to_value(&e.fits).unwrap(), "ajustements du rendement");
+    parity::assert_model(&model, &serde_json::from_value(file).unwrap());
 
     for name in ["all", "real"] {
       let file: EvalFile = serde_json::from_slice(&std::fs::read(dir.join(format!("eval-{name}.json"))).unwrap()).unwrap();

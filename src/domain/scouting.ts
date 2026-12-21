@@ -826,7 +826,7 @@ export function searchScouts(db: ScoutDb, f: ScoutFilters, today: GameDate, free
 }
 
 /** Joueur retenu par une recherche, avant le tri. */
-interface Found {
+export interface Found {
   player: ScoutPlayer
   age: number
   score: number
@@ -836,16 +836,14 @@ interface Found {
 /** Libellé de championnat trié par la recherche : libellé puis pays (deux « Premier » de pays différents ne se mélangent pas). */
 const searchLeagueLabel = (l: ScoutLeague) => `${leagueLabel(l)} ${l.nation}`
 
-/**
- * Fin de `searchScouts` : tri par clé (sauf si `byKeyAlready`, lignes déjà triées par clé, la dernière ligne affichée
- * suivie de toutes celles à égalité avec elle), départage des lignes affichées, `limit` lignes avec leur note détaillée.
- */
-function finishSearch(db: ScoutDb, f: ScoutFilters, found: Found[], total: number, byKeyAlready: boolean): { rows: ScoutRow[]; total: number } {
+type SortValue = number | string | null
+
+/** Valeur triée d'un joueur retenu et comparaison de ces valeurs, pour la colonne et le sens demandés (exporté pour les tests de parité). */
+export function searchSortKey(db: ScoutDb, f: ScoutFilters): { key: (r: Found) => SortValue; compare: (x: SortValue, y: SortValue) => number } {
   const ranks = f.sort === 'name' ? nameRanks(db) : null
-  const byName = (a: Found, b: Found) => collator.compare(a.player.name, b.player.name)
   const leagueLabels = f.sort === 'league' ? db.leagues.map(searchLeagueLabel) : []
   // valeur de tri de chaque colonne ; null = inconnue (toujours classée en dernier, quel que soit le sens)
-  const sortKey: Record<Exclude<ScoutSort, SeasonStat>, (r: Found) => number | string | null> = {
+  const sortKey: Record<Exclude<ScoutSort, SeasonStat>, (r: Found) => SortValue> = {
     rating: (r) => r.score,
     avgRating: (r) => r.player.avgRating,
     ca: (r) => r.player.ca,
@@ -862,13 +860,24 @@ function finishSearch(db: ScoutDb, f: ScoutFilters, found: Found[], total: numbe
   const stat = f.sort
   const key = isSeasonStat(stat) ? (r: Found) => seasonStat(r.player, stat) : sortKey[stat]
   const dir = (f.desc ?? defaultDescending(f.sort)) ? -1 : 1
-  // clés calculées une fois (le tri compare des centaines de milliers de paires)
-  const keyed = found.map((r) => ({ r, k: key(r) }))
-  const byKey = ({ k: x }: { k: number | string | null }, { k: y }: { k: number | string | null }) => {
+  const compare = (x: SortValue, y: SortValue) => {
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
     if (x === y) return 0
     return (typeof x === 'string' ? collator.compare(x, String(y)) : x - Number(y)) * dir
   }
+  return { key, compare }
+}
+
+/**
+ * Fin de `searchScouts` : tri par clé (sauf si `byKeyAlready`, lignes déjà triées par clé, la dernière ligne affichée
+ * suivie de toutes celles à égalité avec elle), départage des lignes affichées, `limit` lignes avec leur note détaillée.
+ */
+function finishSearch(db: ScoutDb, f: ScoutFilters, found: Found[], total: number, byKeyAlready: boolean): { rows: ScoutRow[]; total: number } {
+  const byName = (a: Found, b: Found) => collator.compare(a.player.name, b.player.name)
+  const { key, compare } = searchSortKey(db, f)
+  // clés calculées une fois (le tri compare des centaines de milliers de paires)
+  const keyed = found.map((r) => ({ r, k: key(r) }))
+  const byKey = (a: (typeof keyed)[number], b: (typeof keyed)[number]) => compare(a.k, b.k)
   // à égalité : le plus de matchs notés d'abord (note moyenne), puis le nom
   const full = (a: (typeof keyed)[number], b: (typeof keyed)[number]) => byKey(a, b)
     || (f.sort === 'avgRating' && a.r.player.ratedMatches !== b.r.player.ratedMatches ? b.r.player.ratedMatches - a.r.player.ratedMatches : 0)
@@ -926,7 +935,7 @@ export function searchAllowed(db: ScoutDb, f: ScoutFilters, freeLabel = ''): num
 }
 
 /** Rôles notés par la recherche : le rôle choisi, sinon ceux des postes filtrés, sinon tous (meilleure note). */
-function searchRoles(f: ScoutFilters): { roles: RoleDefinition[]; best: boolean } {
+export function searchRoles(f: ScoutFilters): { roles: RoleDefinition[]; best: boolean } {
   if (f.role) return { roles: [f.role], best: false }
   return { roles: f.positions.length ? f.roles.filter((r) => r.positions.some((p) => f.positions.includes(p))) : f.roles, best: true }
 }
