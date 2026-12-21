@@ -37,6 +37,7 @@ import type { Player } from '@/domain/types'
 import { setMoneyballSettings, useMoneyballSettings } from '@/lib/scoringParams'
 import { useShortlist } from '@/lib/shortlist'
 import { useValueFormat } from '@/lib/useValueFormat'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from '../CompareDialog'
@@ -54,30 +55,30 @@ export function MoneyballPage() {
   const saveId = activeClub.saveId ?? null
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [builtModel, setBuiltModel] = useState<{ db: ScoutDb; key: string; model: MoneyballModel } | null>(null)
-  const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
-  const [slotId, setSlotId] = useState(ALL_SLOTS)
-  const [search, setSearch] = useState('')
-  const [minAge, setMinAge] = useState('')
-  const [maxAge, setMaxAge] = useState('')
-  const [minCa, setMinCa] = useState('')
-  const [minPa, setMinPa] = useState('')
+  const [tacticId, setTacticId] = useSessionState<number | null>(`moneyball.${activeClub.id}.tacticId`, tactics[0]?.id ?? null)
+  const [savedSlotId, setSlotId] = useSessionState(`moneyball.${activeClub.id}.slotId`, ALL_SLOTS)
+  const [search, setSearch] = useSessionState(`moneyball.${activeClub.id}.search`, '')
+  const [minAge, setMinAge] = useSessionState(`moneyball.${activeClub.id}.minAge`, '')
+  const [maxAge, setMaxAge] = useSessionState(`moneyball.${activeClub.id}.maxAge`, '')
+  const [minCa, setMinCa] = useSessionState(`moneyball.${activeClub.id}.minCa`, '')
+  const [minPa, setMinPa] = useSessionState(`moneyball.${activeClub.id}.minPa`, '')
   // indemnité en millions d'euros, salaire en milliers d'euros par semaine
-  const [maxFee, setMaxFee] = useState('')
-  const [maxWage, setMaxWage] = useState('')
-  const [hideLoaned, setHideLoaned] = useState(false)
-  const [onlyGain, setOnlyGain] = useState(true)
-  const [realistic, setRealistic] = useState(true)
-  const [onlyShortlist, setOnlyShortlist] = useState(false)
+  const [maxFee, setMaxFee] = useSessionState(`moneyball.${activeClub.id}.maxFee`, '')
+  const [maxWage, setMaxWage] = useSessionState(`moneyball.${activeClub.id}.maxWage`, '')
+  const [hideLoaned, setHideLoaned] = useSessionState(`moneyball.${activeClub.id}.hideLoaned`, false)
+  const [onlyGain, setOnlyGain] = useSessionState(`moneyball.${activeClub.id}.onlyGain`, true)
+  const [realistic, setRealistic] = useSessionState(`moneyball.${activeClub.id}.realistic`, true)
+  const [onlyShortlist, setOnlyShortlist] = useSessionState(`moneyball.${activeClub.id}.onlyShortlist`, false)
   const params = useMoneyballSettings()
   const weights = params.weights
   const setWeights = (w: MoneyballWeights) => setMoneyballSettings({ ...params, weights: w })
   // le modèle n'est réappris que si un de ses réglages change, l'évaluation que si un réglage autre que les poids change
   const modelParams = useStableBy(params, modelParamsKey(params))
   const evalParams = useStableBy(params, JSON.stringify({ ...params, weights: null }))
-  const [sort, setSort] = useState<MoneyballSort>('score')
-  const [desc, setDesc] = useState<boolean | null>(null)
+  const [sort, setSort] = useSessionState<MoneyballSort>(`moneyball.${activeClub.id}.sort`, 'score')
+  const [desc, setDesc] = useSessionState<boolean | null>(`moneyball.${activeClub.id}.desc`, null)
   /** Tri local des colonnes absentes de `MoneyballSort` (`position`, `club`, `slot`) sur les lignes affichées. */
-  const [localSort, setLocalSort] = useState<{ key: LocalMoneyballSort; desc: boolean } | null>(null)
+  const [localSort, setLocalSort] = useSessionState<{ key: LocalMoneyballSort; desc: boolean } | null>(`moneyball.${activeClub.id}.localSort`, null)
   const [selected, setSelected] = useState<MoneyballRow | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
   const shortlist = useShortlist()
@@ -135,6 +136,8 @@ export function MoneyballPage() {
 
   const tactic = tactics.find((tc) => tc.id === tacticId) ?? tactics[0] ?? null
   const team = useMemo(() => (tactic ? teamSlots(tactic.slots, players, roles) : []), [tactic, players, roles])
+  // poste retenu absent de la tactique (modifiée depuis) : tous les postes
+  const slotId = team.some((s) => s.slotId === savedSlotId) ? savedSlotId : ALL_SLOTS
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const reach = useMemo(() => (model ? reachOf(model.clubLevels, ownClub, players, evalParams) : null), [model, ownClub, players, evalParams])
   const slotText = (s: TeamSlot) => `${t.positions[s.ip.position]} · ${roleName(s.ip.role)}`

@@ -32,14 +32,15 @@ import { ageAt, isoDate, type GameDate } from '@/domain/fmSave'
 import { nationalityLabel } from '@/domain/nationalities'
 import { POSITIONS, type Position } from '@/domain/positions'
 import {
-  clubName, defaultDescending, parseValueFilter, parseWageFilter, playedPositions, scoutAsPlayer, scoutFoot, scoutKey, scoutSuggestions, scoutToday,
-  type ScoutDb, type ScoutPlayer, type ScoutRow, type ScoutSort,
+  clubName, defaultDescending, findScout, parseValueFilter, parseWageFilter, playedPositions, scoutAsPlayer, scoutFoot, scoutKey, scoutSuggestions, scoutToday,
+  type ScoutDb, type ScoutPlayer, type ScoutRef, type ScoutRow, type ScoutSort,
 } from '@/domain/scouting'
 import { clubLeague, leagueLabel } from '@/domain/leagues'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { loadColumnLayout, saveColumnLayout } from '@/lib/columnPrefs'
 import { useShortlist } from '@/lib/shortlist'
 import { lastSavePath } from '@/lib/saveLink'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
@@ -172,36 +173,40 @@ export function ScoutingPage() {
   const saveId = activeClub.saveId ?? null
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [reading, setReading] = useState(false)
-  const [search, setSearch] = useState('')
-  const [positions, setPositions] = useState<Position[]>([])
-  const [hideLoaned, setHideLoaned] = useState(false)
-  const [clubNation, setClubNation] = useState('')
-  const [role, setRole] = useState<RoleDefinition | null>(null)
-  const [minAge, setMinAge] = useState('')
-  const [maxAge, setMaxAge] = useState('')
+  const [search, setSearch] = useSessionState(`scouting.${activeClub.id}.search`, '')
+  const [positions, setPositions] = useSessionState<Position[]>(`scouting.${activeClub.id}.positions`, [])
+  const [hideLoaned, setHideLoaned] = useSessionState(`scouting.${activeClub.id}.hideLoaned`, false)
+  const [clubNation, setClubNation] = useSessionState(`scouting.${activeClub.id}.clubNation`, '')
+  const [roleId, setRoleId] = useSessionState<string | null>(`scouting.${activeClub.id}.role`, null)
+  const role = useMemo(() => roles.find((r) => r.id === roleId) ?? null, [roles, roleId])
+  const setRole = (r: RoleDefinition | null) => setRoleId(r?.id ?? null)
+  const [minAge, setMinAge] = useSessionState(`scouting.${activeClub.id}.minAge`, '')
+  const [maxAge, setMaxAge] = useSessionState(`scouting.${activeClub.id}.maxAge`, '')
   // salaire en milliers d'euros par semaine, valeur en millions d'euros
-  const [minWage, setMinWage] = useState('')
-  const [maxWage, setMaxWage] = useState('')
-  const [minValue, setMinValue] = useState('')
-  const [maxValue, setMaxValue] = useState('')
-  const [nationality, setNationality] = useState('')
-  const [club, setClub] = useState('')
-  const [sort, setSort] = useState<ScoutSort>('rating')
+  const [minWage, setMinWage] = useSessionState(`scouting.${activeClub.id}.minWage`, '')
+  const [maxWage, setMaxWage] = useSessionState(`scouting.${activeClub.id}.maxWage`, '')
+  const [minValue, setMinValue] = useSessionState(`scouting.${activeClub.id}.minValue`, '')
+  const [maxValue, setMaxValue] = useSessionState(`scouting.${activeClub.id}.maxValue`, '')
+  const [nationality, setNationality] = useSessionState(`scouting.${activeClub.id}.nationality`, '')
+  const [club, setClub] = useSessionState(`scouting.${activeClub.id}.club`, '')
+  const [sort, setSort] = useSessionState<ScoutSort>(`scouting.${activeClub.id}.sort`, 'rating')
   /** Sens du tri choisi en cliquant à nouveau sur la colonne ; null = sens par défaut de la colonne. */
-  const [desc, setDesc] = useState<boolean | null>(null)
+  const [desc, setDesc] = useSessionState<boolean | null>(`scouting.${activeClub.id}.desc`, null)
   /** Tri local de la colonne `positions` sur les lignes affichées (non supporté par `fm_scout_search`). */
-  const [positionsSort, setPositionsSort] = useState<'asc' | 'desc' | null>(null)
+  const [positionsSort, setPositionsSort] = useSessionState<'asc' | 'desc' | null>(`scouting.${activeClub.id}.positionsSort`, null)
   const [layout, setLayout] = useState(() => loadColumnLayout(COLUMNS_KEY, SCOUT_COLUMNS, HIDDEN_COLUMNS))
-  const [minMinutes, setMinMinutes] = useState('')
-  const [minCa, setMinCa] = useState('')
-  const [maxCa, setMaxCa] = useState('')
-  const [minPa, setMinPa] = useState('')
-  const [maxPa, setMaxPa] = useState('')
+  const [minMinutes, setMinMinutes] = useSessionState(`scouting.${activeClub.id}.minMinutes`, '')
+  const [minCa, setMinCa] = useSessionState(`scouting.${activeClub.id}.minCa`, '')
+  const [maxCa, setMaxCa] = useSessionState(`scouting.${activeClub.id}.maxCa`, '')
+  const [minPa, setMinPa] = useSessionState(`scouting.${activeClub.id}.minPa`, '')
+  const [maxPa, setMaxPa] = useSessionState(`scouting.${activeClub.id}.maxPa`, '')
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const shortlist = useShortlist()
-  const [onlyShortlist, setOnlyShortlist] = useState(false)
+  const [onlyShortlist, setOnlyShortlist] = useSessionState(`scouting.${activeClub.id}.onlyShortlist`, false)
   useEffect(() => saveColumnLayout(COLUMNS_KEY, layout), [layout])
-  const [selected, setSelected] = useState<ScoutPlayer | null>(null)
+  const [selectedRef, setSelectedRef] = useSessionState<ScoutRef | null>(`scouting.${activeClub.id}.selected`, null)
+  const selected = useMemo(() => (db ? findScout(db, selectedRef) : null), [db, selectedRef])
+  const setSelected = (p: ScoutPlayer | null) => setSelectedRef(p && { index: p.index, key: scoutKey(p) })
   const [comparing, setComparing] = useState<Player | null>(null)
   const [filtersOpen, toggleFilters] = useFilterBar()
   const activeFilterCount = [minAge, maxAge, minWage, maxWage, minValue, maxValue, minCa, maxCa, minPa, maxPa, nationality, club, clubNation, minMinutes].filter((v) => v !== '').length + (hideLoaned ? 1 : 0)

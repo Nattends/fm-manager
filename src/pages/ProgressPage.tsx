@@ -12,6 +12,7 @@ import { Ability } from '@/components/ui'
 import { historyDates, squadProgress, type ProgressFrom, type SquadProgressRow } from '@/domain/history'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { PlayerSheet } from './PlayerSheet'
@@ -41,11 +42,11 @@ const SORT: Record<SortKey, (r: SquadProgressRow) => number | string | null> = {
 /** Progression de l'effectif d'une sauvegarde à l'autre (instantanés pris à chaque lecture). */
 export function ProgressPage() {
   const { t, money, date, lang } = useI18n()
-  const { players, roles, history } = useStore()
-  const [from, setFrom] = useState<ProgressFrom>('first')
-  const [sort, setSort] = useState<SortKey>('caDelta')
-  const [desc, setDesc] = useState(true)
-  const [withLoaned, setWithLoaned] = useState(true)
+  const { players, roles, history, activeClub } = useStore()
+  const [from, setFrom] = useSessionState<ProgressFrom>(`progress.${activeClub.id}.from`, 'first')
+  const [sort, setSort] = useSessionState<SortKey>(`progress.${activeClub.id}.sort`, 'caDelta')
+  const [desc, setDesc] = useSessionState(`progress.${activeClub.id}.desc`, true)
+  const [withLoaned, setWithLoaned] = useSessionState(`progress.${activeClub.id}.withLoaned`, true)
   const [openId, setOpenId] = useState<number | null>(null)
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const fixedTable = colWidths.tableProps(COLUMNS)

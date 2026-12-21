@@ -23,6 +23,7 @@ import type { Player } from '@/domain/types'
 import { clearYouthCache, getCachedYouth, setCachedYouth } from '@/lib/moneyballCache'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { CompareDialog } from './CompareDialog'
@@ -85,8 +86,8 @@ export function YouthPage() {
     [activeClub.id, activeClub.name, savePath, saveClubId, bestRoles])
   const [rows, setRows] = useState<YouthRow[] | null>(() => (cacheKey ? getCachedYouth<YouthRow[]>(cacheKey) : null))
   const [loading, setLoading] = useState(() => !!savePath && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
-  const [team, setTeam] = useState('all')
-  const [sort, setSort] = useState<SortState<YouthSortKey>>({ key: 'rating', desc: true })
+  const [savedTeam, setTeam] = useSessionState(`youth.${activeClub.id}.team`, 'all')
+  const [sort, setSort] = useSessionState<SortState<YouthSortKey>>(`youth.${activeClub.id}.sort`, { key: 'rating', desc: true })
   const [selected, setSelected] = useState<Player | null>(null)
   const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
   const [comparing, setComparing] = useState<Player | null>(null)
@@ -137,6 +138,8 @@ export function YouthPage() {
     setReloads((n) => n + 1)
   }
   const teams = useMemo(() => [...new Set((rows ?? []).map((r) => r.team))], [rows])
+  // équipe retenue disparue après une relecture (catégorie d'âge qui change) : toutes les équipes
+  const team = teams.includes(savedTeam) ? savedTeam : 'all'
   const shown = useMemo(() => {
     const valueOf = (r: YouthRow, key: YouthSortKey): number | string | null | undefined => {
       switch (key) {

@@ -80,15 +80,6 @@ export function lineColorOf(position: Position): LineColorKey {
   return position === 'GK' ? 'goalkeeper' : lineOf(position)
 }
 
-/** Bordure gauche d'une carte selon la note du titulaire. */
-export function scoreBorder(score: number): string {
-  if (score >= 88) return 'border-l-[#6CC3E0]'
-  if (score >= 75) return 'border-l-[#4BCE97]'
-  if (score >= 60) return 'border-l-[#94C748]'
-  if (score >= 45) return 'border-l-[#F5CD47]'
-  return 'border-l-[#F87168]'
-}
-
 /** Couleur de remplissage d'une barre de note sur 100 (style Data / Analytics). */
 export function scoreBarColor(score: number): string {
   if (score >= 88) return 'bg-[#6CC3E0]'

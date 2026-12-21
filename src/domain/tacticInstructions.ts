@@ -361,10 +361,6 @@ export function isPlayerInstructionKey(v: unknown): v is PlayerInstructionKey {
   return typeof v === 'string' && DEF_BY_KEY.has(v as PlayerInstructionKey)
 }
 
-export function playerInstructionDef(key: PlayerInstructionKey): PlayerInstructionDef {
-  return DEF_BY_KEY.get(key)!
-}
-
 /** Consignes individuelles déjà imposées / verrouillées par les consignes d'équipe extrêmes. */
 export function teamLockedPiKeys(team?: TeamInstructions): Set<PlayerInstructionKey> {
   const locked = new Set<PlayerInstructionKey>()

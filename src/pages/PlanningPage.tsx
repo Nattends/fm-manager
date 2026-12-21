@@ -16,6 +16,7 @@ import { bestRole } from '@/domain/rating'
 import { compareNullable, toggleSort, type SortState } from '@/domain/tableSort'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { PlayerSheet } from './PlayerSheet'
@@ -76,11 +77,11 @@ export function PlanningPage() {
   const { t, lang, roleName, date } = useI18n()
   const { players, roles, tactics, history, activeClub } = useStore()
   const saveId = activeClub.saveId ?? null
-  const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
+  const [tacticId, setTacticId] = useSessionState<number | null>(`planning.${activeClub.id}.tacticId`, tactics[0]?.id ?? null)
   const [opts, setOpts] = useState(loadOptions)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [matrixSort, setMatrixSort] = useState<SortState<MatrixSortKey>>({ key: 'position', desc: false })
-  const [contractSort, setContractSort] = useState<SortState<ContractSortKey>>({ key: 'contractEnd', desc: false })
+  const [matrixSort, setMatrixSort] = useSessionState<SortState<MatrixSortKey>>(`planning.${activeClub.id}.matrixSort`, { key: 'position', desc: false })
+  const [contractSort, setContractSort] = useSessionState<SortState<ContractSortKey>>(`planning.${activeClub.id}.contractSort`, { key: 'contractEnd', desc: false })
   const matrixColWidths = useColumnWidths(MATRIX_WIDTHS_KEY)
   const contractColWidths = useColumnWidths(CONTRACT_WIDTHS_KEY)
   useEffect(() => {

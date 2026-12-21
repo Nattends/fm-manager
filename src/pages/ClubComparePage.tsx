@@ -15,8 +15,9 @@ import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubReport, searchClubs, type ClubReport } from '@/domain/clubCompare'
 import type { LineupSlot, RatedPlayer } from '@/domain/lineup'
 import { squadClubIndex } from '@/domain/moneyball'
-import { scoutToday, type ScoutDb } from '@/domain/scouting'
+import { findScoutClub, scoutClubRef, scoutToday, type ScoutDb, type ScoutRef } from '@/domain/scouting'
 import { clubScores } from '@/lib/moneyballCache'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 
@@ -32,9 +33,11 @@ export function ClubComparePage() {
   const saveId = activeClub.saveId ?? null
   const valueText = useValueFormat()
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
-  const [tacticId, setTacticId] = useState<number | null>(tactics[0]?.id ?? null)
-  const [clubA, setClubA] = useState<number | null>(null)
-  const [clubB, setClubB] = useState<number | null>(null)
+  const [tacticId, setTacticId] = useSessionState<number | null>(`clubs.${activeClub.id}.tacticId`, tactics[0]?.id ?? null)
+  const [refA, setRefA] = useSessionState<ScoutRef | null>(`clubs.${activeClub.id}.a`, null)
+  const [refB, setRefB] = useSessionState<ScoutRef | null>(`clubs.${activeClub.id}.b`, null)
+  const clubA = useMemo(() => (db ? findScoutClub(db, refA) : null), [db, refA])
+  const clubB = useMemo(() => (db ? findScoutClub(db, refB) : null), [db, refB])
 
   useEffect(() => {
     if (db !== undefined) return
@@ -80,9 +83,9 @@ export function ClubComparePage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader title={t.clubCompare.title}>
-        <ClubPicker db={db} order={order} levels={levels} value={a} onChange={setClubA} placeholder={t.clubCompare.pickOwn} />
+        <ClubPicker db={db} order={order} levels={levels} value={a} onChange={(c) => setRefA(scoutClubRef(db, c))} placeholder={t.clubCompare.pickOwn} />
         <span className="text-xs font-semibold text-muted-foreground uppercase">{t.compare.vs}</span>
-        <ClubPicker db={db} order={order} levels={levels} value={clubB} onChange={setClubB} placeholder={t.clubCompare.pickOther} />
+        <ClubPicker db={db} order={order} levels={levels} value={clubB} onChange={(c) => setRefB(scoutClubRef(db, c))} placeholder={t.clubCompare.pickOther} />
         <Select value={String(tactic.id)} onValueChange={(v) => setTacticId(Number(v))}>
           <SelectTrigger size="sm" className="h-8 w-44" title={t.moneyball.tactic}><SelectValue /></SelectTrigger>
           <SelectContent>

@@ -175,8 +175,7 @@ export const OUTPUT_STATS: OutputStat[] = [
   'xg', 'goals', 'xa', 'shotsOnTarget', 'dribbles', 'tacklesWon', 'passes', 'passPct',
   'aerialsWon', 'aerialPct', 'crossPct', 'savePct', 'conceded', 'rating',
 ]
-/** Pourcentages (affichés en %), et stats où moins = mieux (comptées en négatif dans l'indice). */
-export const OUTPUT_PCT_STATS: OutputStat[] = ['passPct', 'aerialPct', 'crossPct', 'savePct']
+/** Stats où moins = mieux (comptées en négatif dans l'indice). */
 export const OUTPUT_LOWER_BETTER: OutputStat[] = ['conceded']
 
 export type OutputWeights = Record<OutputGroup, Partial<Record<OutputStat, number>>>
@@ -419,13 +418,6 @@ export interface Reach {
   /** Salaire hebdomadaire maximal, en euros. */
   wage: number | null
 }
-
-/** Marge au-dessus du niveau du club : un joueur d'un club un peu plus fort peut venir, pas d'un club bien plus fort. */
-export const REACH_CLUB_MARGIN = DEFAULT_MONEYBALL_PARAMS.reachClubMargin
-/** Note maximale d'une recrue, au-dessus du niveau du club. */
-export const REACH_LEVEL_MARGIN = DEFAULT_MONEYBALL_PARAMS.reachLevelMargin
-/** Salaire maximal : plus gros salaire de l'effectif × ce facteur. */
-export const REACH_WAGE_FACTOR = DEFAULT_MONEYBALL_PARAMS.reachWageFactor
 
 /**
  * Plafonds du mode réaliste, d'après le niveau du club dans la base et les valeurs et salaires de l'effectif :
@@ -1159,12 +1151,4 @@ export function rankMoneyball(rows: MoneyballRow[], rank: MoneyballRank): { rows
     return b.r.score - a.r.score || a.r.player.index - b.r.player.index
   })
   return { rows: keyed.slice(0, rank.limit).map((e) => e.r), total: keyed.length }
-}
-
-/** Joueurs de la base qui passent les filtres, classés par critère moneyball, au plus `limit`. */
-export function searchMoneyball(
-  db: ScoutDb, model: MoneyballModel, team: TeamSlot[], f: MoneyballFilters & MoneyballRank, today: GameDate,
-  params: MoneyballParams = DEFAULT_MONEYBALL_PARAMS,
-): { rows: MoneyballRow[]; total: number } {
-  return rankMoneyball(evaluateMoneyball(db, model, team, f, today, params), f)
 }

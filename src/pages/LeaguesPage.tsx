@@ -23,6 +23,7 @@ import { useMoneyballSettings } from '@/lib/scoringParams'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { ClubSquadPanel } from './ClubSquadPanel'
@@ -41,11 +42,11 @@ export function LeaguesPage() {
   const saveId = activeClub.saveId ?? null
   const params = useMoneyballSettings()
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSessionState(`leagues.${activeClub.id}.search`, '')
   // Filtrage retardé : les calculs ne tournent pas à chaque frappe, mais une fois la saisie arrêtée.
   const debouncedSearch = useDebouncedValue(search)
-  const [sort, setSort] = useState<LeagueSort>('level')
-  const [desc, setDesc] = useState<boolean | null>(null)
+  const [sort, setSort] = useSessionState<LeagueSort>(`leagues.${activeClub.id}.sort`, 'level')
+  const [desc, setDesc] = useSessionState<boolean | null>(`leagues.${activeClub.id}.desc`, null)
   /** Championnats dépliés (leurs clubs s'affichent sous leur ligne). */
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set())
   /** Club dont l'effectif est affiché dans le volet. */

@@ -30,6 +30,7 @@ import { bestRole, type BestRole } from '@/domain/rating'
 import { matchesSearch } from '@/domain/search'
 import type { Player, PlayerStatus } from '@/domain/types'
 import { loadColumnOrder, saveColumnOrder } from '@/lib/columnPrefs'
+import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
 import { FmImportDialog } from './FmImportDialog'
@@ -106,15 +107,15 @@ function loadVisibility(): VisibilityState {
 }
 
 export function SquadPage({ view }: { view: SquadView }) {
-  const { players, roles } = useStore()
+  const { players, roles, activeClub } = useStore()
   const { t, lang, roleName, money, date } = useI18n()
-  const [search, setSearch] = useState('')
-  const [position, setPosition] = useState<Position | typeof ALL>(ALL)
-  const [status, setStatus] = useState<PlayerStatus | typeof ALL>(ALL)
-  const [ageMax, setAgeMax] = useState('')
-  const [minCa, setMinCa] = useState('')
-  const [minPa, setMinPa] = useState('')
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }])
+  const [search, setSearch] = useSessionState(`squad.${view}.${activeClub.id}.search`, '')
+  const [position, setPosition] = useSessionState<Position | typeof ALL>(`squad.${view}.${activeClub.id}.position`, ALL)
+  const [status, setStatus] = useSessionState<PlayerStatus | typeof ALL>(`squad.${view}.${activeClub.id}.status`, ALL)
+  const [ageMax, setAgeMax] = useSessionState(`squad.${view}.${activeClub.id}.ageMax`, '')
+  const [minCa, setMinCa] = useSessionState(`squad.${view}.${activeClub.id}.minCa`, '')
+  const [minPa, setMinPa] = useSessionState(`squad.${view}.${activeClub.id}.minPa`, '')
+  const [sorting, setSorting] = useSessionState<SortingState>(`squad.${view}.${activeClub.id}.sorting`, [{ id: 'name', desc: false }])
   const [visibility, setVisibility] = useState<VisibilityState>(loadVisibility)
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => loadColumnOrder(ORDER_KEY, DEFAULT_ORDER))
   const colWidths = useColumnWidths(WIDTHS_KEY)

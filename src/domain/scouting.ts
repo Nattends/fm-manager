@@ -340,6 +340,35 @@ export function scoutKey(p: Pick<ScoutPlayer, 'name' | 'birth' | 'nationality'>)
   return `${p.name}|${p.birth.year}-${p.birth.day}|${p.nationality}`
 }
 
+/** Joueur ou club retenu d'une lecture de la base à l'autre : son index, vérifié par son identité. */
+export interface ScoutRef {
+  index: number
+  key: string
+}
+
+/** Joueur désigné par une référence ; ses index changent quand la base est relue, son identité non. */
+export function findScout(db: Pick<ScoutDb, 'players'>, ref: ScoutRef | null): ScoutPlayer | null {
+  if (!ref) return null
+  const same = db.players[ref.index]
+  if (same && scoutKey(same) === ref.key) return same
+  return db.players.find((p) => scoutKey(p) === ref.key) ?? null
+}
+
+const clubKey = (c: ScoutDb['clubs'][number]) => `${c.name}|${c.nation}`
+
+export function scoutClubRef(db: Pick<ScoutDb, 'clubs'>, club: number): ScoutRef {
+  return { index: club, key: clubKey(db.clubs[club]) }
+}
+
+/** Index d'un club désigné par une référence, null s'il n'est plus dans la base. */
+export function findScoutClub(db: Pick<ScoutDb, 'clubs'>, ref: ScoutRef | null): number | null {
+  if (!ref) return null
+  const same = db.clubs[ref.index]
+  if (same && clubKey(same) === ref.key) return ref.index
+  const found = db.clubs.findIndex((c) => clubKey(c) === ref.key)
+  return found >= 0 ? found : null
+}
+
 /** Inverse de `scoutKey` (null si la clé est mal formée). */
 export function parseScoutKey(key: string): Pick<ScoutPlayer, 'name' | 'birth' | 'nationality'> | null {
   const m = /^(.*)\|(\d+)-(\d+)\|([^|]*)$/.exec(key)
