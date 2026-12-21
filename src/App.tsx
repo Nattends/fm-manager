@@ -118,12 +118,9 @@ export default function App() {
     if (at !== null) toast.success(t.dbCopies.restored(formatDateTime(at, lang)))
   }, [t, lang])
 
-  // Rafraîchissement rapide : la page est remontée ensuite (scouting et jeunes relisent leurs données).
+  // Rafraîchissement rapide : la page reste en place, ses données sont remplacées (store, `useScoutDb`).
   const { refreshing, refresh } = useSaveRefresh()
-  const [refreshCount, setRefreshCount] = useState(0)
-  const quickRefresh = async (auto = false) => {
-    if (await refresh(false, auto)) setRefreshCount((n) => n + 1)
-  }
+  const quickRefresh = (auto = false) => refresh(false, auto)
   // relecture automatique quand le jeu réécrit la sauvegarde liée au club
   useSaveWatch(loading || error ? null : activeSave, () => quickRefresh(true))
 
@@ -274,7 +271,7 @@ export default function App() {
                     <Loader2Icon className="size-4 animate-spin" /> {t.common.loading}
                   </div>
                 }>
-                  <ErrorBoundary key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}:${refreshCount}`}>{PAGES[page.sub]()}</ErrorBoundary>
+                  <ErrorBoundary key={`${pageKey(page)}:${activeClub.id}:${activeClub.saveId ?? 'none'}`}>{PAGES[page.sub]()}</ErrorBoundary>
                 </Suspense>
               </AppNavigationContext.Provider>
             )}

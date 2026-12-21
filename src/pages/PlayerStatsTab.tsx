@@ -1,9 +1,9 @@
 import { Loader2Icon } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { EmptyState } from '@/components/layout'
 import { ScoutStats } from '@/components/ScoutStats'
-import { loadScouting } from '@/data/fmSave'
-import { findScoutPlayer, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { useScoutDb } from '@/lib/useScoutDb'
+import { findScoutPlayer, scoutToday } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -13,18 +13,7 @@ export function PlayerStatsTab({ player, subjectsKey }: { player: Player; subjec
   const { t } = useI18n()
   const { activeClub } = useStore()
   const saveId = activeClub.saveId ?? null
-  const [loaded, setLoaded] = useState<{ saveId: number | null; db: ScoutDb | null } | null>(null)
-
-  useEffect(() => {
-    let live = true
-    void loadScouting(saveId)
-      .then((db) => { if (live) setLoaded({ saveId, db }) })
-      .catch(() => { if (live) setLoaded({ saveId, db: null }) })
-    return () => { live = false }
-  }, [saveId])
-
-  // Une ancienne réponse reste en state mais n'est jamais affichée pour une autre sauvegarde.
-  const db = loaded?.saveId === saveId ? loaded.db : undefined
+  const db = useScoutDb(saveId)
   const subjects = useMemo(() => new Set(subjectsKey ? subjectsKey.split('\n') : []), [subjectsKey])
   const scout = useMemo(
     () => (db ? findScoutPlayer(db, player, subjects, scoutToday(db)) : null),

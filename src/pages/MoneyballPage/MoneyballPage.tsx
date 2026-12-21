@@ -22,7 +22,6 @@ import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useFilterBar } from '@/lib/windowMode'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { AbilityMinSelect } from '@/components/ui'
-import { loadScouting, peekScouting } from '@/data/fmSave'
 import { ratingParamsVersion } from '@/domain/rating'
 import { getCachedMoneyballModel, getCachedMoneyballRows, setCachedMoneyballModel, setCachedMoneyballRows } from '@/lib/moneyballCache'
 import { POSITIONS } from '@/domain/positions'
@@ -37,6 +36,7 @@ import type { Player } from '@/domain/types'
 import { setMoneyballSettings, useMoneyballSettings } from '@/lib/scoringParams'
 import { useShortlist } from '@/lib/shortlist'
 import { useValueFormat } from '@/lib/useValueFormat'
+import { useScoutDb } from '@/lib/useScoutDb'
 import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -53,7 +53,8 @@ export function MoneyballPage() {
   const { t, lang, roleName } = useI18n()
   const { players, roles, tactics, activeClub } = useStore()
   const saveId = activeClub.saveId ?? null
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
+  // les calculs portent sur `live` ; la page affiche `db`, la base du dernier classement (voir plus bas)
+  const live = useScoutDb(saveId)
   const [builtModel, setBuiltModel] = useState<{ db: ScoutDb; key: string; model: MoneyballModel } | null>(null)
   const [tacticId, setTacticId] = useSessionState<number | null>(`moneyball.${activeClub.id}.tacticId`, tactics[0]?.id ?? null)
   const [savedSlotId, setSlotId] = useSessionState(`moneyball.${activeClub.id}.slotId`, ALL_SLOTS)
@@ -79,7 +80,7 @@ export function MoneyballPage() {
   const [desc, setDesc] = useSessionState<boolean | null>(`moneyball.${activeClub.id}.desc`, null)
   /** Tri local des colonnes absentes de `MoneyballSort` (`position`, `club`, `slot`) sur les lignes affichées. */
   const [localSort, setLocalSort] = useSessionState<{ key: LocalMoneyballSort; desc: boolean } | null>(`moneyball.${activeClub.id}.localSort`, null)
-  const [selected, setSelected] = useState<MoneyballRow | null>(null)
+  const [picked, setPicked] = useState<{ db: ScoutDb; row: MoneyballRow } | null>(null)
   const [comparing, setComparing] = useState<Player | null>(null)
   const shortlist = useShortlist()
   const valueText = useValueFormat()
@@ -102,44 +103,35 @@ export function MoneyballPage() {
     setHideLoaned(false); setOnlyShortlist(false); setRealistic(true); setOnlyGain(true)
   }
 
-  useEffect(() => {
-    if (db !== undefined) return
-    let cancelled = false
-    loadScouting(saveId)
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
-    return () => { cancelled = true }
-  }, [db, saveId])
-
-  const today = useMemo(() => (db ? scoutToday(db) : null), [db])
+  const liveToday = useMemo(() => (live ? scoutToday(live) : null), [live])
   // mêmes rôles que la meilleure note du Scouting : rôles avec ballon et rôles perso
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const modelKey = useMemo(
     () => `${ratingParamsVersion()}|${bestRoles.map((r) => `${r.id}:${JSON.stringify(r.weights)}`).join('|')}|${modelParamsKey(modelParams)}`,
     [bestRoles, modelParams])
   // cache mémoire : instantané au retour sur l'onglet, vidé uniquement quand la sauvegarde est rafraîchie
-  const cachedModel = db ? getCachedMoneyballModel(db, modelKey) : null
-  const model = cachedModel ?? (builtModel && builtModel.db === db && builtModel.key === modelKey ? builtModel.model : null)
+  const cachedModel = live ? getCachedMoneyballModel(live, modelKey) : null
+  const liveModel = cachedModel ?? (builtModel && builtModel.db === live && builtModel.key === modelKey ? builtModel.model : null)
   const modelArgs = useMemo(() => ({ modelKey, roles: bestRoles, params: modelParams }), [modelKey, bestRoles, modelParams])
   // apprentissage du marché (≈ 1 s sur une base complète, dans le worker) : seulement si absent du cache
   useEffect(() => {
-    if (!db || !today || model) return
+    if (!live || !liveToday || liveModel) return
     let cancelled = false
-    computeModel(db, today, modelArgs)
+    computeModel(live, liveToday, modelArgs)
       .then((m) => {
-        setCachedMoneyballModel(db, modelArgs.modelKey, m)
-        if (!cancelled) setBuiltModel({ db, key: modelArgs.modelKey, model: m })
+        setCachedMoneyballModel(live, modelArgs.modelKey, m)
+        if (!cancelled) setBuiltModel({ db: live, key: modelArgs.modelKey, model: m })
       })
       .catch((e) => { if (!cancelled) toast.error(String(e)) })
     return () => { cancelled = true }
-  }, [db, today, model, modelArgs])
+  }, [live, liveToday, liveModel, modelArgs])
 
   const tactic = tactics.find((tc) => tc.id === tacticId) ?? tactics[0] ?? null
   const team = useMemo(() => (tactic ? teamSlots(tactic.slots, players, roles) : []), [tactic, players, roles])
   // poste retenu absent de la tactique (modifiée depuis) : tous les postes
   const slotId = team.some((s) => s.slotId === savedSlotId) ? savedSlotId : ALL_SLOTS
-  const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
-  const reach = useMemo(() => (model ? reachOf(model.clubLevels, ownClub, players, evalParams) : null), [model, ownClub, players, evalParams])
+  const liveOwnClub = useMemo(() => (live ? squadClubIndex(live, players) : -1), [live, players])
+  const reach = useMemo(() => (liveModel ? reachOf(liveModel.clubLevels, liveOwnClub, players, evalParams) : null), [liveModel, liveOwnClub, players, evalParams])
   const slotText = (s: TeamSlot) => `${t.positions[s.ip.position]} · ${roleName(s.ip.role)}`
 
   const filters = useDeferredValue(useMemo(() => {
@@ -150,10 +142,10 @@ export function MoneyballPage() {
     return {
       search, slotId: slotId === ALL_SLOTS ? null : slotId, minAge: num(minAge), maxAge: num(maxAge),
       minCa: num(minCa), minPa: num(minPa),
-      maxFee: parseValueFilter(maxFee), maxWage: parseWageFilter(maxWage), hideLoaned, onlyGain, ownClub, reach: realistic ? reach : null,
+      maxFee: parseValueFilter(maxFee), maxWage: parseWageFilter(maxWage), hideLoaned, onlyGain, ownClub: liveOwnClub, reach: realistic ? reach : null,
       only: onlyShortlist ? shortlist.keys : null,
     }
-  }, [search, slotId, minAge, maxAge, minCa, minPa, maxFee, maxWage, hideLoaned, onlyGain, ownClub, realistic, reach, onlyShortlist, shortlist.keys]))
+  }, [search, slotId, minAge, maxAge, minCa, minPa, maxFee, maxWage, hideLoaned, onlyGain, liveOwnClub, realistic, reach, onlyShortlist, shortlist.keys]))
   // partie lente (toute la base notée sur chaque poste) : mise en cache en mémoire tant que la sauvegarde n'est pas rafraîchie
   const evalCacheKey = useMemo(() => {
     const teamSig = team.map((s) => `${s.slotId}:${s.ip.role.id}:${s.oop.role.id}:${s.starter.toFixed(2)}:${s.backup.toFixed(2)}`).join('|')
@@ -162,35 +154,46 @@ export function MoneyballPage() {
     return `${modelKey}|${activeClub.id}|${tactic?.id ?? ''}|${teamSig}|${filterSig}|${JSON.stringify({ ...evalParams, weights: null })}`
   }, [modelKey, activeClub.id, tactic?.id, team, filters, evalParams])
   // évaluation en Rust (lignes gardées là-bas) ; l'ancien résultat reste affiché (atténué) pendant le calcul
-  const [evaluated, setEvaluated] = useState<{ key: string; ev: Evaluated } | null>(null)
-  const cachedEv = db ? getCachedMoneyballRows(db, evalCacheKey) : null
+  const [evaluated, setEvaluated] = useState<{ db: ScoutDb; key: string; ev: Evaluated } | null>(null)
+  const cachedEv = live ? getCachedMoneyballRows(live, evalCacheKey) : null
   useEffect(() => {
-    if (!db || !model || !today || !team.length || cachedEv) return
+    if (!live || !liveModel || !liveToday || !team.length || cachedEv) return
     let cancelled = false
-    computeRows(db, model, modelArgs, team, filters, today, evalParams, evalCacheKey)
+    computeRows(live, liveModel, modelArgs, team, filters, liveToday, evalParams, evalCacheKey)
       .then((computed) => {
-        setCachedMoneyballRows(db, evalCacheKey, computed)
-        if (!cancelled) setEvaluated({ key: evalCacheKey, ev: computed })
+        setCachedMoneyballRows(live, evalCacheKey, computed)
+        if (!cancelled) setEvaluated({ db: live, key: evalCacheKey, ev: computed })
       })
       .catch((e) => { if (!cancelled) toast.error(String(e)) })
     return () => { cancelled = true }
-  }, [db, model, today, team, filters, evalParams, evalCacheKey, cachedEv, modelArgs])
-  const ev = !team.length ? null : cachedEv ?? evaluated?.ev ?? null
+  }, [live, liveModel, liveToday, team, filters, evalParams, evalCacheKey, cachedEv, modelArgs])
+  const ev = !team.length ? null : cachedEv ?? (evaluated?.db === live ? evaluated?.ev : null) ?? null
   // tri et poids : classement des lignes évaluées (quelques millisecondes), seules les lignes affichées reviennent
   const rank = useDeferredValue(useMemo(() => ({ weights, sort, desc, limit: LIMIT }), [weights, sort, desc]))
-  const [ranked, setRanked] = useState<{ ev: Evaluated; rank: MoneyballRank; result: { rows: MoneyballRow[]; total: number } } | null>(null)
+  const [ranked, setRanked] = useState<{ db: ScoutDb; model: MoneyballModel; ev: Evaluated; rank: MoneyballRank; result: { rows: MoneyballRow[]; total: number } } | null>(null)
   useEffect(() => {
-    if (!ev) return
+    if (!live || !liveModel || !ev) return
     let cancelled = false
     rankEvaluated(ev, rank)
-      .then((result) => { if (!cancelled) setRanked({ ev, rank, result }) })
+      .then((result) => { if (!cancelled) setRanked({ db: live, model: liveModel, ev, rank, result }) })
       .catch((e) => { if (!cancelled) toast.error(String(e)) })
     return () => { cancelled = true }
-  }, [ev, rank])
-  const result = ev ? ranked?.result ?? null : null
+  }, [live, liveModel, ev, rank])
+  // après une relecture, l'ancien classement reste affiché avec sa base et son modèle jusqu'au nouveau
+  const view = live && team.length ? ranked : null
+  const result = view?.result ?? null
+  const db = view?.db ?? live
+  const model = view?.model ?? liveModel
+  const today = useMemo(() => (db ? scoutToday(db) : null), [db])
+  const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const stale = (!cachedEv && evaluated !== null && evaluated.key !== evalCacheKey) || (ranked !== null && ranked.ev !== ev)
   // la ligne sélectionnée suit les nouveaux calculs (poids, poste visé…)
-  const current = selected && result ? result.rows.find((r) => r.player.index === selected.player.index) ?? selected : selected
+  const same = (r: MoneyballRow) => picked !== null
+    && (picked.db === db ? r.player.index === picked.row.player.index : scoutKey(r.player) === scoutKey(picked.row.player))
+  const current = picked && (result?.rows.find(same) ?? (picked.db === db ? picked.row : null))
+  // base relue : la sélection passe à la nouvelle ligne du joueur (abandonnée s'il n'est plus classé)
+  if (picked && db && picked.db !== db) setPicked(current && { db, row: current })
+  const setSelected = (row: MoneyballRow | null) => setPicked(row && db ? { db, row } : null)
   const selectedPlayer = useMemo(() => (db && today && current ? scoutAsPlayer(current.player, db, today) : null), [db, today, current])
   const selectedHistory = usePlayerHistory({ subject: current ? scoutKey(current.player) : null })
 

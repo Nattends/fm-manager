@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, Loader2Icon } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,7 +11,7 @@ import { SectionTitle } from '@/components/layout'
 import { RoleSelect } from '@/components/RoleSelect'
 import { PlayerAvatar, RatingBadge } from '@/components/ui'
 import { scoreColor } from '@/components/styles'
-import { loadScouting } from '@/data/fmSave'
+import { useScoutDb } from '@/lib/useScoutDb'
 import { moneyballDescending } from '@/domain/moneyball'
 import { allRoleRatings } from '@/domain/rating'
 import {
@@ -19,7 +19,7 @@ import {
   type ReplacementSortKey, type TacticTarget, type TargetPart, type TargetRating,
 } from '@/domain/replacements'
 import { useMoneyballReplacements } from '@/lib/useMoneyballReplacements'
-import { clubName, scoutAsPlayer, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { clubName, scoutAsPlayer, scoutToday } from '@/domain/scouting'
 import { toggleSort, type SortState } from '@/domain/tableSort'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useI18n } from '@/i18n'
@@ -70,15 +70,7 @@ export function ReplacementsTab({ player, onCompare }: { player: Player; onCompa
   const [hideLoaned, setHideLoaned] = useState(false)
   const [squadSort, setSquadSort] = useState<SortState<ReplacementSortKey>>({ key: 'rating', desc: true })
   const [dbSort, setDbSort] = useState<SortState<ReplacementSortKey>>({ key: 'score', desc: true })
-  const [db, setDb] = useState<ScoutDb | null | undefined>(undefined)
-
-  useEffect(() => {
-    let cancelled = false
-    loadScouting(saveId)
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch(() => { if (!cancelled) setDb(null) })
-    return () => { cancelled = true }
-  }, [saveId])
+  const db = useScoutDb(saveId)
 
   const own = parts ? rateTarget(player, parts) : null
   const squadRows = useMemo(() => (parts ? squadReplacements(player, players, parts) : []), [player, players, parts])

@@ -29,6 +29,15 @@ export function saveYouth(path: string, clubId: number): Promise<YouthPlayer[]> 
 let scoutingScope: number | null | undefined = undefined
 let scouting: Promise<ScoutDb | null> | null = null
 let scoutingResolved: ScoutDb | null | undefined = undefined
+/** Prévenus quand la base d'une sauvegarde vient d'être relue. */
+const listeners = new Set<(saveId: number | null) => void>()
+
+/** S'abonne aux relectures de la base de scouting ; renvoie la fonction de désabonnement. */
+export function onScoutingChange(listener: (saveId: number | null) => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
 /** Octets bruts de chaque base décodée (le calcul Moneyball les décode à nouveau dans un worker). */
 const scoutingBytes = new WeakMap<ScoutDb, Uint8Array>()
 
@@ -60,6 +69,7 @@ export async function refreshScouting(
   scouting = null
   scoutingResolved = undefined
   clearMoneyballCache()
+  for (const l of listeners) l(scope.saveId)
   return n
 }
 

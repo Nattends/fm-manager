@@ -9,20 +9,19 @@ import { Flag } from '@/components/Nationality'
 import { ReorderableTh } from '@/components/ReorderableColumns'
 import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
 import { scoreColor, scoreText } from '@/components/styles'
-import { loadScouting, peekScouting } from '@/data/fmSave'
 import {
-  allLeagueClubs, autoExpandLeagues, clubLeague, LEAGUE_MIN_CLUBS, leagueDescending, leagueLabel, leagueTable, searchLeaguesAndClubs, sortLeagueClubs, sortLeagues,
+  allLeagueClubs, autoExpandLeagues, clubLeague, LEAGUE_MIN_CLUBS, leagueDescending, leagueLabel, leagueTable, remapLeagues, searchLeaguesAndClubs, sortLeagueClubs, sortLeagues,
   type LeagueClubRow, type LeagueRow, type LeagueSort,
 } from '@/domain/leagues'
 import { clubLevels, leagueFactor, leagueTier, squadClubIndex } from '@/domain/moneyball'
 import { nationName } from '@/domain/nationalities'
-import { bestScores, type ScoutDb } from '@/domain/scouting'
+import { bestScores, findScoutClub, scoutClubRef } from '@/domain/scouting'
 import { clubScores } from '@/lib/moneyballCache'
-import { useBestScoresReady } from '@/lib/fastRating'
 import { useMoneyballSettings } from '@/lib/scoringParams'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
+import { useRatedScoutDb } from '@/lib/useScoutDb'
 import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -41,7 +40,9 @@ export function LeaguesPage() {
   const { pendingClubSquad, clearClubSquadRequest } = useAppNavigation()
   const saveId = activeClub.saveId ?? null
   const params = useMoneyballSettings()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
+  // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
+  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const db = useRatedScoutDb(saveId, bestRoles)
   const [search, setSearch] = useSessionState(`leagues.${activeClub.id}.search`, '')
   // Filtrage retardé : les calculs ne tournent pas à chaque frappe, mais une fois la saisie arrêtée.
   const debouncedSearch = useDebouncedValue(search)
@@ -54,6 +55,15 @@ export function LeaguesPage() {
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const fixedTable = colWidths.tableProps(COLUMNS)
   const { hidden, toggle: toggleHidden, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, COLUMNS)
+  // base relue : les index changent, on retrouve les mêmes championnats et le même club
+  const [indexedDb, setIndexedDb] = useState(db)
+  if (db && db !== indexedDb) {
+    setIndexedDb(db)
+    if (indexedDb) {
+      setOpen(remapLeagues(indexedDb, db, open))
+      setSquadClub(squadClub === null ? null : findScoutClub(db, scoutClubRef(indexedDb, squadClub)))
+    }
+  }
   const handledClubRequest = useRef<string | null>(null)
   const requestedClub = useMemo(() => {
     if (!db || !pendingClubSquad) return null
@@ -61,15 +71,6 @@ export function LeaguesPage() {
     return index >= 0 ? index : null
   }, [db, pendingClubSquad])
   const selectedSquadClub = requestedClub ?? squadClub
-
-  useEffect(() => {
-    if (db !== undefined) return
-    let cancelled = false
-    loadScouting(saveId)
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
-    return () => { cancelled = true }
-  }, [db, saveId])
 
   useEffect(() => {
     if (!pendingClubSquad || requestedClub !== null) {
@@ -82,12 +83,9 @@ export function LeaguesPage() {
     toast.error(t.leagues.clubNotFound(pendingClubSquad))
   }, [db, pendingClubSquad, requestedClub, clearClubSquadRequest, t])
 
-  // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
-  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
-  const ready = useBestScoresReady(db, bestRoles)
-  const scores = useMemo(() => (db && ready ? clubScores(db, bestRoles).scores : null), [db, bestRoles, ready])
+  const scores = useMemo(() => (db ? clubScores(db, bestRoles).scores : null), [db, bestRoles])
   // rôle de la meilleure note de chaque joueur (effectif d'un club)
-  const best = useMemo(() => (db && ready ? bestScores(db, bestRoles).best : null), [db, bestRoles, ready])
+  const best = useMemo(() => (db ? bestScores(db, bestRoles).best : null), [db, bestRoles])
   const levels = useMemo(
     () => (db && scores ? clubLevels(db, scores, params.clubTop, params.clubMinPlayers) : null),
     [db, scores, params.clubTop, params.clubMinPlayers])
@@ -168,7 +166,7 @@ export function LeaguesPage() {
     })
   }
 
-  if (db === undefined || !ready) {
+  if (db === undefined) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db) {
@@ -269,7 +267,7 @@ export function LeaguesPage() {
       <DetailPane open={selectedSquadClub !== null} onClose={closeSquadClub} closeLabel={t.common.close} resizeLabel={t.common.resizePane}
         widthClass="w-[34rem] 2xl:w-[46rem]">
         {selectedSquadClub !== null && best && scores && (
-          <ClubSquadPanel key={selectedSquadClub} db={db} club={selectedSquadClub} roles={bestRoles} scores={scores} best={best}
+          <ClubSquadPanel key={scoutClubRef(db, selectedSquadClub).key} db={db} club={selectedSquadClub} roles={bestRoles} scores={scores} best={best}
             level={levels?.[selectedSquadClub] ?? NaN}
             gap={levels && !Number.isNaN(levels[selectedSquadClub]) && !Number.isNaN(ownClubLevel) && selectedSquadClub !== ownClub ? levels[selectedSquadClub] - ownClubLevel : null}
             league={(() => { const l = clubLeague(db, selectedSquadClub); return l >= 0 ? leagueLabel(db.leagues[l]) : '' })()} />

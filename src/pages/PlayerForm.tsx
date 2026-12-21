@@ -13,6 +13,7 @@ import { NationalityPicker } from '@/components/Nationality'
 import { attrColor, familiarityFill } from '@/components/styles'
 import { ATTRIBUTE_GROUP_IDS, attributesOf, type AttributeKey } from '@/domain/attributes'
 import { FAMILIARITY_LEVELS, POSITION_GRID, type Position } from '@/domain/positions'
+import { mergeEdits } from '@/domain/playerEdits'
 import type { Foot, NewPlayer, Player, PlayerStatus } from '@/domain/types'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -37,6 +38,8 @@ export function PlayerForm({ player, onClose, onSaved }: { player?: Player; onCl
   const { savePlayer } = useStore()
   const { t } = useI18n()
   const [draft, setDraft] = useState<NewPlayer>(player ?? EMPTY)
+  /** Fiche à l'ouverture : la sauvegarde peut être relue pendant la saisie. */
+  const [initial] = useState(player)
   const [showAttrs, setShowAttrs] = useState(player ? Object.keys(player.attributes).length > 0 : false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -64,7 +67,7 @@ export function PlayerForm({ player, onClose, onSaved }: { player?: Player; onCl
     if (Object.keys(draft.positions).length === 0) return setError(t.player.positionRequired)
     setSaving(true)
     try {
-      const saved = await savePlayer({ ...draft, name: draft.name.trim() })
+      const saved = await savePlayer({ ...(initial && player ? mergeEdits(initial, draft, player) : draft), name: draft.name.trim() })
       onSaved?.(saved)
       onClose()
     } catch (err) {

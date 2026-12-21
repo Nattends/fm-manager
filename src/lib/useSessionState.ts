@@ -4,8 +4,8 @@ import { useCallback, useState } from 'react'
 const memory = new Map<string, unknown>()
 
 /**
- * Comme `useState`, mais la valeur survit au démontage de la page : changer d'onglet ou relire la sauvegarde (qui
- * remonte la page) ne fait plus perdre les filtres. Rien n'est écrit sur le disque : l'appli redémarre sans filtre.
+ * Comme `useState`, mais la valeur survit au démontage de la page : changer d'onglet ne fait pas perdre les
+ * filtres. Rien n'est écrit sur le disque : l'appli redémarre sans filtre.
  * `key` contient l'identifiant du club : chaque club garde ses filtres. La clé ne doit pas changer tant que le
  * composant est monté (les pages sont remontées au changement de club).
  */

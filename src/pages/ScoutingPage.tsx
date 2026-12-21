@@ -26,7 +26,7 @@ import { formatStat, isSeasonStat, SEASON_STATS, seasonStat, type SeasonStat } f
 import { useValueFormat } from '@/lib/useValueFormat'
 import { RoleSelect } from '@/components/RoleSelect'
 import { Ability, AbilityMinSelect, AvgRating, RatingBadge } from '@/components/ui'
-import { loadScouting, peekScouting, refreshScouting } from '@/data/fmSave'
+import { refreshScouting } from '@/data/fmSave'
 import { moveColumn } from '@/domain/columnLayout'
 import { ageAt, isoDate, type GameDate } from '@/domain/fmSave'
 import { nationalityLabel } from '@/domain/nationalities'
@@ -40,6 +40,7 @@ import type { Player, RoleDefinition } from '@/domain/types'
 import { loadColumnLayout, saveColumnLayout } from '@/lib/columnPrefs'
 import { useShortlist } from '@/lib/shortlist'
 import { lastSavePath } from '@/lib/saveLink'
+import { useScoutDb } from '@/lib/useScoutDb'
 import { useSessionState } from '@/lib/useSessionState'
 import { useI18n } from '@/i18n'
 import { useStore } from '@/store'
@@ -171,7 +172,11 @@ export function ScoutingPage() {
   const { t, lang, roleName } = useI18n()
   const { roles, activeClub, activeSave, linkClubToSave } = useStore()
   const saveId = activeClub.saveId ?? null
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
+  const live = useScoutDb(saveId)
+  // recherche calculée en Rust (repli TypeScript) ; le résultat précédent reste affiché pendant le calcul
+  const [found, setFound] = useState<{ db: ScoutDb; result: { rows: ScoutRow[]; total: number } } | null>(null)
+  // base affichée : celle du résultat affiché (après une relecture, l'ancienne jusqu'à la fin de la recherche)
+  const db = live && found ? found.db : live
   const [reading, setReading] = useState(false)
   const [search, setSearch] = useSessionState(`scouting.${activeClub.id}.search`, '')
   const [positions, setPositions] = useSessionState<Position[]>(`scouting.${activeClub.id}.positions`, [])
@@ -215,15 +220,6 @@ export function ScoutingPage() {
     setMinCa(''); setMaxCa(''); setMinPa(''); setMaxPa(''); setNationality(''); setClub(''); setClubNation(''); setMinMinutes(''); setHideLoaned(false)
   }
 
-  useEffect(() => {
-    if (db !== undefined) return
-    let cancelled = false
-    loadScouting(saveId)
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
-    return () => { cancelled = true }
-  }, [db, saveId])
-
   /** Première base : lit la sauvegarde liée au club actif, ou en demande une. */
   const build = async () => {
     let targetSave = activeSave
@@ -235,7 +231,6 @@ export function ScoutingPage() {
     setReading(true)
     try {
       await refreshScouting(targetSave.path, { saveId: targetSave.id, clubId: activeClub.id })
-      setDb(await loadScouting(targetSave.id))
     } catch (e) {
       toast.error(t.settings.refreshFailed(String(e)))
     } finally {
@@ -293,15 +288,13 @@ export function ScoutingPage() {
   /** Clic sur `positions` : trie les lignes chargées selon le poste principal dans `POSITIONS` (inconnus en dernier). */
   const sortByPositions = () => setPositionsSort((prev) => (prev === 'asc' ? 'desc' : 'asc'))
   const valueText = useValueFormat()
-  // recherche calculée en Rust (repli TypeScript) ; le résultat précédent reste affiché pendant le calcul
-  const [found, setFound] = useState<{ db: ScoutDb; result: { rows: ScoutRow[]; total: number } } | null>(null)
   useEffect(() => {
-    if (!db || !today) return
+    if (!live) return
     let cancelled = false
-    void searchScoutsFast(db, filters, today, t.scouting.free).then((result) => { if (!cancelled) setFound({ db, result }) })
+    void searchScoutsFast(live, filters, scoutToday(live), t.scouting.free).then((result) => { if (!cancelled) setFound({ db: live, result }) })
     return () => { cancelled = true }
-  }, [db, today, filters, t])
-  const result = found && found.db === db ? found.result : null
+  }, [live, filters, t])
+  const result = live ? found?.result ?? null : null
   const displayRows = useMemo(() => {
     if (!result) return []
     if (!positionsSort) return result.rows

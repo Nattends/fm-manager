@@ -1,9 +1,8 @@
 import { ChevronsUpDownIcon, Loader2Icon } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useValueFormat } from '@/lib/useValueFormat'
-import { useBestScoresReady } from '@/lib/fastRating'
+import { useRatedScoutDb } from '@/lib/useScoutDb'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,7 +10,6 @@ import { ClubLogo } from '@/components/ClubLogo'
 import { Flag } from '@/components/Nationality'
 import { EmptyState, PageHeader, SectionTitle } from '@/components/layout'
 import { scoreColor } from '@/components/styles'
-import { loadScouting, peekScouting } from '@/data/fmSave'
 import { clubReport, searchClubs, type ClubReport } from '@/domain/clubCompare'
 import type { LineupSlot, RatedPlayer } from '@/domain/lineup'
 import { squadClubIndex } from '@/domain/moneyball'
@@ -32,29 +30,19 @@ export function ClubComparePage() {
   const { players, roles, tactics, activeClub } = useStore()
   const saveId = activeClub.saveId ?? null
   const valueText = useValueFormat()
-  const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
+  // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire
+  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
+  const db = useRatedScoutDb(saveId, bestRoles)
   const [tacticId, setTacticId] = useSessionState<number | null>(`clubs.${activeClub.id}.tacticId`, tactics[0]?.id ?? null)
   const [refA, setRefA] = useSessionState<ScoutRef | null>(`clubs.${activeClub.id}.a`, null)
   const [refB, setRefB] = useSessionState<ScoutRef | null>(`clubs.${activeClub.id}.b`, null)
   const clubA = useMemo(() => (db ? findScoutClub(db, refA) : null), [db, refA])
   const clubB = useMemo(() => (db ? findScoutClub(db, refB) : null), [db, refB])
 
-  useEffect(() => {
-    if (db !== undefined) return
-    let cancelled = false
-    loadScouting(saveId)
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch((e) => { if (!cancelled) { setDb(null); toast.error(String(e)) } })
-    return () => { cancelled = true }
-  }, [db, saveId])
-
   const today = useMemo(() => (db ? scoutToday(db) : null), [db])
-  // meilleure note de chaque joueur : rôles avec ballon et rôles perso (comme le Scouting), mis en cache en mémoire
-  const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
-  const ready = useBestScoresReady(db, bestRoles)
   const { scores, levels, order } = useMemo(
-    () => (db && ready ? clubScores(db, bestRoles) : { scores: null, levels: null, order: [] as number[] }),
-    [db, bestRoles, ready])
+    () => (db ? clubScores(db, bestRoles) : { scores: null, levels: null, order: [] as number[] }),
+    [db, bestRoles])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
   const a = clubA ?? (ownClub >= 0 ? ownClub : null)
 
@@ -67,7 +55,7 @@ export function ClubComparePage() {
     () => (db && today && scores && tactic && clubB !== null ? clubReport(db, clubB, tactic.slots, roles, today, (p) => scores[-p.id - 1] ?? 0) : null),
     [db, today, scores, tactic, roles, clubB])
 
-  if (db === undefined || !ready) {
+  if (db === undefined) {
     return <div className="flex items-center gap-2 p-6 text-muted-foreground"><Loader2Icon className="size-4 animate-spin" />{t.common.loading}</div>
   }
   if (!db || !levels) {

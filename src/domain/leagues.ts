@@ -328,3 +328,21 @@ export function sortLeagues(rows: readonly LeagueRow[], sort: LeagueSort, desc =
   }
   return [...rows].sort(cmp[sort])
 }
+
+/** Identité de chaque championnat, indépendante de son index ; les groupes d'une même règle sont numérotés. */
+function leagueKeys(db: Pick<ScoutDb, 'leagues'>): string[] {
+  const seen = new Map<string, number>()
+  return db.leagues.map((l) => {
+    const key = `${l.nation}|${l.rule}`
+    const n = seen.get(key) ?? 0
+    seen.set(key, n + 1)
+    return `${key}|${n}`
+  })
+}
+
+/** Mêmes championnats dans une base relue (ceux qui ont disparu sont retirés). */
+export function remapLeagues(from: Pick<ScoutDb, 'leagues'>, to: Pick<ScoutDb, 'leagues'>, leagues: ReadonlySet<number>): Set<number> {
+  const keys = leagueKeys(from)
+  const index = new Map(leagueKeys(to).map((k, i) => [k, i]))
+  return new Set([...leagues].flatMap((l) => index.get(keys[l]) ?? []))
+}

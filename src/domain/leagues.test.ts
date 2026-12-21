@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allLeagueClubs, autoExpandLeagues, clubLeague, clubLeagueLevel, leagueClubs, leagueLabel, leagueLevels, leagueName,
+  allLeagueClubs, autoExpandLeagues, clubLeague, clubLeagueLevel, leagueClubs, leagueLabel, leagueLevels, leagueName, remapLeagues,
   leagueSearchTexts, leagueTable, searchLeaguesAndClubs, sortLeagueClubs, sortLeagues, type LeagueSearchResult,
 } from './leagues'
 
@@ -218,5 +218,14 @@ describe('championnats', () => {
     const many = new Map([[0, new Set(Array.from({ length: 41 }, (_, i) => i))]])
     expect(autoExpandLeagues(hits(many), 40).size).toBe(0)
     expect([...autoExpandLeagues(hits(many), 41)]).toEqual([0])
+  })
+})
+
+describe('remapLeagues', () => {
+  const league = (rule: string, nation = 'it') => ({ rule, nation, fullName: '', shortName: '', group: 0 })
+  it('retrouve les mêmes championnats, groupes compris, dans une base relue', () => {
+    const from = { leagues: [league('a'), league('c'), league('c'), league('gone')] }
+    const to = { leagues: [league('new'), league('c'), league('c'), league('a'), league('a', 'fr')] }
+    expect(remapLeagues(from, to, new Set([0, 2, 3]))).toEqual(new Set([3, 2]))
   })
 })

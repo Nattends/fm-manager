@@ -13,7 +13,7 @@ import { Flag } from '@/components/Nationality'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { ReorderableTh } from '@/components/ReorderableColumns'
 import { Ability, AvgRating, RatingBadge } from '@/components/ui'
-import { saveYouth, scanSave } from '@/data/fmSave'
+import { onScoutingChange, saveYouth, scanSave } from '@/data/fmSave'
 import { FM_NATIONS, pickSaveClub, saveFields, todayGameDate, youthTeamLabels, type GameDate, type YouthPlayer } from '@/domain/fmSave'
 import type { Position } from '@/domain/positions'
 import { ratingParamsVersion, rolesForPlayer } from '@/domain/rating'
@@ -88,14 +88,22 @@ export function YouthPage() {
   const [loading, setLoading] = useState(() => !!savePath && !(cacheKey && getCachedYouth<YouthRow[]>(cacheKey)))
   const [savedTeam, setTeam] = useSessionState(`youth.${activeClub.id}.team`, 'all')
   const [sort, setSort] = useSessionState<SortState<YouthSortKey>>(`youth.${activeClub.id}.sort`, { key: 'rating', desc: true })
-  const [selected, setSelected] = useState<Player | null>(null)
-  const selectedHistory = usePlayerHistory({ subject: rows?.find((r) => r.player.id === selected?.id)?.subject ?? null })
+  // identité, et non numéro de ligne : elle reste valable quand la sauvegarde est relue
+  const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
+  const selected = rows?.find((r) => r.subject === selectedSubject)?.player ?? null
+  const setSelected = (p: Player | null) => setSelectedSubject(rows?.find((r) => r.player === p)?.subject ?? null)
+  const selectedHistory = usePlayerHistory({ subject: selectedSubject })
   const [comparing, setComparing] = useState<Player | null>(null)
   const colWidths = useColumnWidths(WIDTHS_KEY)
   const fixedTable = colWidths.tableProps(COLUMNS)
   const { hidden, toggle, isHidden, hiddenList } = useHiddenColumns(HIDDEN_KEY, COLUMNS)
 
   const [reloads, setReloads] = useState(0)
+  // sauvegarde relue (cache vidé) : les équipes sont relues, les anciennes restent affichées en attendant
+  useEffect(() => onScoutingChange(() => {
+    setLoading(true)
+    setReloads((n) => n + 1)
+  }), [])
   useEffect(() => {
     if (!savePath || !cacheKey) return
     const cached = getCachedYouth<YouthRow[]>(cacheKey)

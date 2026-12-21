@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon, Loader2Icon, RefreshCwIcon, SearchIcon, UserPlusIcon } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -16,12 +16,12 @@ import { SectionTitle } from '@/components/layout'
 import { RoleSelect } from '@/components/RoleSelect'
 import { Ability, AvgRating, PlayerAvatar, RatingBadge } from '@/components/ui'
 import { attrColor } from '@/components/styles'
-import { loadScouting } from '@/data/fmSave'
+import { useScoutDb } from '@/lib/useScoutDb'
 import { attributesOf, FIRST_SET_PIECE, type AttributeGroup } from '@/domain/attributes'
 import { compareAttributes, compareRoles, countBetter, searchByName, type Side } from '@/domain/compare'
 import { POSITIONS } from '@/domain/positions'
 import { bestRole, rateRole } from '@/domain/rating'
-import { scoutAsPlayer, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { scoutAsPlayer, scoutToday } from '@/domain/scouting'
 import { matchesSearch } from '@/domain/search'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useI18n } from '@/i18n'
@@ -51,20 +51,11 @@ function PlayerPicker({ source, roles, onPick, children }: {
   children: ReactNode
 }) {
   const { t } = useI18n()
-  const { players } = useStore()
+  const { players, activeClub } = useStore()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<CompareSource>(source)
   const [query, setQuery] = useState('')
-  const [db, setDb] = useState<ScoutDb | null | undefined>(undefined)
-
-  useEffect(() => {
-    if (!open || tab !== 'database' || db !== undefined) return
-    let cancelled = false
-    loadScouting()
-      .then((d) => { if (!cancelled) setDb(d) })
-      .catch(() => { if (!cancelled) setDb(null) })
-    return () => { cancelled = true }
-  }, [open, tab, db])
+  const db = useScoutDb(activeClub.saveId ?? null, open && tab === 'database')
 
   // listes calculées seulement à l'ouverture (meilleure note de chaque joueur proposé)
   const clubRows = open && tab === 'club'

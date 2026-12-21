@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Backup } from '../../src/data/dataSource'
 import { SECTIONS, NAV } from '../../src/domain/navigation'
-import { filledDb, SCOUTING } from './data'
+import { syntheticScouting } from '../../src/domain/parity/syntheticDb'
+import { filledDb, SAVE_PATH, SCOUTING } from './data'
 import { base64, defaultHandlers, Harness, settled } from './harness'
 
 let harness: Harness
@@ -120,6 +121,111 @@ describe('données, de l’interface à la base', () => {
       await page.getByText(/not a valid FM27 Manager backup/).waitFor()
       expect(calls).not.toContain('db_copy_before_import')
       expect(await env.source.listPlayers()).toEqual(before)
+    } finally {
+      await close()
+    }
+  })
+})
+
+describe('relecture de la sauvegarde', () => {
+  /** Appli dont le bouton « Refresh » relit la sauvegarde, avec la base de scouting donnée. */
+  async function refreshable() {
+    const { env, handlers } = await app()
+    let scouting = SCOUTING
+    Object.assign(handlers, {
+      fm_save_stamp: () => ({ size: 1, modified: 1 }),
+      fm_save_scan: () => ({
+        manager: 'M', managedClubId: 1, gameDate: { day: 200, year: 2027 }, totalPlayers: 2000,
+        clubs: [{ id: 1, name: 'FC Parité', shortName: 'Parité', nation: 139, players: 28 }],
+      }),
+      fm_save_players: () => [],
+      fm_save_youth: () => [],
+      fm_scout_refresh: (a: Record<string, unknown>) => { expect(a.path).toBe(SAVE_PATH); return 2000 },
+      fm_scout_data: () => base64(scouting),
+      // les joueurs absents de cette sauvegarde simulée sont gardés
+      'plugin:dialog|message': () => 'Cancel',
+    })
+    return { env, handlers, use: (bytes: Uint8Array) => { scouting = bytes } }
+  }
+  const refresh = async (page: import('playwright-core').Page, calls: string[]) => {
+    const loads = () => calls.filter((c) => c === 'fm_scout_data').length
+    const before = loads()
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await expect.poll(loads, { timeout: 20_000 }).toBeGreaterThan(before)
+    await page.getByText(/scouting/i).first().waitFor()
+    await page.waitForTimeout(500)
+    await settled(page)
+  }
+  /** Zone défilante du tableau, marquée pour vérifier qu'elle n'a pas été recréée. */
+  const mark = (page: import('playwright-core').Page) => page.evaluate(() => {
+    const box = document.querySelector('main table')!.closest('.overflow-auto, .overflow-y-auto') as HTMLElement & { marked?: boolean }
+    box.marked = true
+    box.scrollTop = 300
+    return box.scrollTop
+  })
+  const marked = (page: import('playwright-core').Page) => page.evaluate(() => {
+    const box = document.querySelector('main table')!.closest('.overflow-auto, .overflow-y-auto') as HTMLElement & { marked?: boolean }
+    return box.marked ? box.scrollTop : 'recréé'
+  })
+
+  it.each(['recruit/scouting', 'recruit/moneyball'])('%s : tableau, défilement et fiche restent en place', async (name) => {
+    const { handlers, use } = await refreshable()
+    const { page, problems, calls, close } = await harness.open(handlers, name, 1920)
+    try {
+      await settled(page)
+      if (name === 'recruit/moneyball') {
+        // assez de lignes pour défiler
+        await page.getByText('Only gains', { exact: false }).or(page.getByRole('switch').nth(1)).first().click()
+        await page.waitForTimeout(500)
+        await settled(page)
+      }
+      await page.locator('main tbody tr').nth(2).click()
+      const player = (await page.locator('main tbody tr').nth(2).locator('td').first().innerText()).trim()
+      const top = await mark(page)
+      expect(top).toBeGreaterThan(0)
+      await refresh(page, calls)
+      expect(await marked(page)).toBe(top)
+      expect(await page.locator('main').getByText(player).count(), 'fiche toujours ouverte').toBeGreaterThan(1)
+      // autre contenu : tous les index changent, le joueur choisi n'existe plus
+      use(syntheticScouting(42))
+      await refresh(page, calls)
+      expect(await page.locator('main tbody tr').count()).toBeGreaterThan(5)
+      // hors du tableau, qui peut contenir un homonyme
+      expect(await page.locator('main').getByText(player, { exact: true }).evaluateAll((e) => e.filter((x) => !x.closest('tr')).length)).toBe(0)
+      expect(await page.locator('[role=alert]').count()).toBe(0)
+      expect(problems).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+
+  it.each(['recruit/leagues', 'recruit/clubs', 'squad/youth', 'squad/first', 'squad/planning'])('%s : la page supporte une base entièrement différente', async (name) => {
+    const { handlers, use } = await refreshable()
+    const { page, problems, calls, close } = await harness.open(handlers, name, 1920)
+    try {
+      await settled(page)
+      if (name === 'recruit/leagues') {
+        await page.locator('main tbody tr').first().click()
+        await page.locator('main tbody tr').nth(1).click()
+      }
+      use(syntheticScouting(42))
+      await refresh(page, calls)
+      expect(await page.locator('[role=alert]').count()).toBe(0)
+      expect(problems).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+
+  it('une tactique non enregistrée n’est pas perdue', async () => {
+    const { handlers } = await refreshable()
+    const { page, calls, close } = await harness.open(handlers, 'tactic/lineup', 1920)
+    try {
+      await settled(page)
+      const name = page.locator('main input').first()
+      await name.fill('Unsaved tactic')
+      await refresh(page, calls)
+      expect(await name.inputValue()).toBe('Unsaved tactic')
     } finally {
       await close()
     }

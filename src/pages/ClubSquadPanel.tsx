@@ -16,7 +16,7 @@ import { scoreColor } from '@/components/styles'
 import { clubSquad, groupOf, sortClubSquad, squadDescending, type ClubSquadSort } from '@/domain/clubSquad'
 import { isoDate } from '@/domain/fmSave'
 import {
-  clubName, playedPositions, scoutAges, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb, type ScoutPlayer,
+  clubName, findScout, playedPositions, scoutAges, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb, type ScoutPlayer, type ScoutRef,
 } from '@/domain/scouting'
 import type { Player, RoleDefinition } from '@/domain/types'
 import { useShortlist } from '@/lib/shortlist'
@@ -70,7 +70,9 @@ export function ClubSquadPanel({ db, club, roles, scores, best, level, gap, leag
   const [desc, setDesc] = useState<boolean | null>(null)
   const down = desc ?? squadDescending(sort)
   const sorted = useMemo(() => sortClubSquad(rows, sort, down), [rows, sort, down])
-  const [selected, setSelected] = useState<ScoutPlayer | null>(null)
+  const [selectedRef, setSelectedRef] = useState<ScoutRef | null>(null)
+  const selected = useMemo(() => findScout(db, selectedRef), [db, selectedRef])
+  const setSelected = (p: ScoutPlayer | null) => setSelectedRef(p && { index: p.index, key: scoutKey(p) })
   const [comparing, setComparing] = useState<Player | null>(null)
   const selectedPlayer = useMemo(() => (selected ? scoutAsPlayer(selected, db, today) : null), [selected, db, today])
   const history = usePlayerHistory({ subject: selected ? scoutKey(selected) : null })
