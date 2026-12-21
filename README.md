@@ -1,43 +1,104 @@
 # FM27 Manager
 
+[![Release](https://img.shields.io/github/v/release/Nattends/fm-manager?style=flat-square&sort=semver)](https://github.com/Nattends/fm-manager/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square)](https://github.com/Nattends/fm-manager/releases/latest)
+[![Tauri](https://img.shields.io/badge/Tauri-2.x-FFC131?style=flat-square&logo=tauri)](https://tauri.app)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)](https://react.dev)
+
 Application Windows de gestion d'équipe pour **Football Manager 27** : effectif et attributs, notes de chaque joueur par rôle, composition automatique du meilleur XI et tactiques par glisser-déposer.
 
 L'effectif s'importe **directement depuis une sauvegarde FM27** (fichier `.fm`), par captures d'écran du jeu, ou se saisit à la main (l'export Ctrl+P n'existe plus dans FM27).
 
+![Composition de l'équipe, phases avec et sans ballon](docs/screenshots/tactic.png)
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+  - [Clubs](#clubs)
+  - [Effectif](#effectif)
+  - [Scouting](#scouting)
+  - [Notes par rôle](#notes-par-rôle)
+  - [Tactique](#tactique)
+  - [Divers](#divers)
+- [Stack](#stack)
+- [Prérequis](#prérequis)
+- [Démarrage](#démarrage)
+- [Commandes](#commandes)
+- [Données](#données)
+- [Structure](#structure)
+- [Versions](#versions)
+
 ## Fonctionnalités
 
 ### Clubs
+
 - **Plusieurs clubs**, un par partie de FM : chacun a son effectif et ses tactiques (les rôles sont communs). Choix du club dans la barre du haut ; création, renommage, suppression.
 - **Logos Transfermarkt automatiques** d'après le nom du club (club géré comme clubs de prêt), mis en cache. Rendu au choix dans les réglages (halo, contour, pastille blanche ou aucun) pour que les écussons sombres restent lisibles.
 
 ### Effectif
+
+![Effectif — tableau triable et filtrable](docs/screenshots/squad.png)
+
 - **Import depuis une sauvegarde** (`.fm`, jeu fermé ou non, fichier jamais modifié) : choix du club (club géré présélectionné), puis équipe première et joueurs prêtés avec les 47 attributs, la familiarité aux postes, le pied, l'âge à la date du jeu, la nationalité, la fin de contrat et le salaire. Les joueurs connus sont mis à jour (étoiles, valeur, statut, notes et photo conservés), les autres créés.
 - Tableau triable et filtrable (recherche, poste, statut, âge max), colonnes au choix (dont les 47 attributs), mémorisées. Colonne **Club** avec logo.
 - Vue **Tous / Au club / Prêtés**. Les joueurs prêtés sont hors effectif et jamais alignés ; leur club d'accueil est affiché avec son logo.
 - **Nationalité avec drapeau**, choisie dans une liste alphabétique avec recherche (pays, nations britanniques, Kosovo).
-- Fiche joueur : photo, club, étoiles niveau actuel / potentiel, mini-terrain des postes coloré par familiarité, meilleur rôle, onglets **Attributs / Rôles / Contrat & notes**.
-- Formulaire avec infos de base obligatoires, attributs détaillés facultatifs et choix des postes sur un mini-terrain.
-- **Historique entre sauvegardes** : à chaque lecture de la sauvegarde, un instantané de chaque joueur (attributs, CA / PA, valeur, salaire, note moyenne) est gardé à la date du jeu, pour l'effectif, les jeunes et la shortlist ; **tous les joueurs du jeu** sont en plus archivés à chaque lecture (compressés par rapport à la sauvegarde la plus proche, quelques Mo par sauvegarde), si bien que n'importe quel joueur a un historique. Onglet **Historique** de la fiche joueur (courbe CA / PA / note, attributs gagnés et perdus), onglet **Progress** (progression de tout l'effectif depuis une date). Réglages › Données permet d'ajouter d'anciennes sauvegardes de la même carrière, et affiche ou supprime les archives.
-- **Jeunes et réserves** : joueurs des équipes de jeunes et des équipes affiliées du club, lus dans la sauvegarde. La sauvegarde ne nomme pas les équipes de jeunes : la catégorie (U17, U18, U19, U21, U23) est déduite des années de naissance.
-- **Planning** : couverture de chaque poste d'une tactique sur les saisons à venir (fins de contrat, joueurs âgés, marge de note), avec un tableau des contrats.
 - **Photos Transfermarkt automatiques** : recherche par nom, filtrée par âge et nationalité, mise en cache locale. Les joueurs générés par le jeu ou introuvables ont un avatar « inconnu ». Actions « Rechercher à nouveau » et « Mauvaise photo ».
 
+#### Fiche joueur
+
+![Fiche joueur — attributs, meilleurs rôles, mini-terrain des postes](docs/screenshots/player-sheet.png)
+
+Photo, club, étoiles niveau actuel / potentiel, mini-terrain des postes coloré par familiarité, meilleur rôle, onglets **Attributs / Rôles / Contrat & notes**. Formulaire avec infos de base obligatoires, attributs détaillés facultatifs et choix des postes sur un mini-terrain.
+
+#### Historique entre sauvegardes
+
+![Progress — progression de tout l'effectif depuis une date](docs/screenshots/progress.png)
+
+À chaque lecture de la sauvegarde, un instantané de chaque joueur (attributs, CA / PA, valeur, salaire, note moyenne) est gardé à la date du jeu, pour l'effectif, les jeunes et la shortlist ; **tous les joueurs du jeu** sont en plus archivés à chaque lecture (compressés par rapport à la sauvegarde la plus proche, quelques Mo par sauvegarde), si bien que n'importe quel joueur a un historique. Onglet **Historique** de la fiche joueur (courbe CA / PA / note, attributs gagnés et perdus), onglet **Progress** (progression de tout l'effectif depuis une date). Réglages › Données permet d'ajouter d'anciennes sauvegardes de la même carrière, et affiche ou supprime les archives.
+
+#### Jeunes et réserves
+
+![Jeunes et réserves](docs/screenshots/youth.png)
+
+Joueurs des équipes de jeunes et des équipes affiliées du club, lus dans la sauvegarde. La sauvegarde ne nomme pas les équipes de jeunes : la catégorie (U17, U18, U19, U21, U23) est déduite des années de naissance.
+
+#### Planning
+
+![Planning — couverture de chaque poste sur les saisons à venir](docs/screenshots/planning.png)
+
+Couverture de chaque poste d'une tactique sur les saisons à venir (fins de contrat, joueurs âgés, marge de note), avec un tableau des contrats.
+
 ### Scouting
+
+![Scouting — tous les joueurs du jeu, recherche et filtres](docs/screenshots/scouting.png)
+
 - **Tous les joueurs du jeu** (environ 83 000), lus dans la sauvegarde : recherche par nom, **plusieurs postes**, rôle, âge, nationalité, club (« Libre » pour les joueurs sans club) et pays du club ; option pour masquer les joueurs prêtés. **Meilleure note** affichée par défaut (rôles avec ballon), ou note du rôle choisi. Classement par note, salaire, âge ou nom ; club actuel et club propriétaire des joueurs prêtés, fin de contrat, **salaire hebdomadaire**.
 - Fiche du joueur sélectionné : attributs, mini-terrain des postes, meilleurs rôles.
 - **Shortlist** enregistrée par club (base SQLite) ; un joueur qui arrive dans l'effectif en est retiré automatiquement à la lecture suivante.
-- **Moneyball** calculé dans un Web Worker : l'interface reste fluide pendant l'évaluation.
 - **Réglages › Rafraîchir les données** : relit la sauvegarde liée au club actif (retenue lors de l'import), met à jour l'effectif (nouvelles recrues créées) et la base de scouting. « Changer de sauvegarde… » pour en lier une autre.
 - **Rafraîchissement automatique** (activé par défaut, Réglages › Données) : quand le jeu réécrit la sauvegarde liée, l'appli la relit dès que l'écriture est terminée.
 - **Championnats** : chaque club est relié à son championnat, avec le nom complet affiché par le jeu (« Sky Bet Championship », « Serie A Enilive »), lu dans les matchs à venir ; à défaut (championnat pas encore commencé), un nom tiré de la règle du jeu.
 
+#### Moneyball
+
+![Moneyball — évaluation calculée dans un Web Worker](docs/screenshots/moneyball.png)
+
+Calculé dans un **Web Worker** : l'interface reste fluide pendant l'évaluation.
+
 ### Notes par rôle
+
+![Rôles — les 68 rôles FM26/FM27 et leurs attributs clés](docs/screenshots/roles.png)
+
 - Les 68 rôles FM26/FM27 (40 avec ballon, 28 sans ballon), avec leurs attributs clés (poids 3) et préférés (poids 1), plus les attributs physiques de la ligne (poids 5). Chaque poste a un rôle avec ballon et un rôle sans ballon par défaut ; dans la tactique, le choix du rôle propose d'abord ceux du poste et de la phase affichée.
 - Note sur 100 = moyenne pondérée des attributs (1-20 ; poids du rôle, et au moins ×0,5 pour tous les autres attributs, ceux de gardien seulement pour les gardiens), passée dans une courbe qui écarte bien les bons joueurs (≈ 77) des excellents (≈ 92), puis multipliée par la **familiarité au poste** (Naturel ×1 … jamais joué ×0,5).
 - Note partielle (`~`) si peu d'attributs sont saisis, pas de note (`—`) s'il n'y en a aucun.
 - Écran **Roles** : liste groupée et filtrable, poids réglables au clic (×5 → ×3 → ×1 → ×0), postes du rôle.
 
 ### Tactique
+
+![Tactique — un poste et un rôle par phase](docs/screenshots/tactic-with-ball.png)
+
 - **Avec ballon / sans ballon** : chaque poste a sa case et son rôle dans les deux phases (bouton pour recopier la phase avec ballon), et une vue **Les deux** (par défaut) affiche les deux terrains côte à côte. Le meilleur XI maximise la moyenne des deux notes.
 - **Demi-espaces** : en plus des 5 couloirs de FM, une carte peut se placer entre deux couloirs (poste axial de la ligne), tant qu'elle ne chevauche pas une voisine.
 - 8 formations prédéfinies, ou formation libre en **déplaçant les cartes de poste** sur la grille du terrain (6 lignes × 9 colonnes : 5 couloirs et 4 demi-espaces).
@@ -50,6 +111,7 @@ L'effectif s'importe **directement depuis une sauvegarde FM27** (fichier `.fm`),
 - **Grande vue** plein écran avec terrain horizontal.
 
 ### Divers
+
 - Interface **anglais** (le français a été retiré en v0.25.0).
 - Fenêtre standard de 1500 de large (hauteur 950 à 1300) et **mode portrait 1080×1920** pour un écran vertical.
 - Sauvegarde / restauration en JSON, **équipe de démo** (vrais et faux joueurs) chargeable et retirable d'un clic.
@@ -112,6 +174,7 @@ src-tauri/     Application Rust : plugins, migrations SQL, commande transfermark
                lecture des sauvegardes FM27 (fm_save.rs), captures et OCR (fm_screen.rs),
                rating/scouting/moneyball multi-cœur (scout_rating.rs, scout_search.rs…)
 scripts/       benchmark.sh (mesure des performances), check-parity.sh (parité TS/Rust)
+docs/          Screenshots du README (docs/screenshots/)
 ```
 
 ## Versions
