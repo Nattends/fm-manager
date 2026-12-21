@@ -1,3 +1,4 @@
+import { FM26_FINGERPRINTS, roleFingerprint } from './fm26Roles'
 import { FM_ROLE_PREFIX, FM_ROLES } from './fmRoles'
 import type { Position } from './positions'
 import type { Phase, RoleDefinition } from './types'
@@ -39,14 +40,30 @@ function isObsoleteRole(role: RoleDefinition, current: Set<string>): boolean {
 }
 
 /**
- * Liste de rôles enregistrée, sans les rôles disparus (profils du notebook, rôles FM24).
- * Renvoie null (rôles par défaut) s'il ne reste que des rôles disparus, la liste inchangée s'il n'y en avait pas.
+ * Liste de rôles enregistrée, mise à jour : rôles disparus retirés (profils du notebook, rôles FM24), rôles restés aux
+ * valeurs du guide FM26 remplacés par ceux de FM27, versions sans ballon (`-oop`) ajoutées si la liste date d'avant.
+ * Renvoie null (rôles par défaut) si elle ne contient plus rien de personnel, la liste inchangée s'il n'y a rien à faire.
  */
 export function cleanStoredRoles(list: RoleDefinition[]): RoleDefinition[] | null {
-  const current = new Set(FM_ROLES.map((r) => r.id))
-  const kept = list.filter((r) => !isObsoleteRole(r, current))
-  if (kept.length === list.length) return list
-  return kept.length ? kept : null
+  const current = new Map(FM_ROLES.map((r) => [r.id, r]))
+  const next = list
+    .filter((r) => !isObsoleteRole(r, new Set(current.keys())))
+    .map((r) => {
+      const fm27 = current.get(r.id)
+      if (!fm27 || FM26_FINGERPRINTS[r.id] !== roleFingerprint(r) || roleFingerprint(fm27) === roleFingerprint(r)) return r
+      return { ...fm27, name: r.name }
+    })
+  const isOop = (r: RoleDefinition) => r.id.startsWith(FM_ROLE_PREFIX) && r.id.endsWith('-oop')
+  if (!next.some(isOop)) {
+    const ids = new Set(next.map((r) => r.id))
+    next.push(...FM_ROLES.filter((r) => isOop(r) && ids.has(r.id.slice(0, -'-oop'.length))))
+  }
+  const isDefault = (r: RoleDefinition) => {
+    const fm27 = current.get(r.id)
+    return fm27 !== undefined && fm27.name === r.name && roleFingerprint(fm27) === roleFingerprint(r)
+  }
+  if (next.length === 0 || (next.length === FM_ROLES.length && next.every(isDefault))) return null
+  return next.length === list.length && next.every((r, i) => r === list[i]) ? list : next
 }
 
 /** Vrai si la liste de rôles est au format actuel (poids par attribut). */

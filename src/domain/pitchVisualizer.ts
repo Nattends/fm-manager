@@ -1,4 +1,3 @@
-import { FM_ROLES } from './fmRoles'
 import { cellCenter, positionAt } from './pitch'
 import type { Position } from './positions'
 import {
@@ -109,7 +108,7 @@ export interface RoleProfile {
 }
 
 /**
- * Profils tactiques de tous les rôles FM26/27 (68 rôles issus de `fmRoles.ts`).
+ * Profils tactiques de tous les rôles FM26/27 (79 rôles issus de `fmRoles.ts`).
  * Permet de simuler fidèlement les rotations IP/OOP (half-back, latéral inversé, faux 9, sweeper keeper…).
  */
 export const ROLE_PROFILES: Record<string, RoleProfile> = {
@@ -118,6 +117,7 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-ball-playing-goalkeeper': { dyDef: -4, dyMid: -5, dyAtt: -6, ballPullX: 0.14 },
   'fm-no-nonsense-goalkeeper': { dyDef: 1, dyMid: 0, dyAtt: -1, ballPullX: 0.05 },
   // Gardiens (OOP)
+  'fm-goalkeeper-oop': { gkSweepFactor: 0.5, ballPullX: 0.08 },
   'fm-line-holding-keeper': { gkSweepFactor: 0, ballPullX: 0.06 },
   'fm-sweeper-keeper': { gkSweepFactor: 1, ballPullX: 0.1 },
 
@@ -129,6 +129,8 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-advanced-centre-back': { dyDef: -2, dyMid: -8, dyAtt: -11, ballPullX: 0.1 },
   'fm-overlapping-centre-back': { dyDef: 0, dyMid: -7, dyAtt: -13, ballSideDy: -5, ballSideDxOut: 10, dxOutMid: 6, dxOutAtt: 9 },
   // Défenseurs centraux (OOP)
+  'fm-centre-back-oop': {},
+  'fm-wide-centre-back-oop': { dxOutDef: 3, dxOutMid: 3, dxOutAtt: 2 },
   'fm-covering-centre-back': { dyDef: 3.5, dyMid: 4, dyAtt: 4, pressBias: -6 },
   'fm-stopping-centre-back': { dyDef: -3, dyMid: -4, dyAtt: -5, ballPullX: 0.1, pressBias: 6 },
   'fm-covering-wide-centre-back': { dyDef: 3.5, dyMid: 4, dyAtt: 4, dxOutDef: 3, dxOutMid: 3, dxOutAtt: 2, pressBias: -5 },
@@ -142,6 +144,8 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-wing-back': { dyDef: -3, dyMid: -9, dyAtt: -13, dxOutDef: 3, dxOutMid: 5, dxOutAtt: 6 },
   'fm-advanced-wing-back': { dyDef: -5, dyMid: -12, dyAtt: -17, dxOutDef: 3, dxOutMid: 6, dxOutAtt: 7 },
   // Latéraux & pistons (OOP)
+  'fm-full-back-oop': {},
+  'fm-wing-back-oop': {},
   'fm-holding-full-back': { dyDef: 2, dyMid: 2, dyAtt: 2, dxOutDef: -2, pressBias: -5 },
   'fm-pressing-full-back': { dyDef: -3, dyMid: -6, dyAtt: -7, pressBias: 8 },
   'fm-holding-wing-back': { dyDef: 3, dyMid: 4, dyAtt: 4, dxOutDef: -2, pressBias: -4 },
@@ -154,6 +158,7 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-box-to-box-midfielder': { dyDef: -1, dyMid: -9, dyAtt: -14, ballPullX: 0.1 },
   'fm-box-to-box-playmaker': { dyDef: -1, dyMid: -8, dyAtt: -12, ballPullX: 0.18 },
   // Milieux défensifs (OOP)
+  'fm-defensive-midfielder-oop': {},
   'fm-dropping-defensive-midfielder': { dyDef: 7, dyMid: 5, dyAtt: 3, pressBias: -5 },
   'fm-pressing-defensive-midfielder': { dyDef: -4, dyMid: -6, dyAtt: -7, pressBias: 10 },
   'fm-screening-defensive-midfielder': { dyDef: 2, dyMid: 1, dyAtt: 0, pressBias: -2 },
@@ -165,6 +170,7 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-midfield-playmaker': { dyDef: 1, dyMid: -1, dyAtt: -3, ballPullX: 0.24 },
   'fm-wide-central-midfielder': { dyDef: 0, dyMid: -3, dyAtt: -6, dxOutDef: 5, dxOutMid: 9, dxOutAtt: 10 },
   // Milieux centraux (OOP)
+  'fm-central-midfielder-oop': {},
   'fm-pressing-central-midfielder': { dyDef: -3, dyMid: -6, dyAtt: -8, pressBias: 9 },
   'fm-screening-central-midfielder': { dyDef: 2, dyMid: 2, dyAtt: 1, pressBias: -3 },
   'fm-wide-covering-central-midfielder': { dyDef: 1, dyMid: 0, dyAtt: -1, ballPullX: 0.32, pressBias: 2 },
@@ -177,6 +183,8 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-wide-forward': { dyDef: -4, dyMid: -8, dyAtt: -10, dxOutDef: -1, dxOutMid: -3, dxOutAtt: -5 },
   'fm-inside-forward': { dyDef: -2, dyMid: -6, dyAtt: -9, dxOutDef: -6, dxOutMid: -14, dxOutAtt: -18 },
   // Milieux excentrés & ailiers (OOP)
+  'fm-wide-midfielder-oop': {},
+  'fm-winger-oop': {},
   'fm-tracking-wide-midfielder': { dyDef: 12, dyMid: 10, dyAtt: 7, dxOutDef: 1, farSideDxOut: -3, pressBias: -1 },
   'fm-wide-outlet-wide-midfielder': { dyDef: -14, dyMid: -12, dyAtt: -8, dxOutDef: 7, dxOutMid: 7, dxOutAtt: 6, pressBias: -9 },
   'fm-tracking-winger': { dyDef: 15, dyMid: 12, dyAtt: 8, dxOutDef: 1, farSideDxOut: -3, pressBias: 0 },
@@ -189,6 +197,7 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-free-role': { dyDef: 1, dyMid: -1, dyAtt: -3, ballPullX: 0.34, ballPullY: 0.18 },
   'fm-second-striker': { dyDef: -3, dyMid: -8, dyAtt: -11, ballPullX: 0.08 },
   // Milieux offensifs axiaux (OOP)
+  'fm-attacking-midfielder-oop': {},
   'fm-tracking-attacking-midfielder': { dyDef: 9, dyMid: 7, dyAtt: 4, pressBias: 4 },
   'fm-central-outlet-attacking-midfielder': { dyDef: -11, dyMid: -9, dyAtt: -6, dxOutDef: -5, dxOutMid: -4, pressBias: -10 },
   'fm-splitting-outlet-attacking-midfielder': { dyDef: -11, dyMid: -9, dyAtt: -6, channelPull: 0.75, pressBias: -10 },
@@ -201,17 +210,10 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-poacher': { dyDef: -3, dyMid: -4, dyAtt: -5, dxOutDef: -4, dxOutMid: -5, dxOutAtt: -5 },
   'fm-target-forward': { dyDef: 2, dyMid: 1, dyAtt: -1, dxOutDef: -3, dxOutMid: -3, dxOutAtt: -3 },
   // Buteurs (OOP)
+  'fm-centre-forward-oop': {},
   'fm-tracking-centre-forward': { dyDef: 11, dyMid: 9, dyAtt: 5, pressBias: 5 },
   'fm-central-outlet-centre-forward': { dyDef: -9, dyMid: -8, dyAtt: -5, dxOutDef: -6, dxOutMid: -5, pressBias: -10 },
   'fm-splitting-outlet-centre-forward': { dyDef: -9, dyMid: -8, dyAtt: -5, channelPull: 0.85, pressBias: -10 },
-}
-
-const OOP_ROLES = new Set(FM_ROLES.filter((r) => r.phase === 'oop').map((r) => r.id))
-
-/** Profil d'un rôle dans une phase : un rôle avec ballon utilisé sans ballon tient simplement sa place. */
-function profileOf(roleId: string, phase: Phase): RoleProfile {
-  if (phase === 'oop' && !OOP_ROLES.has(roleId)) return roleId === 'fm-goalkeeper' ? { gkSweepFactor: 0.5, ballPullX: 0.08 } : {}
-  return ROLE_PROFILES[roleId] ?? {}
 }
 
 const MENTALITY_SHIFT: Record<Mentality, number> = {
@@ -373,7 +375,7 @@ export function computeDynamicPositions(
       x: base.x,
       y: base.y,
       instructions: slot.instructions ?? [],
-      profile: profileOf(shape.roleId, phase),
+      profile: ROLE_PROFILES[shape.roleId] ?? {},
       isPressing: false,
       isBallHolder: false,
     }

@@ -18,6 +18,7 @@ type ShapeRule = Exclude<RoleRule, 'position'>
 
 const SHAPE_RULES: Record<string, ShapeRule> = {
   'fm-wide-centre-back': 'back_three',
+  'fm-wide-centre-back-oop': 'back_three',
   'fm-overlapping-centre-back': 'back_three',
   'fm-stopping-wide-centre-back': 'back_three',
   'fm-covering-wide-centre-back': 'back_three',
@@ -31,30 +32,6 @@ const SHAPE_RULES: Record<string, ShapeRule> = {
   'fm-splitting-outlet-centre-forward': 'pair_st',
 }
 
-/**
- * Rôles « avec ballon » que FM27 propose aussi sans ballon, avec les mêmes attributs (captures du jeu), et leurs
- * postes sans ballon.
- */
-const BOTH_PHASES: Record<string, readonly Position[]> = {
-  'fm-goalkeeper': ['GK'],
-  'fm-centre-back': ['DC'],
-  'fm-wide-centre-back': ['DC'],
-  'fm-full-back': ['DL', 'DR'],
-  'fm-wing-back': ['WBL', 'WBR'],
-  'fm-defensive-midfielder': ['DM'],
-  'fm-central-midfielder': ['MC'],
-  'fm-wide-midfielder': ['ML', 'MR'],
-  'fm-winger': ['AML', 'AMR'],
-  'fm-attacking-midfielder': ['AMC'],
-  'fm-centre-forward': ['ST'],
-}
-
-/** Postes d'un rôle dans une phase, null s'il n'y existe pas. */
-export function rolePositions(role: RoleDefinition, phase: Phase): readonly Position[] | null {
-  if (!role.phase || role.phase === phase) return role.positions
-  return phase === 'oop' ? BOTH_PHASES[role.id] ?? null : null
-}
-
 const CENTRE_COL = 2
 
 /** Vrai pour un rôle de FM, faux pour un rôle créé par l'utilisateur. */
@@ -62,7 +39,7 @@ export const isFmRole = (role: RoleDefinition) => role.id.startsWith(FM_ROLE_PRE
 
 /** Vrai si le rôle est prévu pour ce poste dans cette phase. */
 export function roleFits(role: RoleDefinition, position: Position, phase: Phase): boolean {
-  return rolePositions(role, phase)?.includes(position) ?? false
+  return role.positions.includes(position) && (!role.phase || role.phase === phase)
 }
 
 /**

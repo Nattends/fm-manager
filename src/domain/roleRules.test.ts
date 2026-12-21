@@ -37,7 +37,7 @@ describe('roleRule', () => {
 
   /** Relevé dans FM27 (22/12/2026) : rôles sans ou avec ballon proposés à une case, hors rôle de base. */
   const offered = (cells: { row: number; col: number }[], phase: Phase, base: string) => DEFAULT_ROLES
-    .filter((r) => !roleRule(r, cells[0], cells, phase) && r.id !== `fm-${base}`).map((r) => r.name).sort()
+    .filter((r) => !roleRule(r, cells[0], cells, phase) && r.id !== `fm-${base}${phase === 'oop' ? '-oop' : ''}`).map((r) => r.name).sort()
   const line = (row: number, ...cols: number[]) => cols.map((col) => ({ row, col }))
 
   it('listes relevées dans le jeu', () => {
@@ -55,12 +55,13 @@ describe('roleRule', () => {
     expect(offered(line(1, 2), 'oop', 'attacking-midfielder')).toEqual(['Central Outlet Attacking Midfielder', 'Tracking Attacking Midfielder'])
   })
 
-  it('rôles de base sans ballon : mêmes rôles, à leurs postes sans ballon', () => {
-    expect(rule('4-3-3', 'dcl', 'centre-back', 'oop')).toBeNull()
-    expect(rule('4-3-3', 'aml', 'winger', 'oop')).toBeNull()
-    expect(rule('4-4-2', 'ml', 'winger', 'oop')).toBe('position')
-    expect(rule('4-4-2', 'ml', 'wide-midfielder', 'oop')).toBeNull()
-    expect(rule('4-3-3', 'dl', 'wing-back', 'oop')).toBe('position')
+  it('rôles de base sans ballon : leur version sans ballon, à leurs postes', () => {
+    expect(rule('4-3-3', 'dcl', 'centre-back-oop', 'oop')).toBeNull()
+    expect(rule('4-3-3', 'aml', 'winger-oop', 'oop')).toBeNull()
+    expect(rule('4-4-2', 'ml', 'winger-oop', 'oop')).toBe('position')
+    expect(rule('4-4-2', 'ml', 'wide-midfielder-oop', 'oop')).toBeNull()
+    expect(rule('4-4-2', 'ml', 'wide-midfielder', 'oop')).toBe('position')
+    expect(rule('4-3-3', 'dl', 'wing-back-oop', 'oop')).toBe('position')
     expect(rule('4-3-3', 'dcl', 'ball-playing-centre-back', 'oop')).toBe('position')
   })
 
@@ -97,9 +98,9 @@ describe('rôles d’une tactique', () => {
   })
 
   it('sans ballon, un rôle de base suit la carte ou reprend le rôle par défaut sans ballon', () => {
-    const view = phaseSlots(patchShape(defaultTacticSlots(getFormation('4-3-3')), 'oop', 'mcl', { roleId: 'fm-central-midfielder' }), 'oop')
+    const view = phaseSlots(patchShape(defaultTacticSlots(getFormation('4-3-3')), 'oop', 'mcl', { roleId: 'fm-central-midfielder-oop' }), 'oop')
     const role = (row: number, col: number) => moveSlot(view, 'mcl', row, col, DEFAULT_ROLES, 'oop').find((s) => s.slotId === 'mcl')!.roleId
-    expect(role(2, 2)).toBe('fm-central-midfielder')
+    expect(role(2, 2)).toBe('fm-central-midfielder-oop')
     expect(role(3, 1)).toBe('fm-screening-defensive-midfielder')
   })
 
