@@ -42,7 +42,7 @@ describe('roleRule', () => {
 
   it('listes relevées dans le jeu', () => {
     const oopDm = (...cols: number[]) => offered(line(3, ...cols), 'oop', 'defensive-midfielder').map((n) => n.replace(' Defensive Midfielder', ''))
-    expect(oopDm(1, 3)).toEqual(['Pressing', 'Screening', 'Wide Covering'])
+    expect(oopDm(1, 3)).toEqual(['Dropping', 'Pressing', 'Screening', 'Wide Covering'])
     expect(oopDm(1)).toEqual(['Dropping', 'Screening', 'Wide Covering'])
     expect(oopDm(2)).toEqual(['Dropping', 'Screening'])
     expect(oopDm(2, 1, 3)).toContain('Pressing')
@@ -59,8 +59,7 @@ describe('roleRule', () => {
     expect(rule('4-3-3', 'dcl', 'centre-back', 'oop')).toBeNull()
     expect(rule('4-3-3', 'aml', 'winger', 'oop')).toBeNull()
     expect(rule('4-4-2', 'ml', 'winger', 'oop')).toBe('position')
-    expect(rule('4-4-2', 'ml', 'wide-midfielder', 'oop')).toBe('position')
-    expect(rule('4-4-2', 'ml', 'wide-midfielder-oop', 'oop')).toBeNull()
+    expect(rule('4-4-2', 'ml', 'wide-midfielder', 'oop')).toBeNull()
     expect(rule('4-3-3', 'dl', 'wing-back', 'oop')).toBe('position')
     expect(rule('4-3-3', 'dcl', 'ball-playing-centre-back', 'oop')).toBe('position')
   })

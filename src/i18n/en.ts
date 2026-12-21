@@ -587,7 +587,6 @@ export const en = {
     roleRules: {
       back_three: 'Outer centre-back of a back three only',
       two_dm: 'Needs two defensive midfielders',
-      not_two_dm: 'Not with two defensive midfielders',
       side_dm: 'Left or right defensive midfield slot only',
       side_mc: 'Left or right central midfield slot only',
       pair_dm: 'Needs two defensive midfielders, left or right slot',

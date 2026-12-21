@@ -52,7 +52,7 @@ function byId(snap: ReturnType<typeof computeDynamicPositions>, slotId: string) 
 }
 
 describe('pitchVisualizer', () => {
-  it('couvre les 69 rôles FM26/27 dans ROLE_PROFILES', () => {
+  it('couvre les 68 rôles FM26/27 dans ROLE_PROFILES', () => {
     const missing = FM_ROLES.filter((r) => !(r.id in ROLE_PROFILES)).map((r) => r.id)
     expect(missing).toEqual([])
   })

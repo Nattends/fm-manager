@@ -109,7 +109,7 @@ export interface RoleProfile {
 }
 
 /**
- * Profils tactiques de tous les rôles FM26/27 (69 rôles issus de `fmRoles.ts`).
+ * Profils tactiques de tous les rôles FM26/27 (68 rôles issus de `fmRoles.ts`).
  * Permet de simuler fidèlement les rotations IP/OOP (half-back, latéral inversé, faux 9, sweeper keeper…).
  */
 export const ROLE_PROFILES: Record<string, RoleProfile> = {
@@ -177,7 +177,6 @@ export const ROLE_PROFILES: Record<string, RoleProfile> = {
   'fm-wide-forward': { dyDef: -4, dyMid: -8, dyAtt: -10, dxOutDef: -1, dxOutMid: -3, dxOutAtt: -5 },
   'fm-inside-forward': { dyDef: -2, dyMid: -6, dyAtt: -9, dxOutDef: -6, dxOutMid: -14, dxOutAtt: -18 },
   // Milieux excentrés & ailiers (OOP)
-  'fm-wide-midfielder-oop': {},
   'fm-tracking-wide-midfielder': { dyDef: 12, dyMid: 10, dyAtt: 7, dxOutDef: 1, farSideDxOut: -3, pressBias: -1 },
   'fm-wide-outlet-wide-midfielder': { dyDef: -14, dyMid: -12, dyAtt: -8, dxOutDef: 7, dxOutMid: 7, dxOutAtt: 6, pressBias: -9 },
   'fm-tracking-winger': { dyDef: 15, dyMid: 12, dyAtt: 8, dxOutDef: 1, farSideDxOut: -3, pressBias: 0 },

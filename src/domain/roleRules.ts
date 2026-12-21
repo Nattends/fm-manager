@@ -5,16 +5,14 @@ import type { Phase, RoleDefinition } from './types'
 
 /**
  * Conditions de FM27 pour proposer un rôle, lues dans la forme de la phase du rôle (vérifiées dans le jeu le
- * 22/12/2026, sauf « AMC extérieur » ;
- * « pas dans un double pivot » et la place d'un DM seul sont déduits des listes relevées) :
+ * 22/12/2026, sauf « AMC extérieur ») :
  * - `position` : le rôle n'existe pas à ce poste (ou dans cette phase) ;
  * - `back_three` : défenseur extérieur d'une défense à trois centraux ;
  * - `two_dm` : au moins deux milieux défensifs, à n'importe quelle place ;
- * - `not_two_dm` : pas dans un double pivot ;
  * - `side_dm`, `side_mc` : place axiale gauche ou droite, pas au centre ;
  * - `pair_dm`, `pair_amc`, `pair_st` : au moins deux joueurs axiaux sur la ligne, et pas celui du centre.
  */
-export type RoleRule = 'position' | 'back_three' | 'two_dm' | 'not_two_dm' | 'side_dm' | 'side_mc' | 'pair_dm' | 'pair_amc' | 'pair_st'
+export type RoleRule = 'position' | 'back_three' | 'two_dm' | 'side_dm' | 'side_mc' | 'pair_dm' | 'pair_amc' | 'pair_st'
 
 type ShapeRule = Exclude<RoleRule, 'position'>
 
@@ -26,7 +24,6 @@ const SHAPE_RULES: Record<string, ShapeRule> = {
   'fm-box-to-box-midfielder': 'pair_dm',
   'fm-box-to-box-playmaker': 'pair_dm',
   'fm-pressing-defensive-midfielder': 'two_dm',
-  'fm-dropping-defensive-midfielder': 'not_two_dm',
   'fm-wide-covering-defensive-midfielder': 'side_dm',
   'fm-wide-central-midfielder': 'side_mc',
   'fm-wide-covering-central-midfielder': 'side_mc',
@@ -36,7 +33,7 @@ const SHAPE_RULES: Record<string, ShapeRule> = {
 
 /**
  * Rôles « avec ballon » que FM27 propose aussi sans ballon, avec les mêmes attributs (captures du jeu), et leurs
- * postes sans ballon. Le Wide Midfielder n'y est pas : ses attributs changent, il a un rôle à part.
+ * postes sans ballon.
  */
 const BOTH_PHASES: Record<string, readonly Position[]> = {
   'fm-goalkeeper': ['GK'],
@@ -46,6 +43,7 @@ const BOTH_PHASES: Record<string, readonly Position[]> = {
   'fm-wing-back': ['WBL', 'WBR'],
   'fm-defensive-midfielder': ['DM'],
   'fm-central-midfielder': ['MC'],
+  'fm-wide-midfielder': ['ML', 'MR'],
   'fm-winger': ['AML', 'AMR'],
   'fm-attacking-midfielder': ['AMC'],
   'fm-centre-forward': ['ST'],
@@ -82,7 +80,6 @@ export function roleRule(role: RoleDefinition, cell: Cell, cells: readonly Cell[
   const ok: Record<ShapeRule, () => boolean> = {
     back_three: () => count('DC') >= 3 && cell.col !== CENTRE_COL,
     two_dm: () => count('DM') >= 2,
-    not_two_dm: () => count('DM') !== 2,
     side_dm: () => cell.col !== CENTRE_COL,
     side_mc: () => cell.col !== CENTRE_COL,
     pair_dm: () => count('DM') >= 2 && cell.col !== CENTRE_COL,

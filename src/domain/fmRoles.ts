@@ -56,9 +56,8 @@ export const FM_ROLES: RoleDefinition[] = [
   fm('pressing-central-midfielder', 'Pressing Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, aggression: 3, anticipation: 3 }),
   fm('screening-central-midfielder', 'Screening Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, concentration: 3, marking: 3, positioning: 3 }),
   fm('wide-covering-central-midfielder', 'Wide Covering Central Midfielder', 'oop', 'MC', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3 }),
-  fm('wide-midfielder', 'Wide Midfielder', 'ip', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, crossing: 3, passing: 3, teamwork: 3, technique: 3, agility: 1, anticipation: 1, composure: 1, dribbling: 1, firstTouch: 1, offTheBall: 1, vision: 1 }),
-  // attributs lus dans FM27 : différents du rôle avec ballon du même nom
-  fm('wide-midfielder-oop', 'Wide Midfielder (without ball)', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, decisions: 3, firstTouch: 3, passing: 3, tackling: 3, teamwork: 3, agility: 1, anticipation: 1, composure: 1, concentration: 1, crossing: 1, dribbling: 1, offTheBall: 1, positioning: 1, technique: 1, vision: 1 }),
+  // attributs relevés dans FM27 (22/12/2026), différents du guide FM26
+  fm('wide-midfielder', 'Wide Midfielder', 'ip', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, decisions: 3, firstTouch: 3, passing: 3, tackling: 3, teamwork: 3, agility: 1, anticipation: 1, composure: 1, concentration: 1, crossing: 1, dribbling: 1, offTheBall: 1, positioning: 1, technique: 1, vision: 1 }),
   fm('tracking-wide-midfielder', 'Tracking Wide Midfielder', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, marking: 3 }),
   fm('wide-outlet-wide-midfielder', 'Wide Outlet Wide Midfielder', 'oop', 'ML MR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, anticipation: 3, offTheBall: 3 }),
   fm('inside-winger', 'Inside Winger', 'ip', 'ML MR AML AMR', { acceleration: 5, pace: 5, stamina: 5, workRate: 5, agility: 3, composure: 3, dribbling: 3, firstTouch: 3, teamwork: 3, technique: 3, anticipation: 1, balance: 1, crossing: 1, flair: 1, longShots: 1, offTheBall: 1, passing: 1, vision: 1 }),

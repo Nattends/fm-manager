@@ -5,10 +5,10 @@ import { FM_ROLES } from './fmRoles'
 import { POSITIONS } from './positions'
 
 describe('fmRoles', () => {
-  it('69 rôles FM (40 avec ballon, 29 sans), identifiants uniques, poids 1/3/5 sur des attributs connus', () => {
-    expect(FM_ROLES).toHaveLength(69)
+  it('68 rôles FM (40 avec ballon, 28 sans), identifiants uniques, poids 1/3/5 sur des attributs connus', () => {
+    expect(FM_ROLES).toHaveLength(68)
     expect(FM_ROLES.filter((r) => r.phase === 'ip')).toHaveLength(40)
-    expect(FM_ROLES.filter((r) => r.phase === 'oop')).toHaveLength(29)
+    expect(FM_ROLES.filter((r) => r.phase === 'oop')).toHaveLength(28)
     expect(new Set(DEFAULT_ROLES.map((r) => r.id)).size).toBe(DEFAULT_ROLES.length)
     for (const r of FM_ROLES) {
       const entries = Object.entries(r.weights)

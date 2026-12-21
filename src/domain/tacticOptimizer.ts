@@ -113,7 +113,6 @@ const ROLE_TRAITS: Record<string, RoleTraits> = {
   'fm-playmaking-winger': t({ width: 'half_space', verticality: 'balanced', isPlaymaker: true, isCreator: true, footPref: 'inverted' }),
   'fm-wide-forward': t({ width: 'wide', verticality: 'attack', isBoxThreat: true, footPref: 'any' }),
   'fm-inside-forward': t({ width: 'half_space', verticality: 'attack', isBoxThreat: true, footPref: 'inverted' }),
-  'fm-wide-midfielder-oop': t({ width: 'wide' }),
   'fm-tracking-wide-midfielder': t({ width: 'wide', oopStyle: 'track' }),
   'fm-wide-outlet-wide-midfielder': t({ width: 'wide', oopStyle: 'outlet' }),
   'fm-tracking-winger': t({ width: 'wide', oopStyle: 'track' }),
