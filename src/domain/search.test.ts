@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { commandFilter, matchesSearch } from './search'
+import { commandFilter, matchesNormalized, matchesSearch, searchWords } from './search'
+
+describe('searchWords / matchesNormalized', () => {
+  it('normalise la requête en mots', () => {
+    expect(searchWords('  Kylian Mbappé ')).toEqual(['kylian', 'mbappe'])
+    expect(searchWords('!!!')).toEqual([])
+  })
+
+  it('retrouve chaque mot dans un texte déjà normalisé', () => {
+    const words = searchWords('mbappe france')
+    expect(matchesNormalized(words, 'kylian mbappe france')).toBe(true)
+    expect(matchesNormalized(words, 'kylian mbappe')).toBe(false)
+    expect(matchesNormalized([], 'nimporte quoi')).toBe(true)
+  })
+})
 
 describe('matchesSearch', () => {
   it('ignore les accents, la casse et la ponctuation', () => {

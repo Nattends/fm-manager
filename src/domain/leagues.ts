@@ -1,4 +1,7 @@
+import { nationName } from './nationalities'
+import { normalizeText } from './photoMatch'
 import type { ScoutDb, ScoutLeague, ScoutPlayer } from './scouting'
+import { matchesNormalized, searchWords } from './search'
 
 /**
  * Championnats de la base de scouting (décodés depuis les fichiers de règles du jeu, voir `parse_leagues` dans
@@ -88,15 +91,24 @@ export interface LeagueRow {
   bestClubLevel: number
 }
 
-/** Liste des championnats de la base avec leur taille et leur niveau. */
+/**
+ * Liste des championnats de la base avec leur taille et leur niveau. Seuls les championnats dont le niveau
+ * est connu (au moins `minClubs` clubs notés) sont retournés : les autres ne sont ni calculés ni affichés
+ * (onglet Leagues). Les index `league` restent ceux de `db.leagues` (le tableau n'est pas indexé dessus).
+ */
 export function leagueTable(db: Pick<ScoutDb, 'clubs' | 'leagues'> & { players: readonly Pick<ScoutPlayer, 'club'>[] }, clubLevels: Float32Array, minClubs = LEAGUE_MIN_CLUBS): LeagueRow[] {
   const levels = leagueLevels(db, clubLevels, minClubs)
-  const rows: LeagueRow[] = db.leagues.map((l, i) => ({
-    league: i, label: leagueLabel(l), nation: l.nation, clubs: 0, ratedClubs: 0, players: 0, level: levels[i], bestClub: -1, bestClubLevel: NaN,
-  }))
+  const rows: LeagueRow[] = []
+  const byLeague = new Map<number, LeagueRow>()
+  db.leagues.forEach((l, i) => {
+    if (Number.isNaN(levels[i])) return // niveau inconnu : moins de minClubs clubs notés, championnat masqué
+    const row: LeagueRow = { league: i, label: leagueLabel(l), nation: l.nation, clubs: 0, ratedClubs: 0, players: 0, level: levels[i], bestClub: -1, bestClubLevel: NaN }
+    rows.push(row)
+    byLeague.set(i, row)
+  })
   db.clubs.forEach((c, i) => {
-    const row = rows[c.league]
-    if (c.league < 0 || !row) return
+    const row = byLeague.get(c.league)
+    if (!row) return
     row.clubs++
     const level = clubLevels[i]
     if (level === undefined || Number.isNaN(level)) return
@@ -108,7 +120,8 @@ export function leagueTable(db: Pick<ScoutDb, 'clubs' | 'leagues'> & { players: 
   })
   for (const p of db.players) {
     const league = p.club >= 0 ? db.clubs[p.club]?.league ?? -1 : -1
-    if (league >= 0 && rows[league]) rows[league].players++
+    const row = byLeague.get(league)
+    if (row) row.players++
   }
   return rows
 }
@@ -147,6 +160,108 @@ export function leagueClubs(
     if (row.bestPlayer < 0 || score > row.bestScore) { row.bestPlayer = p.index; row.bestScore = score }
   }
   return [...byClub.values()]
+}
+
+/**
+ * Clubs de tous les championnats avec leur taille, leur niveau et leur meilleur joueur, indexés par championnat.
+ * Comme `leagueClubs` mais en un seul passage sur les joueurs pour toutes les ligues : une recherche qui
+ * déplie plusieurs championnats ne repasse pas sur toute la base à chaque frappe.
+ */
+export function allLeagueClubs(
+  db: Pick<ScoutDb, 'clubs' | 'leagues'> & { players: readonly Pick<ScoutPlayer, 'club' | 'index'>[] },
+  clubLevels: Float32Array, scores: ArrayLike<number>,
+): LeagueClubRow[][] {
+  const byLeague: LeagueClubRow[][] = db.leagues.map(() => [])
+  const byClub = new Map<number, LeagueClubRow>()
+  db.clubs.forEach((c, i) => {
+    if (c.league < 0 || c.league >= db.leagues.length) return
+    const row: LeagueClubRow = { club: i, name: c.name, nation: c.nation, players: 0, level: clubLevels[i] ?? NaN, bestPlayer: -1, bestScore: NaN }
+    byLeague[c.league].push(row)
+    byClub.set(i, row)
+  })
+  for (const p of db.players) {
+    const row = byClub.get(p.club)
+    if (!row) continue
+    row.players++
+    const score = scores[p.index]
+    if (score === undefined || Number.isNaN(score)) continue
+    if (row.bestPlayer < 0 || score > row.bestScore) { row.bestPlayer = p.index; row.bestScore = score }
+  }
+  return byLeague
+}
+
+/** Textes de recherche normalisés des clubs et championnats (nom + nation). */
+interface LeagueSearchTexts {
+  clubs: string[]
+  leagues: string[]
+}
+
+const searchTextsCache = new WeakMap<Pick<ScoutDb, 'clubs' | 'leagues'>, { lang: string; texts: LeagueSearchTexts }>()
+
+/**
+ * Textes de recherche de chaque club et championnat (nom + nation dans la langue demandée, normalisés),
+ * calculés une fois par base et par langue : une frappe ne normalise ensuite que la requête, sur le même
+ * principe que `normalizedNames` pour les joueurs.
+ */
+export function leagueSearchTexts(db: Pick<ScoutDb, 'clubs' | 'leagues'>, lang: string): LeagueSearchTexts {
+  let entry = searchTextsCache.get(db)
+  if (!entry || entry.lang !== lang) {
+    entry = {
+      lang,
+      texts: {
+        clubs: db.clubs.map((c) => normalizeText(`${c.name} ${c.nation ? nationName(c.nation, lang) : ''} ${c.nation}`)),
+        leagues: db.leagues.map((l) => normalizeText(`${leagueLabel(l)} ${l.nation ? nationName(l.nation, lang) : ''} ${l.nation}`)),
+      },
+    }
+    searchTextsCache.set(db, entry)
+  }
+  return entry.texts
+}
+
+/** Résultat d'une recherche dans les championnats et leurs clubs. */
+export interface LeagueSearchResult {
+  /** Championnats dont le nom ou la nation correspond à la recherche. */
+  leagues: Set<number>
+  /** Clubs correspondants (nom ou nation), groupés par championnat. */
+  clubs: Map<number, Set<number>>
+}
+
+/**
+ * Championnats et clubs correspondant à une recherche (nom ou nation, insensible aux accents et à la casse,
+ * comme `matchesSearch`) ; null si la requête est vide. Les textes normalisés sont mis en cache par base
+ * (`leagueSearchTexts`) : seule la requête est normalisée à chaque frappe. `only` limite la recherche aux
+ * championnats listés (ceux affichés, à niveau connu) : les autres ne sont ni cherchés ni retournés.
+ */
+export function searchLeaguesAndClubs(
+  db: Pick<ScoutDb, 'clubs' | 'leagues'>, query: string, lang: string, only?: ReadonlySet<number>,
+): LeagueSearchResult | null {
+  const words = searchWords(query)
+  if (!words.length) return null
+  const texts = leagueSearchTexts(db, lang)
+  const leagues = new Set<number>()
+  texts.leagues.forEach((text, i) => {
+    if ((!only || only.has(i)) && matchesNormalized(words, text)) leagues.add(i)
+  })
+  const clubs = new Map<number, Set<number>>()
+  db.clubs.forEach((c, i) => {
+    if (c.league < 0 || c.league >= db.leagues.length || (only && !only.has(c.league)) || !matchesNormalized(words, texts.clubs[i])) return
+    let set = clubs.get(c.league)
+    if (!set) { set = new Set(); clubs.set(c.league, set) }
+    set.add(i)
+  })
+  return { leagues, clubs }
+}
+
+/**
+ * Championnats à déplier automatiquement après une recherche : ceux ayant des clubs correspondants, seulement
+ * si leur total reste sous `max`. Au-delà, aucun dépliage automatique : une recherche large monterait des
+ * milliers de lignes de clubs, chacune demandant son logo (cherché en fond sur Transfermarkt), et bloquerait
+ * la fenêtre. Les championnats restent listés et se déplient au clic.
+ */
+export function autoExpandLeagues(hits: LeagueSearchResult, max: number): Set<number> {
+  let matched = 0
+  for (const clubs of hits.clubs.values()) matched += clubs.size
+  return matched <= max ? new Set(hits.clubs.keys()) : new Set()
 }
 
 export type LeagueSort = 'rank' | 'name' | 'nation' | 'clubs' | 'players' | 'level' | 'gap' | 'factor' | 'bonus' | 'best'

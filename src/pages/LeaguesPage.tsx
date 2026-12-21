@@ -11,16 +11,16 @@ import { DetailPane, EmptyState, PageHeader } from '@/components/layout'
 import { scoreColor, scoreText } from '@/components/styles'
 import { loadScouting, peekScouting } from '@/data/fmSave'
 import {
-  clubLeague, LEAGUE_MIN_CLUBS, leagueClubs, leagueDescending, leagueLabel, leagueTable, sortLeagueClubs, sortLeagues,
+  allLeagueClubs, autoExpandLeagues, clubLeague, LEAGUE_MIN_CLUBS, leagueDescending, leagueLabel, leagueTable, searchLeaguesAndClubs, sortLeagueClubs, sortLeagues,
   type LeagueClubRow, type LeagueRow, type LeagueSort,
 } from '@/domain/leagues'
 import { clubLevels, leagueFactor, leagueTier, squadClubIndex } from '@/domain/moneyball'
 import { nationName } from '@/domain/nationalities'
 import { bestScores, type ScoutDb } from '@/domain/scouting'
-import { matchesSearch } from '@/domain/search'
 import { clubScores } from '@/lib/moneyballCache'
 import { useBestScoresReady } from '@/lib/fastRating'
 import { useMoneyballSettings } from '@/lib/scoringParams'
+import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { useColumnWidths } from '@/lib/useColumnWidths'
 import { useHiddenColumns } from '@/lib/useHiddenColumns'
 import { useI18n } from '@/i18n'
@@ -29,6 +29,8 @@ import { ClubSquadPanel } from './ClubSquadPanel'
 
 const WIDTHS_KEY = 'leagues.columnWidths'
 const HIDDEN_KEY = 'leagues.hiddenColumns'
+/** Au-delà de ce nombre de clubs correspondants, la recherche ne déplie plus les championnats automatiquement. */
+const MAX_AUTO_EXPAND_CLUBS = 40
 const COLUMNS: readonly LeagueSort[] = ['rank', 'name', 'nation', 'clubs', 'players', 'level', 'gap', 'factor', 'bonus', 'best']
 
 /** Championnats de la sauvegarde : niveau et coefficient de la pondération inter-ligues du Moneyball. */
@@ -40,6 +42,8 @@ export function LeaguesPage() {
   const params = useMoneyballSettings()
   const [db, setDb] = useState<ScoutDb | null | undefined>(() => peekScouting(saveId))
   const [search, setSearch] = useState('')
+  // Filtrage retardé : les calculs ne tournent pas à chaque frappe, mais une fois la saisie arrêtée.
+  const debouncedSearch = useDebouncedValue(search)
   const [sort, setSort] = useState<LeagueSort>('level')
   const [desc, setDesc] = useState<boolean | null>(null)
   /** Championnats dépliés (leurs clubs s'affichent sous leur ligne). */
@@ -56,14 +60,6 @@ export function LeaguesPage() {
     return index >= 0 ? index : null
   }, [db, pendingClubSquad])
   const selectedSquadClub = requestedClub ?? squadClub
-  const expandedLeagues = useMemo(() => {
-    if (!db || requestedClub === null) return open
-    const league = clubLeague(db, requestedClub)
-    if (league < 0) return open
-    const next = new Set(open)
-    next.add(league)
-    return next
-  }, [db, open, requestedClub])
 
   useEffect(() => {
     if (db !== undefined) return
@@ -85,16 +81,6 @@ export function LeaguesPage() {
     toast.error(t.leagues.clubNotFound(pendingClubSquad))
   }, [db, pendingClubSquad, requestedClub, clearClubSquadRequest, t])
 
-  const selectSquadClub = (club: number) => {
-    if (requestedClub !== null) setOpen(new Set(expandedLeagues))
-    clearClubSquadRequest()
-    setSquadClub(selectedSquadClub === club ? null : club)
-  }
-  const closeSquadClub = () => {
-    clearClubSquadRequest()
-    setSquadClub(null)
-  }
-
   // mêmes notes et mêmes niveaux de club que le modèle du Moneyball (réglages clubTop / clubMinPlayers compris)
   const bestRoles = useMemo(() => roles.filter((r) => r.phase !== 'oop'), [roles])
   const ready = useBestScoresReady(db, bestRoles)
@@ -105,25 +91,66 @@ export function LeaguesPage() {
     () => (db && scores ? clubLevels(db, scores, params.clubTop, params.clubMinPlayers) : null),
     [db, scores, params.clubTop, params.clubMinPlayers])
   const rows = useMemo(() => (db && levels ? leagueTable(db, levels) : []), [db, levels])
+  // Clubs de tous les championnats en un seul passage sur les joueurs : une frappe ne refait que filtrer et trier.
+  const clubsByLeague = useMemo(() => (db && levels && scores ? allLeagueClubs(db, levels, scores) : null), [db, levels, scores])
   const ownClub = useMemo(() => (db ? squadClubIndex(db, players) : -1), [db, players])
-  const own = db ? rows[clubLeague(db, ownClub)] ?? null : null
+  /** Championnats affichés (niveau connu) : la recherche et le dépliage automatique s'y limitent. */
+  const visibleLeagues = useMemo(() => new Set(rows.map((r) => r.league)), [rows])
+  const ownLeague = db ? clubLeague(db, ownClub) : -1
+  const own = useMemo(() => rows.find((r) => r.league === ownLeague) ?? null, [rows, ownLeague])
   const ownLevel = own?.level ?? NaN
   const ownClubLevel = ownClub >= 0 && levels ? levels[ownClub] ?? NaN : NaN
 
+  // Championnats et clubs correspondant à la recherche (null si vide), limités aux championnats affichés :
+  // textes normalisés mis en cache par base, seule la requête est normalisée à chaque frappe.
+  const searchHits = useMemo(
+    () => (db ? searchLeaguesAndClubs(db, debouncedSearch, lang, visibleLeagues) : null),
+    [db, debouncedSearch, lang, visibleLeagues])
+  const expandedLeagues = useMemo(() => {
+    if (!db) return open
+    const next = new Set(open)
+    if (requestedClub !== null) {
+      const league = clubLeague(db, requestedClub)
+      if (league >= 0) next.add(league)
+    }
+    // Déplier automatiquement les championnats ayant des clubs correspondants, seulement si peu de clubs
+    // correspondent : une recherche large ne doit pas monter des milliers de lignes (chacune demandant son
+    // logo, cherché en fond) et bloquer la fenêtre ; les championnats restent listés et se déplient au clic.
+    if (searchHits) {
+      for (const league of autoExpandLeagues(searchHits, MAX_AUTO_EXPAND_CLUBS)) next.add(league)
+    }
+    return next
+  }, [db, open, requestedClub, searchHits])
+
+  const selectSquadClub = (club: number) => {
+    if (requestedClub !== null) setOpen(new Set(expandedLeagues))
+    clearClubSquadRequest()
+    setSquadClub(selectedSquadClub === club ? null : club)
+  }
+  const closeSquadClub = () => {
+    clearClubSquadRequest()
+    setSquadClub(null)
+  }
+
   const nation = (code: string) => (code ? nationName(code, lang) : '')
   const shown = useMemo(() => {
-    const found = rows.filter((r) => matchesSearch(search, r.label, nationName(r.nation, lang), r.nation))
+    const found = rows.filter((r) => !searchHits || searchHits.leagues.has(r.league) || searchHits.clubs.has(r.league))
     return sortLeagues(found, sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang))
-  }, [rows, search, sort, desc, lang])
-  // clubs des championnats dépliés, triés comme la liste
+  }, [rows, searchHits, sort, desc, lang])
+  // clubs des championnats dépliés, triés comme la liste ; filtrés par la recherche si le championnat ne correspond pas
   const clubsOf = useMemo(() => {
     const map = new Map<number, LeagueClubRow[]>()
-    if (!db || !levels || !scores) return map
+    if (!clubsByLeague) return map
     for (const league of expandedLeagues) {
-      map.set(league, sortLeagueClubs(leagueClubs(db, league, levels, scores), sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang)))
+      let clubs = clubsByLeague[league] ?? []
+      if (searchHits && !searchHits.leagues.has(league)) {
+        const matching = searchHits.clubs.get(league)
+        if (matching) clubs = clubs.filter((c) => matching.has(c.club))
+      }
+      map.set(league, sortLeagueClubs(clubs, sort, desc ?? leagueDescending(sort), (c) => nationName(c, lang)))
     }
     return map
-  }, [db, levels, scores, expandedLeagues, sort, desc, lang])
+  }, [clubsByLeague, expandedLeagues, sort, desc, lang, searchHits])
   const toggle = (league: number) => {
     if (requestedClub !== null) {
       const next = new Set(expandedLeagues)

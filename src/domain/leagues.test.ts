@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { clubLeague, clubLeagueLevel, leagueClubs, leagueLabel, leagueLevels, leagueName, leagueTable, sortLeagueClubs, sortLeagues } from './leagues'
+import {
+  allLeagueClubs, autoExpandLeagues, clubLeague, clubLeagueLevel, leagueClubs, leagueLabel, leagueLevels, leagueName,
+  leagueSearchTexts, leagueTable, searchLeaguesAndClubs, sortLeagueClubs, sortLeagues, type LeagueSearchResult,
+} from './leagues'
 
 describe('championnats', () => {
   it('donne un nom lisible aux règles du jeu', () => {
@@ -46,7 +49,7 @@ describe('championnats', () => {
     expect(clubLeagueLevel(db, levels, 5)).toBeNaN()
   })
 
-  it('liste les championnats avec taille, niveau et meilleur club, triables', () => {
+  it('liste les championnats à niveau connu avec taille, niveau et meilleur club, triables', () => {
     const db = {
       leagues: [{ rule: 'esp_first', nation: 'es', group: 0 }, { rule: 'esp_second', nation: 'es', group: 0 }, { rule: 'eng_prem', nation: 'gb-eng', group: 0 }],
       clubs: [
@@ -56,31 +59,36 @@ describe('championnats', () => {
       ],
       players: [{ club: 0 }, { club: 0 }, { club: 4 }, { club: 5 }, { club: -1 }, { club: 6 }],
     }
-    const rows = leagueTable(db, new Float32Array([80, 70, 60, NaN, 50, 90, 85, 75, 65]))
+    const levels = new Float32Array([80, 70, 60, NaN, 50, 90, 85, 75, 65])
+    const rows = leagueTable(db, levels)
+    // le championnat 1 (1 club noté < 3) est masqué : niveau inconnu, ni calculé ni affiché
+    expect(rows.map((r) => r.league)).toEqual([0, 2])
     expect(rows[0]).toMatchObject({ label: 'First', clubs: 4, ratedClubs: 3, players: 2, bestClub: 0 })
     expect(rows[0].level).toBeCloseTo(70)
     expect(rows[0].bestClubLevel).toBeCloseTo(80)
-    expect(rows[1]).toMatchObject({ clubs: 1, ratedClubs: 1, players: 1, bestClub: 4 })
-    expect(rows[1].level).toBeNaN()
-    expect(rows[1].bestClubLevel).toBeCloseTo(50)
-    expect(rows[2].level).toBeCloseTo(75)
-    expect(rows[2].bestClubLevel).toBeCloseTo(85)
+    expect(rows[1]).toMatchObject({ label: 'Premier', clubs: 3, ratedClubs: 3, players: 1, bestClub: 6 })
+    expect(rows[1].level).toBeCloseTo(75)
+    expect(rows[1].bestClubLevel).toBeCloseTo(85)
+    // avec minClubs = 1, le championnat 1 redevient visible (niveau 50)
+    const all = leagueTable(db, levels, 1)
+    expect(all.map((r) => r.league)).toEqual([0, 1, 2])
+    expect(all[1].level).toBeCloseTo(50)
 
-    expect(sortLeagues(rows, 'level').map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'level', false).map((r) => r.league)).toEqual([0, 2, 1]) // inconnu toujours en dernier
-    expect(sortLeagues(rows, 'rank').map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'gap').map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'factor').map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'bonus', false).map((r) => r.league)).toEqual([0, 2, 1])
-    expect(sortLeagues(rows, 'name').map((r) => r.label)).toEqual(['First', 'Premier', 'Second'])
-    expect(sortLeagues(rows, 'clubs').map((r) => r.league)).toEqual([0, 2, 1])
-    expect(sortLeagues(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'England')).map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'best').map((r) => r.league)).toEqual([2, 0, 1])
-    expect(sortLeagues(rows, 'best', false).map((r) => r.league)).toEqual([1, 0, 2])
+    expect(sortLeagues(rows, 'level').map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'level', false).map((r) => r.league)).toEqual([0, 2])
+    expect(sortLeagues(rows, 'rank').map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'gap').map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'factor').map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'bonus', false).map((r) => r.league)).toEqual([0, 2])
+    expect(sortLeagues(rows, 'name').map((r) => r.label)).toEqual(['First', 'Premier'])
+    expect(sortLeagues(rows, 'clubs').map((r) => r.league)).toEqual([0, 2])
+    expect(sortLeagues(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'England')).map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'best').map((r) => r.league)).toEqual([2, 0])
+    expect(sortLeagues(rows, 'best', false).map((r) => r.league)).toEqual([0, 2])
     // meilleur club inconnu (NaN) toujours en dernier
     const withUnknownBest = [...rows, { ...rows[1], league: 3, bestClub: -1, bestClubLevel: NaN }]
-    expect(sortLeagues(withUnknownBest, 'best').map((r) => r.league)).toEqual([2, 0, 1, 3])
-    expect(sortLeagues(withUnknownBest, 'best', false).map((r) => r.league)).toEqual([1, 0, 2, 3])
+    expect(sortLeagues(withUnknownBest, 'best').map((r) => r.league)).toEqual([2, 0, 3])
+    expect(sortLeagues(withUnknownBest, 'best', false).map((r) => r.league)).toEqual([0, 2, 3])
   })
 
   it('détaille les clubs d’un championnat, triables', () => {
@@ -116,5 +124,99 @@ describe('championnats', () => {
     expect(sortLeagueClubs(rows, 'nation', false, (c) => (c === 'es' ? 'Spain' : 'Andorra')).map((r) => r.club)).toEqual([2, 0, 1])
     expect(sortLeagueClubs(rows, 'best').map((r) => r.club)).toEqual([0, 1, 2]) // inconnu (NaN) en dernier
     expect(sortLeagueClubs(rows, 'best', false).map((r) => r.club)).toEqual([1, 0, 2])
+  })
+
+  it('détaille les clubs de tous les championnats en un seul passage', () => {
+    const db = {
+      leagues: [{ rule: 'esp_first', nation: 'es', group: 0 }, { rule: 'esp_second', nation: 'es', group: 0 }],
+      clubs: [
+        { name: 'A', nation: 'es', league: 0 }, { name: 'B', nation: 'es', league: 0 }, { name: 'C', nation: 'ad', league: 0 },
+        { name: 'D', nation: 'es', league: 1 }, { name: 'E', nation: 'es', league: -1 }, { name: 'F', nation: 'es', league: 9 },
+      ],
+      players: [
+        { index: 0, club: 0 }, { index: 1, club: 0 }, { index: 2, club: 1 }, { index: 3, club: 2 },
+        { index: 4, club: 3 }, { index: 5, club: -1 }, { index: 6, club: 1 },
+      ],
+    }
+    const levels = new Float32Array([70, 50, NaN, 80, 60, 90])
+    const scores = new Float32Array([60, 72, 50, NaN, 90, 99, 55])
+    const all = allLeagueClubs(db, levels, scores)
+    expect(all).toHaveLength(2)
+    // identique à leagueClubs championnat par championnat
+    expect(all[0]).toEqual(leagueClubs(db, 0, levels, scores))
+    expect(all[1]).toEqual(leagueClubs(db, 1, levels, scores))
+    expect(all[0].map((r) => r.club)).toEqual([0, 1, 2])
+    expect(all[1].map((r) => r.club)).toEqual([3])
+    // clubs sans championnat (ou hors index) ignorés
+    expect(all.flat().some((r) => r.club === 4 || r.club === 5)).toBe(false)
+  })
+
+  it('met en cache les textes de recherche normalisés par base et par langue', () => {
+    const db = {
+      leagues: [{ rule: 'esp_first', nation: 'es', group: 0 }],
+      clubs: [{ name: 'Real Madrid', nation: 'es', league: 0 }, { name: 'Sans nation', nation: '', league: 0 }],
+    }
+    const texts = leagueSearchTexts(db, 'en')
+    expect(texts.clubs[0]).toBe('real madrid spain es')
+    expect(texts.clubs[1]).toBe('sans nation')
+    expect(texts.leagues[0]).toBe('first spain es')
+    expect(leagueSearchTexts(db, 'en')).toBe(texts) // même entrée mise en cache
+    expect(leagueSearchTexts(db, 'fr')).not.toBe(texts) // autre langue : recalculé
+    expect(leagueSearchTexts(db, 'fr').clubs[0]).toBe('real madrid espagne es')
+  })
+
+  it('recherche dans les championnats et leurs clubs', () => {
+    const db = {
+      leagues: [
+        { rule: 'esp_first', nation: 'es', group: 0 },
+        { rule: 'eng_prem', nation: 'gb-eng', group: 0 },
+      ],
+      clubs: [
+        { name: 'Real Madrid', nation: 'es', league: 0 },
+        { name: 'FC Barcelona', nation: 'es', league: 0 },
+        { name: 'Arsenal', nation: 'gb-eng', league: 1 },
+        { name: 'Sans championnat', nation: 'fr', league: -1 },
+      ],
+    }
+    // recherche vide : pas de filtrage
+    expect(searchLeaguesAndClubs(db, '  ', 'en')).toBeNull()
+    expect(searchLeaguesAndClubs(db, '!!!', 'en')).toBeNull()
+    // par club : championnat retrouvé via son club, clubs groupés par championnat
+    const byClub = searchLeaguesAndClubs(db, 'real', 'en')!
+    expect([...byClub.leagues]).toEqual([])
+    expect([...byClub.clubs.keys()]).toEqual([0])
+    expect([...byClub.clubs.get(0)!]).toEqual([0])
+    // insensible aux accents et à la casse, chaque mot compte
+    expect([...searchLeaguesAndClubs(db, 'fc barcel', 'en')!.clubs.get(0)!]).toEqual([1])
+    expect(searchLeaguesAndClubs(db, 'fc real', 'en')!.clubs.size).toBe(0)
+    // par nom de championnat
+    const byLeague = searchLeaguesAndClubs(db, 'premier', 'en')!
+    expect([...byLeague.leagues]).toEqual([1])
+    expect(byLeague.clubs.size).toBe(0)
+    // par nation : championnats et clubs de cette nation
+    const byNation = searchLeaguesAndClubs(db, 'spain', 'en')!
+    expect([...byNation.leagues]).toEqual([0])
+    expect([...byNation.clubs.keys()]).toEqual([0])
+    expect([...byNation.clubs.get(0)!]).toEqual([0, 1])
+    // club sans championnat ignoré
+    expect(searchLeaguesAndClubs(db, 'sans championnat', 'en')!.clubs.size).toBe(0)
+    // limité aux championnats affichés (`only`) : les autres ne sont ni cherchés ni retournés
+    const only = new Set([1])
+    const restricted = searchLeaguesAndClubs(db, 'spain', 'en', only)!
+    expect([...restricted.leagues]).toEqual([])
+    expect(restricted.clubs.size).toBe(0)
+    expect([...searchLeaguesAndClubs(db, 'arsenal', 'en', only)!.clubs.keys()]).toEqual([1])
+    expect(searchLeaguesAndClubs(db, 'real', 'en', only)!.clubs.size).toBe(0)
+  })
+
+  it('ne déplie automatiquement que les recherches avec peu de clubs correspondants', () => {
+    const hits = (clubs: Map<number, Set<number>>): LeagueSearchResult => ({ leagues: new Set(), clubs })
+    // sous le maximum : les championnats ayant des clubs correspondants
+    expect([...autoExpandLeagues(hits(new Map([[0, new Set([1, 2])], [1, new Set([3])]])), 40)]).toEqual([0, 1])
+    expect(autoExpandLeagues(hits(new Map()), 40).size).toBe(0)
+    // au-delà du maximum : aucun dépliage automatique (recherche large)
+    const many = new Map([[0, new Set(Array.from({ length: 41 }, (_, i) => i))]])
+    expect(autoExpandLeagues(hits(many), 40).size).toBe(0)
+    expect([...autoExpandLeagues(hits(many), 41)]).toEqual([0])
   })
 })

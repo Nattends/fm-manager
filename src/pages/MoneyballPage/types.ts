@@ -24,9 +24,6 @@ export const HIDDEN_COLUMNS: MoneyballColumn[] = [
 export type LocalMoneyballSort = 'position' | 'club' | 'slot'
 export const isLocalSort = (id: MoneyballColumn): id is LocalMoneyballSort => id === 'position' || id === 'club' || id === 'slot'
 
-export type CriteriaSortKey = 'label' | 'raw' | 'weight' | 'weighted'
-export type OutputStatSortKey = 'label' | 'per90' | 'zscore' | 'mean'
-
 export const pct = (v: number) => `${Math.round(v * 100)} %`
 
 /** Explication d'un critère, avec les paramètres réglés dans Settings. */

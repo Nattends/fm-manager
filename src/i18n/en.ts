@@ -1009,12 +1009,12 @@ export const en = {
   },
   leagues: {
     title: 'Leagues',
-    search: 'League or nation…',
+    search: 'League, nation or club…',
     yours: (league: string, level: string) => `Your league: ${league} · level ${level}`,
     noOwn: 'Your league is unknown: the factors are all 1.',
     formula: (perPoint: string, min: string, max: string, tierPerPoint: string, tierCap: string) =>
       `Factor = 1 + ${perPoint} × (league level − yours), between ${min} and ${max}: in « Stats vs attributes », good output is multiplied by it and poor output divided by it. Bonus = ${tierPerPoint} × (league level − yours), capped at ±${tierCap}: « League bonus » criterion of the Moneyball score (before its weight). Change them in Settings › Rating method.`,
-    empty: 'No league in the database: refresh it from a recent save (Settings › Data).',
+    empty: 'No league with a known level (at least 3 clubs with a known level are required per league): refresh the database from a recent save (Settings › Data).',
     unknownLevel: (min: number) => `Unknown level: fewer than ${min} clubs with a known level (factor 1).`,
     showClubs: 'Click to show its clubs',
     hideClubs: 'Click to hide its clubs',

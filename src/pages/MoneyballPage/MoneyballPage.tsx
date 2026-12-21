@@ -14,7 +14,11 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader } from '@/components/layout'
+import { DetailPane, EmptyState, FilterBar, FilterToggleButton, PageHeader, SectionTitle } from '@/components/layout'
+import { HistoryPanel } from '@/components/HistoryPanel'
+import { ScoutStats } from '@/components/ScoutStats'
+import { ShortlistStar } from '@/components/ShortlistStar'
+import { usePlayerHistory } from '@/lib/usePlayerHistory'
 import { useFilterBar } from '@/lib/windowMode'
 import { PlayerDetail } from '@/components/PlayerDetail'
 import { AbilityMinSelect } from '@/components/ui'
@@ -28,7 +32,7 @@ import {
   reachOf, squadClubIndex, teamSlots,
   type MoneyballModel, type MoneyballRank, type MoneyballRow, type MoneyballSort, type MoneyballWeights, type TeamSlot,
 } from '@/domain/moneyball'
-import { clubName, parseValueFilter, parseWageFilter, scoutAsPlayer, scoutToday, type ScoutDb } from '@/domain/scouting'
+import { clubName, parseValueFilter, parseWageFilter, scoutAsPlayer, scoutKey, scoutToday, type ScoutDb } from '@/domain/scouting'
 import type { Player } from '@/domain/types'
 import { setMoneyballSettings, useMoneyballSettings } from '@/lib/scoringParams'
 import { useShortlist } from '@/lib/shortlist'
@@ -41,7 +45,6 @@ import {
   criterionHelp, isLocalSort,
   type LocalMoneyballSort,
 } from './types'
-import { Breakdown } from './components/Breakdown'
 import { buildColumnDefs } from './components/columnDefs'
 import { useStableBy } from './hooks/useStableBy'
 
@@ -186,6 +189,7 @@ export function MoneyballPage() {
   // la ligne sélectionnée suit les nouveaux calculs (poids, poste visé…)
   const current = selected && result ? result.rows.find((r) => r.player.index === selected.player.index) ?? selected : selected
   const selectedPlayer = useMemo(() => (db && today && current ? scoutAsPlayer(current.player, db, today) : null), [db, today, current])
+  const selectedHistory = usePlayerHistory({ subject: current ? scoutKey(current.player) : null })
 
   const displayRows = useMemo(() => {
     if (!result) return []
@@ -438,13 +442,21 @@ export function MoneyballPage() {
           )}
         </div>
         {/* panneau détail seulement quand un joueur est sélectionné */}
-        {current && selectedPlayer && model && (
-          <DetailPane open onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane} closeButton={false}>
-            <Breakdown row={current} model={model} params={params} slotText={slotText} onClose={() => setSelected(null)}
-              clubLine={t.moneyball.clubLevel(level(levelOf(current.player.club)), level(levelOf(ownClub)))} leagueLine={leagueLine(current)} />
-            <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, current.player.owner)} onCompare={setComparing} />
-          </DetailPane>
-        )}
+        <DetailPane open={!!(current && selectedPlayer)} onClose={() => setSelected(null)} closeLabel={t.common.close} resizeLabel={t.common.resizePane}>
+          {current && selectedPlayer && (
+            <PlayerDetail player={selectedPlayer} roles={bestRoles} owner={clubName(db, current.player.owner)} onCompare={setComparing}
+              extra={<>
+                <ScoutStats db={db} player={current.player} />
+                {selectedHistory.length > 1 && (
+                  <div>
+                    <SectionTitle>{t.history.shortlistHistory}</SectionTitle>
+                    <HistoryPanel history={selectedHistory} roles={bestRoles} compact />
+                  </div>
+                )}
+              </>}
+              actions={<ShortlistStar on={shortlist.keys.has(scoutKey(current.player))} onToggle={() => shortlist.toggle(scoutKey(current.player))} />} />
+          )}
+        </DetailPane>
       </div>
       {comparing && <CompareDialog first={comparing} source="club" onClose={() => setComparing(null)} />}
     </div>
