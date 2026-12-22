@@ -3,7 +3,7 @@ import {
   type DragEndEvent, type DragOverEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import {
-  CheckIcon, ColumnsIcon, CopyIcon, EraserIcon, LayersIcon, Maximize2Icon, Minimize2Icon,
+  CheckIcon, ColumnsIcon, CopyIcon, DownloadIcon, EraserIcon, LayersIcon, Maximize2Icon, Minimize2Icon,
   PanelBottomCloseIcon, PanelBottomOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon,
   Loader2Icon, LockIcon, LockOpenIcon, RadarIcon, SlidersHorizontalIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon, TrophyIcon, WandIcon,
 } from 'lucide-react'
@@ -22,6 +22,8 @@ import { PositionChip } from '@/components/chips'
 import { TacticInstructionsPanel, type InstructionsSubTab } from '@/components/TacticInstructionsPanel'
 import { TacticVisualizer } from '@/components/TacticVisualizer'
 import { scoreColor } from '@/components/styles'
+import { exportFmTactic } from '@/data/fmTactic'
+import { encodeFmTactic, type FmTacticNotice } from '@/domain/fmTactic'
 import { CUSTOM_FORMATION_ID, FORMATIONS, getFormation, type Formation } from '@/domain/formations'
 import {
   bestEleven, benchPlayer, clearEleven, computeLineup, fillEmptySlots, copyInPossession, defaultTacticSlots, layoutName, mergePhase, moveSlot,
@@ -35,7 +37,7 @@ import {
 } from '@/domain/tacticInstructions'
 import { fixRoles, roleIssues } from '@/domain/roleIssues'
 import { roleRule } from '@/domain/roleRules'
-import { defaultRoleFor } from '@/domain/defaultRoles'
+import { DEFAULT_ROLES, defaultRoleFor } from '@/domain/defaultRoles'
 import { roleRuleText } from '@/lib/roleRuleText'
 import { optimizeTactic } from '@/domain/tacticOptimizer'
 import type { NewTactic, Phase, RoleDefinition, TacticSlot } from '@/domain/types'
@@ -278,6 +280,36 @@ export function TacticPage() {
     setDirty(false)
   }
 
+  const noticeText = (n: FmTacticNotice): string => {
+    const texts = t.tactic.exportFmNotice
+    const role = (id: string) => { const r = roles.find((x) => x.id === id) ?? DEFAULT_ROLES.find((x) => x.id === id); return r ? roleName(r) : id }
+    switch (n.kind) {
+      case 'role_replaced': return texts.roleReplaced(t.positions[n.position], t.tactic.phase[n.phase], role(n.roleId), role(n.usedId))
+      case 'role_rule': return texts.roleRule(t.positions[n.position], t.tactic.phase[n.phase], role(n.roleId))
+      case 'gk_short': return texts.gkShort
+      case 'single_setting': return texts.singleSetting(t.tactic.fields[n.field], t.tactic.teamValues[n.used])
+    }
+  }
+
+  /** Enregistre la tactique affichée dans un fichier que FM27 sait charger, et signale ce qu'il ne peut pas reprendre. */
+  const exportToFm = async () => {
+    try {
+      const { body, notices } = encodeFmTactic(draft.slots, roles, draft.instructions)
+      const path = await exportFmTactic(draft.name || t.tactic.defaultName, body)
+      if (!path) return
+      const done = t.tactic.exportFmDone(path.split(/[\\/]/).pop() ?? path)
+      if (notices.length === 0) toast.success(done, { description: t.tactic.exportFmHint })
+      else {
+        toast.warning(done, {
+          duration: 20_000,
+          description: <ul className="list-disc pl-4">{notices.map(noticeText).map((text) => <li key={text}>{text}</li>)}</ul>,
+        })
+      }
+    } catch (e) {
+      toast.error(t.tactic.exportFmFailed(e instanceof Error ? e.message : String(e)))
+    }
+  }
+
   /** Nouvelle tactique complète : schémas IP/OOP, rôles équilibrés, consignes d'équipe et individuelles. */
   const createOptimal = async () => {
     if (optimizing) return
@@ -376,6 +408,10 @@ export function TacticPage() {
               <Button variant="outline" size="sm" className="h-8" onClick={() => setBig(!big)} title={big ? t.tactic.exitBigViewTitle : t.tactic.bigViewTitle}>
                 {big ? <Minimize2Icon /> : <Maximize2Icon />}
                 <span className={TOOL_LABEL}>{big ? t.tactic.exitBigView : t.tactic.bigView}</span>
+              </Button>
+              <Button variant="outline" size="sm" className="h-8" onClick={exportToFm} title={t.tactic.exportFmTitle}>
+                <DownloadIcon />
+                <span className={TOOL_LABEL}>{t.tactic.exportFm}</span>
               </Button>
               {draft.id !== undefined && (
                 <Button variant="destructive" size="icon" className="size-8" onClick={remove} title={t.common.delete} aria-label={t.common.delete}>

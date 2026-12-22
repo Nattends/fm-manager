@@ -110,6 +110,7 @@ Calculé en Rust sur tous les cœurs (environ 100 ms pour toute la base) : l'int
 - **Comparaison au survol** : en glissant un joueur sur un poste occupé, une fiche compare le titulaire et l'arrivant (notes avec / sans ballon, note globale, attributs clés du poste, écart).
 - Cartes colorées par ligne (sans photo) : note, nom, âge, nationalité, familiarité au poste, rôle avec recherche, verrou, première doublure.
 - Résumé de l'équipe : note du XI, notes par ligne, âge moyen, joueurs hors poste, postes vides.
+- **Export vers FM27** : la tactique affichée devient un fichier `.fmf` à charger dans le jeu, avec les postes et les rôles des deux phases, la mentalité, les consignes d'équipe et individuelles. Ce que le jeu ne peut pas reprendre est signalé.
 - **Grande vue** plein écran et visualiseur du bloc équipe dans chaque phase.
 
 ### Divers

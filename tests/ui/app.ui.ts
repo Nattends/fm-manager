@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Backup } from '../../src/data/dataSource'
 import { SECTIONS, NAV } from '../../src/domain/navigation'
+import { DEFAULT_ROLES } from '../../src/domain/defaultRoles'
+import { encodeFmTactic } from '../../src/domain/fmTactic'
 import { getFormation } from '../../src/domain/formations'
 import { defaultTacticSlots, patchShape } from '../../src/domain/lineup'
 import { syntheticScouting } from '../../src/domain/parity/syntheticDb'
@@ -284,6 +286,46 @@ describe('rôles que FM27 ne propose pas', () => {
       await fix.click()
       await fix.waitFor({ state: 'detached' })
       expect(await picker.count()).toBe(0)
+      expect(problems).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+})
+
+describe('export vers FM27', () => {
+  it('écrit la tactique affichée et signale ce que le jeu ne peut pas reprendre', async () => {
+    const { env, handlers } = await app()
+    const [tactic] = await env.source.listTactics()
+    const slots = defaultTacticSlots(getFormation('4-3-3'))
+    await env.source.saveTactic({ ...tactic, name: 'Plan A', formation: '4-3-3', slots })
+    const sent: { name: string; body: number[] }[] = []
+    handlers.fm_tactic_export = (a) => { sent.push(a as (typeof sent)[number]); return 'C:\\tactics\\Plan A.fmf' }
+    const { page, problems, close } = await harness.open(handlers, 'tactic/lineup', 1920)
+    try {
+      await settled(page)
+      const button = page.getByRole('button', { name: 'Export to FM27' })
+      await button.click()
+      await page.getByText('“Plan A.fmf” exported').waitFor()
+      expect(sent[0].name).toBe('Plan A')
+      expect(sent[0].body).toEqual([...encodeFmTactic(slots, DEFAULT_ROLES, tactic.instructions).body])
+      expect(problems).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+
+  it('prévient quand un rôle n’est pas proposé par FM27 dans cette forme', async () => {
+    const { env, handlers } = await app()
+    const [tactic] = await env.source.listTactics()
+    const slots = patchShape(defaultTacticSlots(getFormation('4-3-3')), 'oop', 'dm', { roleId: 'fm-pressing-defensive-midfielder' })
+    await env.source.saveTactic({ ...tactic, formation: '4-3-3', slots })
+    handlers.fm_tactic_export = () => 'C:\\tactics\\x.fmf'
+    const { page, problems, close } = await harness.open(handlers, 'tactic/lineup', 1920)
+    try {
+      await settled(page)
+      await page.getByRole('button', { name: 'Export to FM27' }).click()
+      await page.getByText(/FM27 does not offer Pressing Defensive Midfielder in this shape/).waitFor()
       expect(problems).toEqual([])
     } finally {
       await close()

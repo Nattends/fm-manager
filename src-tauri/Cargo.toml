@@ -1,6 +1,6 @@
 [package]
 name = "fm27-manager"
-version = "0.54.0"
+version = "0.55.0"
 description = "Gestion d'équipe pour Football Manager 27"
 authors = ["Nathan"]
 license = ""
@@ -35,6 +35,10 @@ base64 = "0.22"
 png = "0.17"
 # Lecture des sauvegardes FM27 (frames zstd)
 zstd = "0.13"
+# Archives de tactiques FM27 (.fmf) : fichiers chiffrés avec une clé écrite à côté
+aes = "0.8"
+ctr = "0.9"
+getrandom = "0.3"
 # Recherche de motifs (SIMD) dans la sauvegarde décompressée
 memchr = "2"
 # Surveillance native des fichiers (remplace le polling pour la détection de save)

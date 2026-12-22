@@ -43,6 +43,7 @@ export function defaultHandlers(env: ReturnType<typeof memoryDb>): Record<string
     fm_scout_history: () => [],
     fm_scout_archive_info: () => ({ count: 2, bytes: 5e6 }),
     fm_scout_migrate: () => null,
+    fm_tactic_export: () => null,
   }
 }
 

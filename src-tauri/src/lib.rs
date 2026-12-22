@@ -2,6 +2,7 @@ mod db;
 mod db_copies;
 mod fm_save;
 mod fm_screen;
+mod fm_tactic;
 mod scout_archive;
 mod scout_moneyball;
 mod scout_rating;
@@ -618,6 +619,7 @@ pub fn run() {
       fm_save_delete_data,
       fm_watch_save,
       fm_unwatch_save,
+      fm_tactic::fm_tactic_export,
       db::db_transaction,
       db_copies::db_copies,
       db_copies::db_copy_before_import,
