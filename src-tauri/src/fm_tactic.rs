@@ -9,12 +9,15 @@ use std::path::{Path, PathBuf};
 const TAC_HEADER: &[u8; 16] = b"\x03\x01cat.\x22\0\x22\x44\0\x1b\x02\0\x01\x02";
 /// Auteur affiché par le jeu.
 const AUTHOR: &str = "FM27 Manager";
+/// Fin de la fiche d'une archive : deux identifiants de compte (4 et 10 octets) que le jeu écrit après l'auteur. Ceux-ci
+/// sont inventés : tous les fichiers du jeu en ont.
+const AUTHOR_IDS: &[u8; 22] = b"\x02\0\x01\0\x02\x4d\x46\x37\x11\x01\0\x10\x01\x0b\x46\x4d\x32\x37\x4d\x47\x52\x01";
 /// Date vide (01/01/0001 en secondes Unix), comme dans les fichiers du jeu.
 const NO_DATE: i64 = -62_135_596_800;
 /// Début des données dans l'archive (signature, position du catalogue, 17, puis 3).
 const DATA_START: usize = 26;
 /// Dossier des tactiques de FM27 dans Documents.
-const FM_FOLDER: &str = "Sports Interactive/Football Manager 27";
+const FM_FOLDER: [&str; 2] = ["Sports Interactive", "Football Manager 27"];
 const MAX_NAME: usize = 100;
 
 fn put_str(out: &mut Vec<u8>, s: &str) {
@@ -65,7 +68,7 @@ fn archive(name: &str, body: &[u8]) -> Result<Vec<u8>, String> {
   details.extend([0; 10]);
   details.extend([0xff; 16]);
   put_str(&mut details, AUTHOR);
-  details.extend(0u16.to_le_bytes()); // aucun identifiant d'auteur
+  details.extend(AUTHOR_IDS);
 
   let mut tac = TAC_HEADER.to_vec();
   put_str(&mut tac, name);
@@ -139,7 +142,8 @@ pub async fn fm_tactic_export(window: tauri::Window, name: String, body: Vec<u8>
     .add_filter("Football Manager tactic", &["fmf"])
     .set_file_name(format!("{}.fmf", safe_name(&name)));
   if let Ok(docs) = window.path().document_dir() {
-    let fm = docs.join(FM_FOLDER);
+    // un dossier par "join" : avec des « / » dans le chemin, Windows ignore le dossier demandé
+    let fm = FM_FOLDER.iter().fold(docs, |dir, name| dir.join(name));
     if fm.is_dir() {
       let tactics = fm.join("tactics");
       let _ = std::fs::create_dir_all(&tactics);
@@ -213,7 +217,9 @@ mod tests {
     assert_eq!(r.u32(), 1);
     assert_eq!(r.str(), "_data");
     assert_eq!(r.u32(), 1);
-    assert_eq!(r.file(&bytes).0, "details.aom");
+    let (name, details) = r.file(&bytes);
+    assert_eq!(name, "details.aom");
+    assert!(details.ends_with(AUTHOR_IDS));
     assert_eq!(r.u32(), 0);
     assert!(r.0.is_empty());
   }

@@ -219,21 +219,8 @@ class Writer {
     this.bytes.push(...out)
   }
   ascii(s: string) { for (const c of s) this.bytes.push(c.charCodeAt(0)) }
-  hex(s: string) { for (let i = 0; i < s.length; i += 2) this.bytes.push(parseInt(s.slice(i, i + 2), 16)) }
   done() { return Uint8Array.from(this.bytes) }
 }
-
-/**
- * Anciens réglages individuels (curseurs 0-20) écrits en fin de fichier : FM les garde sans les accorder à la tactique
- * (ses propres fichiers en contiennent d'autres rôles). Valeurs neutres, par ligne du terrain (0 = attaque).
- */
-const PLAYER_SETTINGS = [
-  '25494a10086002000f11090e0f', '25524c10088801000a0f090c0a', '25514a10086001000a0a090a0a',
-  '95484910086001000505090a05', '95244910086001000505090705', '95244910086001000505090705',
-]
-const WIDE_DEFENDER_SETTINGS = '25494a10086001000a0a09090a'
-/** Anciens réglages d'équipe (44 octets), neutres eux aussi. */
-const TEAM_SETTINGS = '49204a420a0a0b0a0a0a0a090a04'.padEnd(88, '0')
 
 export interface FmTacticFile {
   /** Contenu du `.tac` après le nom de la tactique (l'en-tête et le nom sont ajoutés en Rust). */
@@ -291,24 +278,23 @@ export function encodeFmTactic(slots: TacticSlot[], roles: RoleDefinition[], ins
       w.raw(0x44, 0, 2)
       w.u32(positionMask(cell.row, cell.col))
       w.raw(0, 1, 1)
-      w.u32(1) // un seul rôle décrit : celui qui est choisi
-      w.bits(8, [bit])
-      w.raw(2, 2, 2)
-      w.bits(8, kept.filter((k) => PHASE_OF.get(k) === phase).map((k) => PLAYER_BIT[k]))
-      w.raw(0xff, 0, 0, 0, 0) // aucun joueur à marquer
+      const own = kept.filter((k) => PHASE_OF.get(k) === phase)
+      w.u32(own.length ? 1 : 0) // réglages du rôle choisi, seulement s'il a des consignes
+      if (own.length) {
+        w.bits(8, [bit])
+        w.raw(2, 2, 2)
+        w.bits(8, own.map((k) => PLAYER_BIT[k]))
+        w.raw(0xff, 0, 0, 0, 0) // aucun joueur à marquer
+      }
       w.u32(0)
       w.bits(8, [bit, DUTY_BIT[duty]])
     }
     w.raw(i) // même joueur, même rang dans les deux phases
   })
 
-  w.raw(1)
-  w.raw(...new Array<number>(12).fill(0))
+  // fin de fichier d'une tactique neuve : aucun réglage par joueur, version 1, puis 187 octets nuls (anciens curseurs)
+  w.raw(0)
   w.u32(1)
-  for (const s of ordered) {
-    const wideDefender = (s.row === 3 || s.row === 4) && (s.col === 0 || s.col === 4)
-    w.hex(wideDefender ? WIDE_DEFENDER_SETTINGS : PLAYER_SETTINGS[s.row])
-  }
-  w.hex(TEAM_SETTINGS)
+  w.raw(...new Array<number>(187).fill(0))
   return { body: w.done(), notices }
 }

@@ -27,13 +27,22 @@ function decode(body: Uint8Array) {
     expect(hex(3)).toBe('440002')
     const mask = u32()
     expect(hex(3)).toBe('000101')
-    expect(u32()).toBe(1)
-    const role = u64()
-    expect(hex(3)).toBe('020202')
-    const instructions = u64()
-    expect(hex(5)).toBe('ff00000000')
+    const options = u32()
+    let option = 0n
+    let instructions = 0n
+    if (options) {
+      expect(options).toBe(1)
+      option = u64()
+      expect(hex(3)).toBe('020202')
+      instructions = u64()
+      expect(instructions).not.toBe(0n)
+      expect(hex(5)).toBe('ff00000000')
+    }
     expect(u32()).toBe(0)
-    return { mask, role, instructions, selected: u64() }
+    const selected = u64()
+    const role = selected & ~0xe00000n
+    if (options) expect(option).toBe(role)
+    return { mask, role, instructions, selected }
   }
   const slots = Array.from({ length: 11 }, (_, i) => {
     const ip = record()
@@ -41,9 +50,9 @@ function decode(body: Uint8Array) {
     expect(hex(1)).toBe(i.toString(16).padStart(2, '0'))
     return { ip, oop }
   })
-  expect(hex(13)).toBe('01' + '00'.repeat(12))
+  expect(hex(1)).toBe('00')
   expect(u32()).toBe(1)
-  o += 11 * 13 + 44
+  expect(hex(187)).toBe('00'.repeat(187))
   expect(o).toBe(body.length)
   return { mentality: Number.parseInt(settings.slice(4, 6), 16), settings, team, slots }
 }
