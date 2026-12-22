@@ -234,6 +234,35 @@ describe('relecture de la sauvegarde', () => {
   })
 })
 
+describe('équilibre de la tactique', () => {
+  it('un défaut grave fait baisser la note et se corrige d’un clic', async () => {
+    const { env, handlers } = await app()
+    const [tactic] = await env.source.listTactics()
+    const role: Record<string, string> = {
+      aml: 'fm-winger', amr: 'fm-winger', mcl: 'fm-central-midfielder', mcr: 'fm-midfield-playmaker', st: 'fm-channel-forward',
+    }
+    const slots = defaultTacticSlots(getFormation('4-3-3')).map((s) => ({ ...s, roleId: role[s.slotId] ?? s.roleId }))
+    await env.source.saveTactic({ ...tactic, formation: '4-3-3', slots })
+    const { page, problems, close } = await harness.open(handlers, 'tactic/lineup', 1920)
+    try {
+      await settled(page)
+      await page.getByRole('tab', { name: 'Instructions' }).click()
+      await page.getByRole('button', { name: /^Report/ }).click()
+      const issue = page.getByText('Too few players attacking the penalty box')
+      await issue.waitFor()
+      const score = async () => Number((await page.getByText(/^\d+ \/ 100$/).innerText()).split(' ')[0])
+      const before = await score()
+      expect(before).toBeLessThan(80)
+      await page.getByRole('button', { name: 'Apply', exact: true }).click()
+      await issue.waitFor({ state: 'detached' })
+      expect(await score()).toBeGreaterThan(before)
+      expect(problems).toEqual([])
+    } finally {
+      await close()
+    }
+  })
+})
+
 describe('rôles que FM27 ne propose pas', () => {
   it('sont signalés sur le terrain, grisés dans la liste et remplacés d’un clic', async () => {
     const { env, handlers } = await app()

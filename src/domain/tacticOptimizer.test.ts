@@ -18,12 +18,12 @@ import {
 } from './tacticInstructions'
 import {
   TACTICAL_BLUEPRINTS,
-  analyzeTacticBalance,
   classifyLeagueTier,
   formatTacticSummary,
   optimizeTactic,
 } from './tacticOptimizer'
-import type { Attributes, Foot, Player } from './types'
+import { analyzeTacticBalance, improveRoles } from './tacticBalance'
+import type { Attributes, Foot, Player, TacticSlot } from './types'
 
 let idSeq = 1
 function makePlayer(
@@ -250,7 +250,79 @@ describe('analyse d’équilibre collectif', () => {
   })
 })
 
+describe('note d’équilibre et corrections', () => {
+  /** 4-3-3 : deux Winger et une pointe, un seul joueur attaque la surface. */
+  const lonely = (ids: number[] = []) => defaultTacticSlots(getFormation('4-3-3')).map((s, i) => {
+    const slot = { ...s, lockedPlayerId: ids[i] ?? null }
+    if (s.slotId === 'aml' || s.slotId === 'amr') return { ...slot, roleId: 'fm-winger' }
+    if (s.slotId === 'mcl') return { ...slot, roleId: 'fm-midfield-playmaker' }
+    if (s.slotId === 'mcr') return { ...slot, roleId: 'fm-central-midfielder' }
+    if (s.slotId === 'st') return { ...slot, roleId: 'fm-channel-forward' }
+    return slot
+  })
+
+  it('un défaut grave n’est jamais compensé par les points forts', () => {
+    const report = analyzeTacticBalance(lonely(), [], DEFAULT_ROLES)
+    expect(report.checks[0]).toMatchObject({ id: 'box_presence', status: 'issue' })
+    expect(report.score).toBeLessThan(80)
+  })
+
+  it('les rôles de base sans ballon enregistrés avant la v0.52 prennent leur version sans ballon', () => {
+    const old = defaultTacticSlots(getFormation('4-2-3-1')).map((s) => (s.slotId === 'dl' ? { ...s, oop: { ...s.oop, roleId: 'fm-full-back' } } : s))
+    const dl = normalizeTacticSlots(old, '4-2-3-1').find((s) => s.slotId === 'dl')!
+    expect(dl.oop.roleId).toBe('fm-full-back-oop')
+    expect(dl.roleId).toBe(old.find((s) => s.slotId === 'dl')!.roleId)
+  })
+
+  it('100 seulement sans aucune remarque', () => {
+    for (const f of ['4-3-3', '4-2-3-1', '4-4-2']) {
+      const r = analyzeTacticBalance(defaultTacticSlots(getFormation(f)), [], DEFAULT_ROLES)
+      expect(r.score === 100, f).toBe(r.checks.every((c) => c.status === 'good'))
+    }
+  })
+
+  it('improveRoles règle le défaut sans toucher aux joueurs ni aux cases', () => {
+    const squad = makeSquad('pressing', false)
+    const slots = lonely(squad.map((p) => p.id))
+    const before = analyzeTacticBalance(slots, squad, DEFAULT_ROLES)
+    const fixed = improveRoles(slots, squad, DEFAULT_ROLES)
+    const after = analyzeTacticBalance(fixed.slots, squad, DEFAULT_ROLES)
+    expect(after.score).toBe(fixed.score)
+    expect(after.score).toBeGreaterThan(before.score)
+    expect(after.checks.find((c) => c.id === 'box_presence')?.status).toBe('good')
+    expect(fixed.changes.length).toBeGreaterThan(0)
+    const cells = (list: TacticSlot[]) => list.map((s) => [s.slotId, s.lockedPlayerId, s.row, s.col, s.oop.row, s.oop.col])
+    expect(cells(fixed.slots)).toEqual(cells(slots))
+    // rien à corriger : la tactique est rendue telle quelle
+    if (after.score === 100) expect(improveRoles(fixed.slots, squad, DEFAULT_ROLES).slots).toBe(fixed.slots)
+  })
+
+  it('signale le meilleur buteur laissé hors de la surface, stats comprises', () => {
+    const squad = makeSquad('pressing', false).map((p) => ({ ...p, attributes: { ...p.attributes, finishing: 12, offTheBall: 12, composure: 12, anticipation: 12 } }))
+    const slots = defaultTacticSlots(getFormation('4-2-3-1')).map((s, i) => ({
+      ...s, lockedPlayerId: squad[i].id, ...(s.slotId === 'aml' ? { roleId: 'fm-winger' } : s.slotId === 'amc' ? { roleId: 'fm-second-striker' } : {}),
+    }))
+    const aml = slots.find((s) => s.slotId === 'aml')!.lockedPlayerId!
+    const form = new Map([[aml, { minutes: 2700, levels: {}, threat: 98, creation: null, threat90: { value: 0.61, label: 'npxG' as const } }]])
+    const find = (f?: typeof form) => analyzeTacticBalance(slots, squad, DEFAULT_ROLES, f).checks.find((c) => c.id === 'finisher')
+    expect(find()?.status).toBe('good')
+    expect(find(form)).toMatchObject({ status: 'warn' })
+    expect(find(form)?.detail).toContain('0.61 npxG/90')
+  })
+})
+
 describe('optimizeTactic', () => {
+  it('à attributs égaux, titularise le joueur qui a les meilleures stats', () => {
+    const squad = makeSquad('pressing', false)
+    const st = squad[10]
+    const twin = { ...st, id: 9999, name: 'ST en forme' }
+    const f = (level: number) => ({ minutes: 2400, levels: { finishing: level }, threat: level, creation: null, threat90: null })
+    const xi = (good: number, bad: number) => optimizeTactic([...squad, twin], DEFAULT_ROLES, { form: new Map([[good, f(95)], [bad, f(5)]]) })
+      .slots.filter((s) => s.row === 0).map((s) => s.lockedPlayerId)
+    expect(xi(twin.id, st.id)).toContain(twin.id)
+    expect(xi(st.id, twin.id)).toContain(st.id)
+  })
+
   it('produit une tactique complète avec consignes d’équipe, consignes individuelles et explications', () => {
     const squad = makeSquad('pressing', true)
     const res = optimizeTactic(squad, DEFAULT_ROLES)

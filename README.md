@@ -103,6 +103,7 @@ Calculé en Rust sur tous les cœurs (environ 100 ms pour toute la base) : l'int
 
 - **Avec ballon / sans ballon** : chaque poste a sa case et son rôle dans les deux phases (bouton pour recopier la phase avec ballon), et une vue **Les deux** (par défaut) affiche les deux terrains côte à côte. Le meilleur XI maximise la moyenne des deux notes.
 - 8 formations prédéfinies, ou formation libre en **déplaçant les cartes de poste** sur la grille du terrain (6 lignes × 5 couloirs, comme dans FM).
+- **Tactique optimale** et **bilan d'équilibre** : largeur, couverture, création, présence dans la surface, meilleur buteur et meilleur créateur bien employés, volume de course. La note part de 100 et chaque défaut en retire, d'après les rôles, les attributs et les stats de la saison. Les corrections de rôles proposées s'appliquent en un clic.
 - Terrain **vide par défaut** : on place les joueurs à la main, ou avec **Combler les postes vides** (meilleurs joueurs disponibles sur les postes libres, sans toucher aux autres) et **Meilleur XI** (tout l'effectif remplacé par la meilleure composition). Affectation optimale par algorithme hongrois sur la moyenne des notes avec / sans ballon ; joueurs écartés et indisponibles respectés.
 - Choix du rôle d'un poste avec la **note du joueur placé pour chaque rôle**, triés de la meilleure à la moins bonne.
 - Glisser-déposer des joueurs : un remplaçant déposé sur un titulaire le **remplace** (le titulaire sort du XI sans chambouler les autres postes), deux titulaires s'échangent, mise à l'écart ; doublures par poste.

@@ -1,4 +1,3 @@
-import type { AttributeKey } from './attributes'
 import { defaultRoleFor } from './defaultRoles'
 import { CUSTOM_FORMATION_ID, matchPreset } from './formations'
 import { hungarianMax } from './hungarian'
@@ -6,8 +5,9 @@ import { isAvailable, resolveRole } from './lineup'
 import { formationName, positionAt, type Cell } from './pitch'
 import type { Position } from './positions'
 import { rateRole } from './rating'
-import { roleIssues } from './roleIssues'
 import { roleFits, roleRule } from './roleRules'
+import { formBonus, formConfidence, NO_FORM, type SquadForm } from './squadForm'
+import { attrVal, evaluateItemsBalance, MAX_FIX_SACRIFICE, meanAttr, traitsOf, type BalanceReport, type SlotEvalItem } from './tacticBalance'
 import {
   DEFAULT_TEAM_INSTRUCTIONS,
   sanitizePlayerInstructions,
@@ -23,146 +23,13 @@ import {
   type TacticInstructions,
   type TeamInstructions,
 } from './tacticInstructions'
-import type { Foot, Phase, Player, RoleDefinition, TacticSlot } from './types'
+import type { Phase, Player, RoleDefinition, TacticSlot } from './types'
 
 /**
  * Optimiseur tactique complet : choisit ensemble les formations avec et sans ballon,
  * les rôles équilibrés collectivement, le XI titulaire (en tenant compte de la profondeur de banc
  * et du niveau relatif en championnat), les consignes d'équipe et les consignes individuelles.
  */
-
-// ---------------------------------------------------------------------------
-// 1. Traits tactiques des rôles FM26/27
-// ---------------------------------------------------------------------------
-
-export interface RoleTraits {
-  width: 'wide' | 'half_space' | 'central'
-  verticality: 'hold' | 'balanced' | 'attack'
-  isPlaymaker: boolean
-  isCreator: boolean
-  isBoxThreat: boolean
-  isBallPlayingDef: boolean
-  footPref: 'same' | 'inverted' | 'any'
-  oopStyle: 'press' | 'hold' | 'cover' | 'outlet' | 'track'
-}
-
-const DEFAULT_TRAITS: RoleTraits = {
-  width: 'central',
-  verticality: 'balanced',
-  isPlaymaker: false,
-  isCreator: false,
-  isBoxThreat: false,
-  isBallPlayingDef: false,
-  footPref: 'any',
-  oopStyle: 'hold',
-}
-
-const t = (patch: Partial<RoleTraits>): RoleTraits => ({ ...DEFAULT_TRAITS, ...patch })
-
-const ROLE_TRAITS: Record<string, RoleTraits> = {
-  // Gardiens
-  'fm-goalkeeper': t({ verticality: 'hold' }),
-  'fm-ball-playing-goalkeeper': t({ verticality: 'hold', isBallPlayingDef: true }),
-  'fm-no-nonsense-goalkeeper': t({ verticality: 'hold' }),
-  'fm-goalkeeper-oop': t({ verticality: 'hold' }),
-  'fm-line-holding-keeper': t({ verticality: 'hold', oopStyle: 'hold' }),
-  'fm-sweeper-keeper': t({ verticality: 'hold', oopStyle: 'cover' }),
-  // Défenseurs centraux
-  'fm-centre-back': t({ verticality: 'hold' }),
-  'fm-ball-playing-centre-back': t({ verticality: 'hold', isBallPlayingDef: true }),
-  'fm-no-nonsense-centre-back': t({ verticality: 'hold' }),
-  'fm-wide-centre-back': t({ width: 'half_space', verticality: 'hold', isBallPlayingDef: true }),
-  'fm-advanced-centre-back': t({ verticality: 'balanced', isBallPlayingDef: true }),
-  'fm-overlapping-centre-back': t({ width: 'wide', verticality: 'balanced', isBallPlayingDef: true, footPref: 'same' }),
-  'fm-centre-back-oop': t({}),
-  'fm-wide-centre-back-oop': t({ width: 'half_space' }),
-  'fm-covering-centre-back': t({ oopStyle: 'cover' }),
-  'fm-stopping-centre-back': t({ oopStyle: 'press' }),
-  'fm-covering-wide-centre-back': t({ width: 'half_space', oopStyle: 'cover' }),
-  'fm-stopping-wide-centre-back': t({ width: 'half_space', oopStyle: 'press' }),
-  // Latéraux & pistons
-  'fm-full-back': t({ width: 'wide', verticality: 'hold', footPref: 'same' }),
-  'fm-inside-full-back': t({ width: 'central', verticality: 'hold' }),
-  'fm-inside-wing-back': t({ width: 'central', verticality: 'hold', footPref: 'inverted' }),
-  'fm-playmaking-wing-back': t({ width: 'half_space', verticality: 'balanced', isPlaymaker: true, isCreator: true, footPref: 'inverted' }),
-  'fm-wing-back': t({ width: 'wide', verticality: 'balanced', footPref: 'same' }),
-  'fm-advanced-wing-back': t({ width: 'wide', verticality: 'attack', footPref: 'same' }),
-  'fm-full-back-oop': t({ width: 'wide' }),
-  'fm-wing-back-oop': t({ width: 'wide' }),
-  'fm-holding-full-back': t({ width: 'wide', oopStyle: 'hold' }),
-  'fm-pressing-full-back': t({ width: 'wide', oopStyle: 'press' }),
-  'fm-holding-wing-back': t({ width: 'wide', oopStyle: 'hold' }),
-  'fm-pressing-wing-back': t({ width: 'wide', oopStyle: 'press' }),
-  // Milieux défensifs
-  'fm-defensive-midfielder': t({ verticality: 'hold' }),
-  'fm-half-back': t({ verticality: 'hold' }),
-  'fm-deep-lying-playmaker': t({ verticality: 'hold', isPlaymaker: true, isCreator: true }),
-  'fm-box-to-box-midfielder': t({ verticality: 'balanced', isBoxThreat: true }),
-  'fm-box-to-box-playmaker': t({ verticality: 'balanced', isPlaymaker: true, isCreator: true }),
-  'fm-defensive-midfielder-oop': t({}),
-  'fm-dropping-defensive-midfielder': t({ oopStyle: 'cover' }),
-  'fm-pressing-defensive-midfielder': t({ oopStyle: 'press' }),
-  'fm-screening-defensive-midfielder': t({ oopStyle: 'hold' }),
-  'fm-wide-covering-defensive-midfielder': t({ oopStyle: 'cover' }),
-  // Milieux centraux
-  'fm-central-midfielder': t({ verticality: 'balanced' }),
-  'fm-midfield-playmaker': t({ verticality: 'balanced', isPlaymaker: true, isCreator: true }),
-  'fm-advanced-playmaker': t({ verticality: 'attack', isPlaymaker: true, isCreator: true }),
-  'fm-wide-central-midfielder': t({ width: 'half_space', verticality: 'balanced' }),
-  'fm-central-midfielder-oop': t({}),
-  'fm-pressing-central-midfielder': t({ oopStyle: 'press' }),
-  'fm-screening-central-midfielder': t({ oopStyle: 'hold' }),
-  'fm-wide-covering-central-midfielder': t({ oopStyle: 'cover' }),
-  // Milieux excentrés & ailiers
-  'fm-wide-midfielder': t({ width: 'wide', verticality: 'balanced', footPref: 'same' }),
-  'fm-winger': t({ width: 'wide', verticality: 'attack', footPref: 'same' }),
-  'fm-inside-winger': t({ width: 'half_space', verticality: 'balanced', isCreator: true, footPref: 'inverted' }),
-  'fm-playmaking-winger': t({ width: 'half_space', verticality: 'balanced', isPlaymaker: true, isCreator: true, footPref: 'inverted' }),
-  'fm-wide-forward': t({ width: 'wide', verticality: 'attack', isBoxThreat: true, footPref: 'any' }),
-  'fm-inside-forward': t({ width: 'half_space', verticality: 'attack', isBoxThreat: true, footPref: 'inverted' }),
-  'fm-wide-midfielder-oop': t({ width: 'wide' }),
-  'fm-winger-oop': t({ width: 'wide' }),
-  'fm-tracking-wide-midfielder': t({ width: 'wide', oopStyle: 'track' }),
-  'fm-wide-outlet-wide-midfielder': t({ width: 'wide', oopStyle: 'outlet' }),
-  'fm-tracking-winger': t({ width: 'wide', oopStyle: 'track' }),
-  'fm-inside-outlet-winger': t({ width: 'half_space', oopStyle: 'outlet' }),
-  'fm-wide-outlet-winger': t({ width: 'wide', oopStyle: 'outlet' }),
-  // Milieux offensifs axiaux
-  'fm-attacking-midfielder': t({ verticality: 'attack', isCreator: true, isBoxThreat: true }),
-  'fm-channel-midfielder': t({ width: 'half_space', verticality: 'attack', isCreator: true }),
-  'fm-free-role': t({ verticality: 'attack', isPlaymaker: true, isCreator: true }),
-  'fm-second-striker': t({ verticality: 'attack', isBoxThreat: true }),
-  'fm-attacking-midfielder-oop': t({}),
-  'fm-central-outlet-attacking-midfielder': t({ oopStyle: 'outlet' }),
-  'fm-splitting-outlet-attacking-midfielder': t({ oopStyle: 'outlet' }),
-  'fm-tracking-attacking-midfielder': t({ oopStyle: 'track' }),
-  // Buteurs
-  'fm-centre-forward': t({ verticality: 'attack', isBoxThreat: true }),
-  'fm-channel-forward': t({ width: 'half_space', verticality: 'attack', isBoxThreat: true }),
-  'fm-deep-lying-forward': t({ verticality: 'balanced', isCreator: true, isBoxThreat: true }),
-  'fm-false-nine': t({ verticality: 'balanced', isCreator: true }),
-  'fm-poacher': t({ verticality: 'attack', isBoxThreat: true }),
-  'fm-target-forward': t({ verticality: 'attack', isBoxThreat: true }),
-  'fm-centre-forward-oop': t({}),
-  'fm-central-outlet-centre-forward': t({ oopStyle: 'outlet' }),
-  'fm-splitting-outlet-centre-forward': t({ oopStyle: 'outlet' }),
-  'fm-tracking-centre-forward': t({ oopStyle: 'track' }),
-}
-
-export function traitsOf(role: RoleDefinition): RoleTraits {
-  const known = ROLE_TRAITS[role.id]
-  if (known) return known
-  // Rôle personnalisé : déduction légère depuis ses postes et sa phase.
-  const isWide = role.positions.some((p) => p === 'DL' || p === 'DR' || p === 'WBL' || p === 'WBR' || p === 'ML' || p === 'MR' || p === 'AML' || p === 'AMR')
-  const isDef = role.positions.every((p) => p === 'GK' || p === 'DC' || p === 'DM')
-  const isAtt = role.positions.some((p) => p === 'ST' || p === 'AMC' || p === 'AML' || p === 'AMR')
-  return t({
-    width: isWide ? 'wide' : 'central',
-    verticality: isDef ? 'hold' : isAtt ? 'attack' : 'balanced',
-    isCreator: (role.weights.vision ?? 0) >= 3 && (role.weights.passing ?? 0) >= 3,
-    isBoxThreat: role.positions.includes('ST'),
-  })
-}
 
 // ---------------------------------------------------------------------------
 // 2. Catalogue de schémas bicéphales (avec ballon → sans ballon)
@@ -373,214 +240,8 @@ export const TACTICAL_BLUEPRINTS: TacticalBlueprint[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// 3. Diagnostic d'équilibre collectif (utilisable sur toute tactique)
-// ---------------------------------------------------------------------------
-
-export interface BalanceCheck {
-  id: string
-  status: 'good' | 'warn' | 'issue'
-  title: string
-  detail: string
-}
-
-export interface BalanceReport {
-  score: number
-  checks: BalanceCheck[]
-}
-
-interface SlotEvalItem {
-  slot: TacticSlot
-  ipPos: Position
-  oopPos: Position
-  ipRole: RoleDefinition
-  oopRole: RoleDefinition
-  ipTraits: RoleTraits
-  oopTraits: RoleTraits
-  player: Player | null
-}
-
-function footMatches(foot: Foot, side: 'left' | 'right', pref: RoleTraits['footPref']): number {
-  if (pref === 'any' || foot === 'both') return 0.5
-  const same = (side === 'left' && foot === 'left') || (side === 'right' && foot === 'right')
-  if (pref === 'same') return same ? 1 : -0.6
-  return same ? -0.6 : 1
-}
-
-function evaluateItemsBalance(items: SlotEvalItem[]): BalanceReport {
-  const outfield = items.filter((it) => it.ipPos !== 'GK')
-  const checks: BalanceCheck[] = []
-  let score = 100
-
-  // 1) Équilibre des couloirs gauche et droit (largeur + complémentarité)
-  for (const side of ['left', 'right'] as const) {
-    const col = side === 'left' ? 0 : 4
-    const wideSlots = outfield.filter((it) => it.slot.col === col)
-    const wideHolders = wideSlots.filter((it) => it.ipTraits.width === 'wide')
-    const interiorCutters = wideSlots.filter((it) => it.ipTraits.width !== 'wide')
-    const label = side === 'left' ? 'Left flank' : 'Right flank'
-
-    if (wideSlots.length === 0) {
-      // Formation étroite sans aucun joueur sur ce couloir : pénalité modérée
-      score -= 10
-      checks.push({ id: `flank_${side}`, status: 'warn', title: `${label} width`, detail: 'No player starts on this flank — relies on central runners or wide team width.' })
-    } else if (wideHolders.length === 0) {
-      // Tous les joueurs du couloir rentrent dans l'axe : manque de largeur
-      score -= 14
-      checks.push({ id: `flank_${side}`, status: 'issue', title: `${label} width`, detail: 'Every player on this flank cuts inside; nobody stretches the touchline.' })
-    } else if (wideSlots.length >= 2 && wideHolders.length >= 1 && interiorCutters.length >= 1) {
-      // Combinaison complémentaire idéale (ex. Inside Forward + Wing-Back, ou Winger + IWB)
-      score += 4
-      checks.push({ id: `flank_${side}`, status: 'good', title: `${label} balance`, detail: 'Complementary pairing: one player holds width while the other attacks the half-space.' })
-    } else if (wideSlots.length >= 2 && wideSlots.every((it) => it.ipTraits.verticality === 'attack')) {
-      score -= 6
-      checks.push({ id: `flank_${side}`, status: 'warn', title: `${label} exposure`, detail: 'Both wide players attack aggressively, leaving space behind on transitions.' })
-    } else {
-      checks.push({ id: `flank_${side}`, status: 'good', title: `${label} width`, detail: 'Width is covered on this flank.' })
-    }
-  }
-
-  // 2) Couverture défensive avec ballon (rest defence)
-  const holders = outfield.filter((it) => it.ipTraits.verticality === 'hold')
-  const nonCbHolders = holders.filter((it) => it.ipPos !== 'DC')
-  const cbs = outfield.filter((it) => it.ipPos === 'DC')
-  if (holders.length < 3) {
-    score -= 18
-    checks.push({ id: 'rest_defence', status: 'issue', title: 'Rest defence', detail: `Only ${holders.length} holding player(s) in possession — very exposed to counter-attacks.` })
-  } else if (cbs.length <= 2 && nonCbHolders.length === 0) {
-    score -= 12
-    checks.push({ id: 'rest_defence', status: 'warn', title: 'Rest defence', detail: 'Only the two centre-backs hold position — add a holding midfielder or conservative full-back.' })
-  } else if (holders.length > 6) {
-    score -= 10
-    checks.push({ id: 'rest_defence', status: 'warn', title: 'Attacking support', detail: `${holders.length} holding players may starve the attack of forward runners.` })
-  } else {
-    score += 3
-    checks.push({ id: 'rest_defence', status: 'good', title: 'Rest defence', detail: `${holders.length} holding players secure transitions while letting others push up.` })
-  }
-
-  // 3) Créativité & discipline des meneurs de jeu
-  const playmakers = outfield.filter((it) => it.ipTraits.isPlaymaker)
-  const creators = outfield.filter((it) => it.ipTraits.isCreator)
-  const pmRows = new Set(playmakers.map((it) => it.slot.row))
-  if (creators.length === 0) {
-    score -= 12
-    checks.push({ id: 'creativity', status: 'warn', title: 'Creativity', detail: 'No dedicated playmaker or creative role to unlock compact defences.' })
-  } else if (playmakers.length >= 3) {
-    score -= 14
-    checks.push({ id: 'creativity', status: 'issue', title: 'Playmaker congestion', detail: `${playmakers.length} playmakers compete for the ball in the same spaces.` })
-  } else if (playmakers.length === 2 && pmRows.size === 1) {
-    score -= 10
-    checks.push({ id: 'creativity', status: 'warn', title: 'Playmaker overlap', detail: 'Two playmakers on the same line tend to crowd each other.' })
-  } else {
-    score += 3
-    checks.push({ id: 'creativity', status: 'good', title: 'Creativity', detail: `${creators.length} creative outlet(s) with clean spacing.` })
-  }
-
-  // 4) Présence dans la surface & soutien au buteur
-  const boxThreats = outfield.filter((it) => it.ipTraits.isBoxThreat)
-  const strikers = outfield.filter((it) => it.ipPos === 'ST')
-  const nonStThreats = boxThreats.filter((it) => it.ipPos !== 'ST')
-  const loneDroppingSt = strikers.length === 1 && (strikers[0].ipRole.id === 'fm-false-nine' || strikers[0].ipRole.id === 'fm-deep-lying-forward')
-  if (boxThreats.length < 2) {
-    score -= 14
-    checks.push({ id: 'box_presence', status: 'issue', title: 'Box presence', detail: 'Too few players attacking the penalty box to finish moves.' })
-  } else if (loneDroppingSt && nonStThreats.length === 0) {
-    score -= 12
-    checks.push({ id: 'box_presence', status: 'issue', title: 'Striker support', detail: 'A dropping striker needs at least one runner (Inside Forward, Second Striker, or Box-to-Box) attacking space behind.' })
-  } else if (boxThreats.length >= 2 && boxThreats.length <= 5) {
-    score += 3
-    checks.push({ id: 'box_presence', status: 'good', title: 'Box presence', detail: `${boxThreats.length} goal threats attack the penalty area.` })
-  } else {
-    score -= 5
-    checks.push({ id: 'box_presence', status: 'warn', title: 'Box crowding', detail: `${boxThreats.length} box-focused roles may leave midfield undermanned.` })
-  }
-
-  // 5) Cohérence du pied fort sur les côtés
-  let footScore = 0
-  let footChecks = 0
-  for (const it of outfield) {
-    if (!it.player) continue
-    if (it.slot.col !== 0 && it.slot.col !== 4) continue
-    if (it.ipTraits.footPref === 'any') continue
-    footChecks++
-    footScore += footMatches(it.player.foot, it.slot.col === 0 ? 'left' : 'right', it.ipTraits.footPref)
-  }
-  if (footChecks > 0) {
-    const avgFoot = footScore / footChecks
-    if (avgFoot >= 0.35) {
-      score += 3
-      checks.push({ id: 'footing', status: 'good', title: 'Flank footing', detail: 'Wide players match their roles’ preferred foot (inverted vs touchline).' })
-    } else if (avgFoot < -0.15) {
-      score -= 6
-      checks.push({ id: 'footing', status: 'warn', title: 'Flank footing', detail: 'Some wide roles clash with the starters’ preferred foot.' })
-    }
-  }
-
-  // 6) Cohérence sans ballon (charnière + couverture)
-  const oopCbs = items.filter((it) => it.oopPos === 'DC')
-  if (oopCbs.length >= 2) {
-    const styles = new Set(oopCbs.map((it) => it.oopTraits.oopStyle))
-    if (styles.has('press') && styles.has('cover')) score += 2
-  }
-  const oopOutlets = outfield.filter((it) => it.oopTraits.oopStyle === 'outlet')
-  if (oopOutlets.length > 3) {
-    score -= 8
-    checks.push({ id: 'oop_work', status: 'warn', title: 'Out-of-possession work', detail: `${oopOutlets.length} players stay high as outlets — risk of being outnumbered defensively.` })
-  } else {
-    checks.push({ id: 'oop_work', status: 'good', title: 'Out-of-possession block', detail: 'Balanced mix of defensive workers and transition outlets.' })
-  }
-
-  return { score: Math.max(0, Math.min(100, Math.round(score))), checks }
-}
-
-/** Diagnostic d'équilibre collectif pour n'importe quelle tactique (manuelle ou générée). */
-export function analyzeTacticBalance(slots: TacticSlot[], players: Player[], roles: RoleDefinition[]): BalanceReport {
-  const byId = new Map(players.map((p) => [p.id, p]))
-  const items: SlotEvalItem[] = slots.map((slot) => {
-    const ipPos = positionAt(slot.row, slot.col) ?? 'MC'
-    const oopPos = positionAt(slot.oop.row, slot.oop.col) ?? ipPos
-    const ipRole = resolveRole(slot.roleId, roles, ipPos, 'ip')
-    const oopRole = resolveRole(slot.oop.roleId, roles, oopPos, 'oop')
-    return {
-      slot,
-      ipPos,
-      oopPos,
-      ipRole,
-      oopRole,
-      ipTraits: traitsOf(ipRole),
-      oopTraits: traitsOf(oopRole),
-      player: slot.lockedPlayerId !== null ? (byId.get(slot.lockedPlayerId) ?? null) : null,
-    }
-  })
-  const report = evaluateItemsBalance(items)
-  const issues = roleIssues(slots, roles)
-  if (issues.length > 0) {
-    const names = [...new Set(issues.map((i) => i.role.name))].join(', ')
-    report.checks.unshift({ id: 'role_availability', status: 'issue', title: 'Unavailable roles', detail: `FM27 does not offer these roles in this shape: ${names}.` })
-    report.score = Math.max(0, report.score - 8 * issues.length)
-  }
-  return report
-}
-
-// ---------------------------------------------------------------------------
 // 4. Profilage de l'effectif & choix du style de jeu
 // ---------------------------------------------------------------------------
-
-function attrVal(p: Player, key: AttributeKey): number {
-  return p.attributes[key] ?? 11
-}
-
-function meanAttr(players: Player[], keys: AttributeKey[]): number {
-  if (players.length === 0) return 11
-  let sum = 0
-  let count = 0
-  for (const p of players) {
-    for (const k of keys) {
-      sum += attrVal(p, k)
-      count++
-    }
-  }
-  return count ? Math.round((sum / count) * 10) / 10 : 11
-}
 
 /** Profil de l'équipe sur 7 axes (sur 20) à partir du XI retenu. */
 export function profileSquad(items: SlotEvalItem[]): SquadProfile {
@@ -1155,11 +816,12 @@ const MAX_ROLE_SACRIFICE = 4.5
 export function optimizeTactic(
   players: Player[],
   roles: RoleDefinition[],
-  options: { excludedPlayerIds?: number[]; leagueContext?: LeagueContext | null } = {},
+  options: { excludedPlayerIds?: number[]; leagueContext?: LeagueContext | null; form?: SquadForm } = {},
 ): OptimizedTacticResult {
   const excluded = new Set(options.excludedPlayerIds ?? [])
   const pool = players.filter((p) => isAvailable(p) && !excluded.has(p.id))
   const leagueContext = options.leagueContext ?? null
+  const form = options.form ?? NO_FORM
 
   /** Rôles que FM27 propose à une case, dans la forme de la phase. */
   const candidateRoles = (cell: Cell, cells: Cell[], position: Position, phase: Phase): RoleDefinition[] => {
@@ -1167,13 +829,16 @@ export function optimizeTactic(
     return list.length ? list : [resolveRole(defaultRoleFor(position, phase), roles, position, phase)]
   }
 
-  // Cache de notes joueur × rôle × poste
+  /** Note d'un rôle seule (affichée), sans l'effet des stats. */
+  const rawScore = (p: Player, role: RoleDefinition, position: Position) => rateRole(p, role, position).score
+
+  // Note × rôle × poste ajustée par la saison du joueur (stats et note moyenne) : c'est elle qui choisit joueurs et rôles
   const rateCache = new Map<string, number>()
   const scoreOf = (p: Player, role: RoleDefinition, position: Position): number => {
     const key = `${p.id}:${role.id}:${position}`
     let hit = rateCache.get(key)
     if (hit === undefined) {
-      hit = rateRole(p, role, position).score
+      hit = rawScore(p, role, position) + formBonus(p, role, role.phase ?? 'ip', form.get(p.id))
       rateCache.set(key, hit)
     }
     return hit
@@ -1268,13 +933,13 @@ export function optimizeTactic(
     let items = buildItems(initialAssigned)
 
     // Étape 2 : profondeur de banc (1re doublure exclusive sur les remplaçants)
-    const computeDepth = (current: SlotEvalItem[]): number => {
+    const computeDepth = (current: SlotEvalItem[], rate = scoreOf): number => {
       const used = new Set(current.flatMap((it) => (it.player ? [it.player.id] : [])))
       const bench = pool.filter((p) => !used.has(p.id))
       if (bench.length === 0) return 0
       const padding = Math.max(0, current.length - bench.length)
       const matrix = current.map((it) => [
-        ...bench.map((p) => (scoreOf(p, it.ipRole, it.ipPos) + scoreOf(p, it.oopRole, it.oopPos)) / 2),
+        ...bench.map((p) => (rate(p, it.ipRole, it.ipPos) + rate(p, it.oopRole, it.oopPos)) / 2),
         ...new Array<number>(padding).fill(0),
       ])
       let sum = 0
@@ -1292,11 +957,11 @@ export function optimizeTactic(
       return avg * coverageFactor
     }
 
-    const xiMeanOf = (current: SlotEvalItem[]): number => {
+    const xiMeanOf = (current: SlotEvalItem[], rate = scoreOf): number => {
       let sum = 0
       for (const it of current) {
         if (!it.player) continue
-        sum += (scoreOf(it.player, it.ipRole, it.ipPos) + scoreOf(it.player, it.oopRole, it.oopPos)) / 2
+        sum += (rate(it.player, it.ipRole, it.ipPos) + rate(it.player, it.oopRole, it.oopPos)) / 2
       }
       return sum / current.length
     }
@@ -1304,11 +969,11 @@ export function optimizeTactic(
     // Étape 3 : descente coordonnée sur les rôles IP puis OOP pour optimiser la cohérence collective
     const scoreItems = (current: SlotEvalItem[], depthMean: number) => {
       const xiMean = xiMeanOf(current)
-      const balance = evaluateItemsBalance(current)
+      const balance = evaluateItemsBalance(current, form)
       const profile = profileSquad(current)
       const { styleId, styleFit } = chooseTacticalStyle(profile, current, leagueContext)
       // Si la tactique est trop asymétrique entre IP et OOP sans gain réel, légère préférence pour la simplicité
-      const composite = 0.64 * xiMean + 0.13 * depthMean + 0.17 * balance.score + 0.06 * styleFit
+      const composite = 0.64 * xiMean + 0.13 * depthMean + 0.17 * (balance.score + balance.strengths) + 0.06 * styleFit
       return { xiMean, balance, profile, styleId, styleFit, composite }
     }
 
@@ -1325,10 +990,13 @@ export function optimizeTactic(
         const bestIpScore = bestFor(it.player, i, 'ip').score
         for (const cand of candidates[i].ip) {
           if (cand.id === it.ipRole.id) continue
-          if (bestIpScore - scoreOf(it.player, cand, it.ipPos) > MAX_ROLE_SACRIFICE) continue
+          const loss = bestIpScore - scoreOf(it.player, cand, it.ipPos)
+          if (loss > MAX_FIX_SACRIFICE) continue
           const trial = items.slice()
           trial[i] = { ...it, ipRole: cand, ipTraits: traitsOf(cand), slot: { ...it.slot, roleId: cand.id } }
           const next = scoreItems(trial, depthMean)
+          // Une grosse perte de note ne se justifie que pour régler un défaut d'équipe
+          if (loss > MAX_ROLE_SACRIFICE && next.balance.score <= evalState.balance.score) continue
           if (next.composite > evalState.composite + 0.02) {
             items = trial
             evalState = next
@@ -1394,8 +1062,8 @@ export function optimizeTactic(
       winner = {
         blueprint,
         items,
-        xiMean: evalState.xiMean,
-        depthMean,
+        xiMean: xiMeanOf(items, rawScore),
+        depthMean: computeDepth(items, rawScore),
         balance: evalState.balance,
         styleId: evalState.styleId,
         styleFit: evalState.styleFit,
@@ -1430,13 +1098,9 @@ export function optimizeTactic(
       title: ipShape === oopShape ? `Shape: ${ipShape}` : `Dual shape: ${ipShape} in possession → ${oopShape} out of possession`,
       detail: movingCount > 0
         ? `${movingCount} player(s) shift position between phases so your XI attacks with ${ipShape} structure and defends in a compact ${oopShape} block.`
-        : `${ipShape} gives the strongest combined XI rating (${best.xiMean.toFixed(1)}), balance (${best.balance.score}/100), and squad depth (${best.depthMean.toFixed(1)}).`,
+        : `${ipShape} gives the strongest combination of XI rating (${best.xiMean.toFixed(1)}), team balance and squad depth (${best.depthMean.toFixed(1)}).`,
     },
-    {
-      category: 'roles',
-      title: `Role balance: ${best.balance.score}/100`,
-      detail: best.balance.checks.filter((c) => c.status === 'good').slice(0, 3).map((c) => c.detail).join(' ') || 'Roles were tuned for width, rest defence, creativity, and box presence.',
-    },
+    ...formReason(best.items, form),
     ...teamReasons,
     {
       category: 'player_instructions',
@@ -1477,6 +1141,24 @@ export function optimizeTactic(
     analysis,
     totalScore: Math.round(best.xiMean * slots.length * 10) / 10,
   }
+}
+
+/** Titulaires dont la saison a le plus pesé dans le choix ; vide sans stats. */
+function formReason(items: SlotEvalItem[], form: SquadForm): TacticExplanation[] {
+  const effects = items.flatMap((it) => {
+    if (!it.player) return []
+    const f = form.get(it.player.id)
+    const effect = (formBonus(it.player, it.ipRole, 'ip', f) + formBonus(it.player, it.oopRole, 'oop', f)) / 2
+    return effect || formConfidence(f) ? [{ name: it.player.name, effect }] : []
+  })
+  if (!effects.length) return []
+  const show = effects.filter((e) => Math.abs(e.effect) >= 0.5).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect)).slice(0, 5)
+    .map((e) => `${e.name} ${e.effect > 0 ? '+' : ''}${e.effect.toFixed(1)}`).join(', ')
+  return [{
+    category: 'form',
+    title: `Season form: ${effects.length} starter(s) with match data`,
+    detail: `Season stats and average ratings adjust the role ratings of each player, with more weight as minutes add up.${show ? ` Biggest effects: ${show}.` : ''}`,
+  }]
 }
 
 /** Petit bonus de cohérence des rôles sans ballon selon le style de pressing et la défense. */

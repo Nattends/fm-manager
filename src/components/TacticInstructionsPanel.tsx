@@ -24,7 +24,9 @@ import {
   availablePlayerInstructions, countActiveTeamInstructions, normalizeTacticInstructions, sanitizePlayerInstructions,
   type Mentality, type PlayerInstructionKey, type SquadProfile, type TacticInstructions, type TeamInstructions,
 } from '@/domain/tacticInstructions'
-import { analyzeTacticBalance, formatTacticSummary } from '@/domain/tacticOptimizer'
+import type { SquadForm } from '@/domain/squadForm'
+import { analyzeTacticBalance, improveRoles } from '@/domain/tacticBalance'
+import { formatTacticSummary } from '@/domain/tacticOptimizer'
 import type { Player, RoleDefinition, TacticSlot } from '@/domain/types'
 import { useI18n } from '@/i18n'
 
@@ -49,6 +51,7 @@ export function TacticInstructionsPanel({
   slots,
   players,
   roles,
+  form,
   instructions: rawInstructions,
   notes,
   subTab,
@@ -59,11 +62,14 @@ export function TacticInstructionsPanel({
   onResetTeam,
   onToggleSlotInstruction,
   onChangeNotes,
+  onImproveRoles,
 }: {
   tacticName: string
   slots: TacticSlot[]
   players: Player[]
   roles: RoleDefinition[]
+  /** Stats de saison de l'effectif, vide si inconnues. */
+  form: SquadForm
   instructions?: TacticInstructions
   notes: string
   subTab: InstructionsSubTab
@@ -74,6 +80,7 @@ export function TacticInstructionsPanel({
   onResetTeam: () => void
   onToggleSlotInstruction: (slotId: string, key: PlayerInstructionKey) => void
   onChangeNotes: (notes: string) => void
+  onImproveRoles: (slots: TacticSlot[]) => void
 }) {
   const { t, roleName } = useI18n()
   const instructions = useMemo(() => normalizeTacticInstructions(rawInstructions), [rawInstructions])
@@ -93,7 +100,12 @@ export function TacticInstructionsPanel({
     }, 0),
     [slots, roles, team],
   )
-  const liveBalance = useMemo(() => analyzeTacticBalance(slots, players, roles), [slots, players, roles])
+  const liveBalance = useMemo(() => analyzeTacticBalance(slots, players, roles, form), [slots, players, roles, form])
+  const improvement = useMemo(
+    () => (subTab === 'report' && liveBalance.score < 100 ? improveRoles(slots, players, roles, form) : null),
+    [subTab, liveBalance, slots, players, roles, form],
+  )
+  const withStats = players.filter((p) => form.has(p.id)).length
   const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
 
   const copySummary = async () => {
@@ -402,7 +414,7 @@ export function TacticInstructionsPanel({
                   <div className="mt-2 grid grid-cols-4 gap-1.5">
                     <StatTile label={t.tactic.report.xiScore} value={analysis.scores.xi.toFixed(0)} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.xi)} />
                     <StatTile label={t.tactic.report.depthScore} value={analysis.scores.depth.toFixed(0)} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.depth)} />
-                    <StatTile label={t.tactic.report.balanceScore} value={analysis.scores.balance} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.balance)} />
+                    <StatTile label={t.tactic.report.balanceScore} value={liveBalance.score} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(liveBalance.score)} />
                     <StatTile label={t.tactic.report.styleFit} value={analysis.scores.styleFit} className="border-border/70 bg-surface-sunken" valueClassName={scoreText(analysis.scores.styleFit)} />
                   </div>
                 </div>
@@ -429,10 +441,11 @@ export function TacticInstructionsPanel({
                 {/* Explications détaillées */}
                 <div className="space-y-1.5">
                   <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{t.tactic.report.whyThisTactic}</div>
-                  {analysis.reasons.map((r, i) => (
+                  {/* « roles » : équilibre au moment du calcul (anciennes tactiques), remplacé par le bilan en direct */}
+                  {analysis.reasons.filter((r) => r.category !== 'roles').map((r, i) => (
                     <div key={`${r.category}-${i}`} className="rounded-lg border border-border bg-surface-sunken/70 px-2.5 py-2">
                       <div className="text-xs font-semibold text-foreground">{r.title}</div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{r.detail}</p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{r.detail.replace(/, balance \(\d+\/100\)/, '')}</p>
                     </div>
                   ))}
                 </div>
@@ -451,6 +464,31 @@ export function TacticInstructionsPanel({
                   {liveBalance.score} / 100
                 </span>
               </div>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                {withStats > 0 ? t.tactic.report.statsUsed(withStats, players.length) : t.tactic.report.statsMissing}
+              </p>
+              {improvement && improvement.changes.length > 0 && (
+                <div className="space-y-1.5 rounded-lg border border-border-strong bg-surface-sunken p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-foreground">
+                      {t.tactic.report.suggestedRoles(liveBalance.score, improvement.score)}
+                    </span>
+                    <Button size="xs" className="h-6 px-2 text-[11px]" onClick={() => onImproveRoles(improvement.slots)}>
+                      {t.tactic.report.applyRoles}
+                    </Button>
+                  </div>
+                  {improvement.changes.map((c) => (
+                    <div key={`${c.phase}-${c.slotId}`} className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                      <PositionChip position={c.position} className="shrink-0" />
+                      <span className="min-w-0">
+                        {c.player && <span className="font-medium text-foreground">{c.player.name} · </span>}
+                        {roleName(c.from)} → <span className="font-medium text-foreground">{roleName(c.to)}</span>
+                        {' '}({t.tactic.phase[c.phase]})
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {liveBalance.checks.map((c) => (
                 <div key={c.id} className={cn(
                   'flex items-start gap-2 rounded-md border border-l-[3px] px-2.5 py-2',

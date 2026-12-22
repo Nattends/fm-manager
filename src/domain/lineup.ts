@@ -131,6 +131,12 @@ export function defaultTacticSlots(formation: Formation): TacticSlot[] {
   })
 }
 
+/** Rôles de base (Full-Back, Winger…) : un seul rôle pour les deux phases avant la v0.52, une version sans ballon depuis. */
+function currentOopRole(roleId: string): string {
+  const oop = `${roleId}-oop`
+  return DEFAULT_ROLES.some((r) => r.id === oop) ? oop : roleId
+}
+
 /**
  * Complète les slots d'une tactique enregistrée avant l'arrivée de la grille
  * (sans row/col) à partir de sa formation prédéfinie.
@@ -146,7 +152,7 @@ export function normalizeTacticSlots(slots: Partial<TacticSlot>[], formationId: 
     // le devoir des anciennes tactiques (FM24) n'est pas repris
     const shape: SlotShape = { row: s.row!, col: s.col!, roleId: s.roleId! }
     const ipPos = positionAt(shape.row, shape.col) ?? 'MC'
-    const oop = s.oop ? shapeOf(s.oop) : { ...shape, roleId: defaultRoleFor(ipPos, 'oop') }
+    const oop = s.oop ? { ...shapeOf(s.oop), roleId: currentOopRole(s.oop.roleId) } : { ...shape, roleId: defaultRoleFor(ipPos, 'oop') }
     const oopPos = positionAt(oop.row, oop.col) ?? ipPos
     const instructions = sanitizePlayerInstructions(s.instructions, {
       ipPosition: ipPos,

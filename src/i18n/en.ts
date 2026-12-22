@@ -548,6 +548,10 @@ export const en = {
       depthScore: 'Depth',
       balanceScore: 'Balance',
       styleFit: 'Style fit',
+      statsUsed: (n: number, total: number) => `Uses attributes and season stats (${n} of ${total} players have stats).`,
+      statsMissing: 'Uses attributes only: no season stats for this squad. Link and refresh a save to add them.',
+      suggestedRoles: (from: number, to: number) => `Suggested roles: balance ${from} → ${to}`,
+      applyRoles: 'Apply',
       squadProfile: 'XI profile (/20)',
       profileAxes: {
         pressing: 'Pressing engine',

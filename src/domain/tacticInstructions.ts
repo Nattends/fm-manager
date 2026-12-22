@@ -479,6 +479,7 @@ export type ExplanationCategory =
   | 'out_of_possession'
   | 'player_instructions'
   | 'depth'
+  | 'form'
 
 export interface TacticExplanation {
   category: ExplanationCategory

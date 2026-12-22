@@ -41,6 +41,7 @@ import { optimizeTactic } from '@/domain/tacticOptimizer'
 import type { NewTactic, Phase, RoleDefinition, TacticSlot } from '@/domain/types'
 import { useI18n } from '@/i18n'
 import { resolveLeagueContext } from '@/lib/leagueContext'
+import { loadSquadForm, useSquadForm } from '@/lib/useSquadForm'
 import { useStore } from '@/store'
 import { PlayerSheet } from '../PlayerSheet'
 import {
@@ -91,7 +92,7 @@ function remapSlots(prev: TacticSlot[], formation: Formation, roles: RoleDefinit
 }
 
 export function TacticPage() {
-  const { players: allPlayers, roles, tactics, activeClub, saveTactic, deleteTactic } = useStore()
+  const { players: allPlayers, roles, tactics, history, activeClub, saveTactic, deleteTactic } = useStore()
   const { t, roleName } = useI18n()
   // Les joueurs prêtés ne font pas partie de l'effectif : ni titulaires, ni doublures, ni liste.
   const players = useMemo(() => allPlayers.filter((p) => !p.onLoan), [allPlayers])
@@ -102,6 +103,7 @@ export function TacticPage() {
   /** Poste survolé par le joueur glissé (comparaison avec le titulaire). */
   const [overSlot, setOverSlot] = useState<{ phase: Phase; slotId: string } | null>(null)
   const [tab, setTab] = useState<PanelTab>('squad')
+  const form = useSquadForm(players, tab === 'instructions')
   const [instSubTab, setInstSubTab] = useState<InstructionsSubTab>('team')
   const [selectedPiSlot, setSelectedPiSlot] = useState<string | null>(null)
   const [optimizing, setOptimizing] = useState(false)
@@ -283,7 +285,7 @@ export function TacticPage() {
     try {
       if (dirty) await persist()
       const leagueContext = await resolveLeagueContext(players, roles, activeClub.saveId ?? null)
-      const opt = optimizeTactic(players, roles, { leagueContext })
+      const opt = optimizeTactic(players, roles, { leagueContext, form: await loadSquadForm(players, history, activeClub.saveId ?? null) })
       const shapeTag = opt.ipShape === opt.oopShape ? opt.ipShape : `${opt.ipShape} / ${opt.oopShape}`
       const name = t.tactic.optimalName(shapeTag)
       savedId.current = undefined
@@ -546,6 +548,7 @@ export function TacticPage() {
                       slots={draft.slots}
                       players={players}
                       roles={roles}
+                      form={form}
                       instructions={draft.instructions}
                       notes={draft.notes}
                       subTab={instSubTab}
@@ -556,6 +559,7 @@ export function TacticPage() {
                       onResetTeam={resetTeamInstructions}
                       onToggleSlotInstruction={toggleSlotInstruction}
                       onChangeNotes={(notes) => update({ notes })}
+                      onImproveRoles={(slots) => update({ slots })}
                     />
                   </TabsContent>
                 </Tabs>
