@@ -101,16 +101,18 @@ describe('export d’une tactique vers FM27', () => {
   it('écrit les consignes d’équipe comme le jeu', () => {
     const presets: [string, Partial<TeamInstructions>][] = [
       ['800000000840502262900000', { // gegenpress
-        tempo: 'much_higher', attackingWidth: 'narrower', timeWasting: 'never', buildUpStrategy: 'play_through_press',
+        tempo: 'much_higher', attackingWidth: 'narrower', timeWasting: 'standard', buildUpStrategy: 'play_through_press',
         attackingTransition: 'counter', inTransitionLost: 'counter_press', gkDistribution: 'centre_backs', lineOfEngagement: 'high_press',
         defensiveLine: 'higher', defensiveLineAction: 'step_up_more', triggerPress: 'much_more_often', preventShortGk: true,
       }],
       ['240100000084408404210000', { // contre direct
+        timeWasting: 'never',
         passingDirectness: 'more_direct', tempo: 'higher', buildUpStrategy: 'bypass_press', passReception: 'pass_into_space',
         attackingTransition: 'counter', gkSpeed: 'distribute_quickly', lineOfEngagement: 'low_block', defensiveLine: 'lower',
         defensiveLineAction: 'drop_off_more', triggerPress: 'more_often', tackling: 'get_stuck_in',
       }],
       ['040000031080444004000200', { // jeu sur les ailes
+        timeWasting: 'never',
         passingDirectness: 'more_direct', tempo: 'higher', attackingWidth: 'much_wider', progressThrough: 'both_flanks',
         supportingRuns: 'overlap_both', attackingTransition: 'counter', gkDistribution: 'full_backs', triggerPress: 'more_often',
         midBlockTrap: 'trap_outside',

@@ -159,13 +159,14 @@ const TEAM_BITS: TeamBits = {
   attackingWidth: { much_wider: 50, wider: 51, narrower: 52, much_narrower: 53 },
   attackingTransition: { counter: 54, hold_shape: 55 },
   defensiveLine: { much_higher: 56, higher: 57, lower: 58, much_lower: 59 },
-  // le bloc médian a son bit : aucun réglage n'est « absent » ici
+  // le bloc médian a son bit : aucun réglage n'est « absent » ici non plus
   lineOfEngagement: { high_press: 61, mid_block: 62, low_block: 63 },
   triggerPress: { much_more_often: 65, more_often: 66, less_often: 67, much_less_often: 68 },
   inTransitionLost: { counter_press: 70, regroup: 71 },
   tackling: { get_stuck_in: 72, stay_on_feet: 73 },
   defensiveLineAction: { step_up_more: 76, drop_off_more: 77 },
-  timeWasting: { frequently: 78, never: 79 },
+  // sans bit, FM27 affiche « Less Often » (vérifié dans le jeu) : « Standard » a donc le sien
+  timeWasting: { frequently: 78, standard: 79 },
   stopCrosses: { stop_crosses: 82, invite_crosses: 83 },
 }
 

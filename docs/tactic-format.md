@@ -19,7 +19,7 @@ What the app writes when a tactic is exported (`src/domain/fmTactic.ts` for the 
 
 1. Header (16 bytes): `03 01 "cat."`, format `0x44`, version of the game (27.2).
 2. `str` name, three empty `str`, `04 02 <mentality 1-7> 07 02 03`.
-3. Team instructions: 96 bits, one per value (`TEAM_BITS`); no bit = the default value of FM. The mid block is the exception: it has its own bit (62). Then `ff`, `str` style, 4-letter style code (`LLUN` = none).
+3. Team instructions: 96 bits, one per value (`TEAM_BITS`); no bit = the default value of FM. Two exceptions: the mid block has its own bit (62), and Time Wasting without a bit is Less Often (checked in the game; 79 = Standard, 78 = More Often). Then `ff`, `str` style, 4-letter style code (`LLUN` = none).
 4. 11 positions: with-ball record, without-ball record, u8 index of the position whose without-ball record belongs to the same player. We always write the same index, like the game's presets.
 5. u8 `0` (`1` = followed by per-player settings, as in the game's own files), u32 `1`, then 187 bytes of old 0-20 slider settings: zeros, like a new tactic. FM keeps stale values there in its own files.
 
@@ -33,5 +33,4 @@ Record: `44 00 02`, u32 position (one bit, plus `0x100000` / `0x200000` for the 
 - User-made roles: replaced by the basic role of the position (reported).
 - GK Distribution « Short »: no such option in FM27 (reported).
 - Dribbling and Pressing Trap: two fields in the app, one in the game. The one that is set wins; a contradiction is reported.
-- Time Wasting: the option names in the game code are shifted by one from the labels on screen. Bit 79 = Less Often (the Gegenpress preset has it), none = Standard, 78 = More Often.
 - Players, set pieces and opposition instructions are not in the file.
